@@ -55,7 +55,7 @@ export const POST = handleSchedule(async () => {
       tasks = todoist.tasks;
     }
     const result = await sendDuePushReminders(calendar.events, tasks);
-    await savePersistentGoogleSession(await getValidGoogleSession(googleSession));
+    await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX automatic push reminders completed", {
       calendarEvents: calendar.events.length,
       todoistTasks: tasks.length,
