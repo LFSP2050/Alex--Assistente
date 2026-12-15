@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/orchestration-engine
+      - feature/command-center
   pull_request:
     branches:
       - main
