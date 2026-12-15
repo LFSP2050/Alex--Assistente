@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { requireAlexRequest } from "@/lib/alex-auth";
-import { issueFirecrawlTaskToken } from "@/lib/orchestrator-task";
+import { issueAgentTaskToken, issueFirecrawlTaskToken } from "@/lib/orchestrator-task";
 
 export const runtime = "nodejs";
 
@@ -155,12 +155,17 @@ export async function POST(request: NextRequest) {
     const firecrawlTask = selected.some((agent) => agent.id === "firecrawl")
       ? issueFirecrawlTaskToken(taskId)
       : null;
+    const calendarTask = selected.some((agent) => agent.id === "google-calendar")
+      ? issueAgentTaskToken("google-calendar", taskId)
+      : null;
 
     return NextResponse.json({
       plan: {
         taskId,
         taskToken: firecrawlTask?.token,
         taskExpiresAt: firecrawlTask?.expiresAt,
+        calendarTaskToken: calendarTask?.token,
+        calendarTaskExpiresAt: calendarTask?.expiresAt,
         summary: typeof proposed.summary === "string" ? proposed.summary.slice(0, 300) : "Plano preparado.",
         agents: selected.map((agent) => ({
           id: agent.id,
@@ -173,7 +178,7 @@ export async function POST(request: NextRequest) {
         requiresConfirmation,
         execution: "not_executed",
       },
-      notice: "O ALEX dividiu e validou o pedido, mas este endpoint ainda não executa Calendar ou Todoist. Só o passo Firecrawl tem executor ativo; nenhuma alteração foi feita.",
+      notice: "O ALEX dividiu e validou o pedido, mas este endpoint ainda não executa Calendar ou Todoist. Só a pesquisa Firecrawl e a criação de tarefas simples no Google Calendar têm executor disponível; qualquer escrita exige confirmação explícita.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Erro interno ao preparar o plano. Nenhuma ação foi executada." }, { status: 500 });

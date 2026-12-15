@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
+import CommandCenter from "./components/CommandCenter";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -276,6 +277,8 @@ export default function Home(){
           <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
         </div>
       </section>
+
+      <CommandCenter />
 
       <AgentRegistry />
 
