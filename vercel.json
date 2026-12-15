@@ -7,7 +7,7 @@
       "timezone": "Europe/Lisbon"
     },
     "alex-push-reminders": {
-      "schedule": "*/5 * * * *",
+      "schedule": "*/15 * * * *",
       "function": "api/cron/reminders",
       "timezone": "Europe/Lisbon"
     }
