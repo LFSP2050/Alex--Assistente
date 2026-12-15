@@ -36,6 +36,8 @@ function nextFreeSlot(events: any[], taskId: string, duration: number, from: num
   return null;
 }
 
+export const POST = handleSchedule(async () => {
+  try {
     let session = await getPersistentGoogleSession();
     if (!session) { console.warn("ALEX Google session is not yet persisted; open the ALEX dashboard once while Google is connected."); return; }
 
