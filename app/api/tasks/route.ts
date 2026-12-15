@@ -19,6 +19,7 @@ function authError() {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "task-read", 30, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
     const { data, session: valid } = await googleCalendarRequest(session,
       "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=" + encodeURIComponent(from));
     const tasks = (data?.items || []).filter((event: any) => event.extendedProperties?.private?.alexTask === "true" && event.extendedProperties?.private?.alexTaskStatus !== "completed");
-    const response = NextResponse.json({ tasks });
+    const response = NextResponse.json({ tasks }, { headers: { "Cache-Control": "no-store" } });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
   } catch (error) {
