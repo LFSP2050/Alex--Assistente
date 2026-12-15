@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 
 export type GoogleSession = {
@@ -116,3 +117,26 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
 }
 
 export { REDIRECT_URI };
+
+const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
+
+export async function savePersistentGoogleSession(session: GoogleSession) {
+  await put(GOOGLE_SESSION_BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json",
+  });
+}
+
+export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
+  const result = await get(GOOGLE_SESSION_BLOB, { access: "private", useCache: false });
+  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const raw = await new Response(result.stream).text();
+  try {
+    const data = JSON.parse(raw);
+    return typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+  } catch {
+    return null;
+  }
+}
