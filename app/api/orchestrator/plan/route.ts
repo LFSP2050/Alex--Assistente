@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
     }
 
     const rawSteps = Array.isArray(proposed.steps) ? proposed.steps : [];
-    const validatedSteps = rawSteps.slice(0, 8).flatMap((step, index) => {
+    const validatedStepsRaw = rawSteps.slice(0, 8).flatMap((step, index) => {
       if (!step || typeof step !== "object" || typeof step.agentId !== "string" ||
           typeof step.objective !== "string" || !["read", "write"].includes(step.operation)) return [];
       if (!ROUTABLE_AGENT_IDS.has(step.agentId)) return [];
@@ -127,6 +127,17 @@ export async function POST(request: NextRequest) {
         status: operation === "write" ? "awaiting_confirmation" : EXECUTABLE_AGENT_IDS.has(agent.id) ? "ready" : "not_yet_executable",
       }];
     }).filter((step) => step.objective.length > 0);
+    // Keep only dependencies that point to an existing, earlier validated step.
+    const validatedSteps = validatedStepsRaw.map((step) => {
+      const currentIndex = Number(step.id.slice("step-".length));
+      const earlierIds = new Set(validatedStepsRaw
+        .filter((candidate) => Number(candidate.id.slice("step-".length)) < currentIndex)
+        .map((candidate) => candidate.id));
+      return {
+        ...step,
+        dependsOn: [...new Set(step.dependsOn.filter((id) => earlierIds.has(id)))],
+      };
+    });
 
     const legacyAgentIds = Array.isArray(proposed.agents)
       ? proposed.agents.filter((id): id is string => typeof id === "string" && ROUTABLE_AGENT_IDS.has(id))
