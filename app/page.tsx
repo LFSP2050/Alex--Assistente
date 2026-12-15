@@ -238,7 +238,7 @@ export default function Home(){
         </div>
       </section>
 
-      <section className="calendar tasks">
+      <section className="calendar tasks" id="todoist">
         <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
         <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<span className="connected">● Todoist ligado</span>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
         <p className="footnote">O Todoist é a base principal das tarefas. O ALEX cruza os prazos com o Google Calendar e, quando uma tarefa fica atrasada, procura um intervalo livre para a reagendar diretamente no Todoist — sem criar eventos duplicados.</p>
@@ -269,7 +269,7 @@ export default function Home(){
         <p className="footnote">O ALEX verifica as tarefas do Todoist a cada 15 minutos. Se uma tarefa não recorrente ficar atrasada, procura o próximo intervalo livre entre as 08:00 e as 21:00 e atualiza o prazo no próprio Todoist. As tarefas recorrentes e os eventos existentes não são alterados.</p>
       </section>
 
-      <section className="calendar">
+      <section className="calendar" id="agenda">
         <div className="eyebrow">INTEGRAÇÃO GOOGLE</div>
         <div className="calendar-heading"><h2>Agenda</h2>{connected?<span className="connected">● Google ligado</span>:<a className="connect" href="/api/auth/google">Ligar Google Calendar ↗</a>}</div>
         {!connected?<p className="footnote">Liga a tua conta Google para consultar, criar, editar e eliminar eventos diretamente no ALEX.</p>:<>
