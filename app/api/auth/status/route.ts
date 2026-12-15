@@ -1,9 +1,15 @@
-import { NextResponse } from "next/server";
-import { getPersistentGoogleSession } from "@/lib/google-auth";
+import { NextRequest, NextResponse } from "next/server";
+import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (!getGoogleSession(request)) {
+    return NextResponse.json({ error: "Não autenticado." }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   try {
     const session = await getPersistentGoogleSession();
     return NextResponse.json({
