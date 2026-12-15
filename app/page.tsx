@@ -42,6 +42,11 @@ export default function Home(){
   const [editSummary,setEditSummary]=useState("");
   const [editStart,setEditStart]=useState("");
   const [editEnd,setEditEnd]=useState("");
+  const [tasks,setTasks]=useState<any[]>([]);
+  const [taskTitle,setTaskTitle]=useState("");
+  const [taskCategory,setTaskCategory]=useState("simple");
+  const [taskDue,setTaskDue]=useState("");
+  const [taskBusy,setTaskBusy]=useState(false);
 
   async function loadCalendar(){
     setCalendarBusy(true);
@@ -54,7 +59,9 @@ export default function Home(){
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao carregar calendário.");}
     finally{setCalendarBusy(false);}
   }
-  useEffect(()=>{void loadCalendar();},[]);
+  async function loadTasks(){try{const res=await fetch("/api/tasks",{cache:"no-store"});const data=await res.json();if(res.ok)setTasks(data.tasks||[]);}catch{}}
+  useEffect(()=>{void loadCalendar();void loadTasks();},[]);
+  async function createTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTaskBusy(true);setCalendarError("");try{const res=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:taskTitle,category:taskCategory,due:new Date(taskDue).toISOString()})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa.");setTaskTitle("");setTaskDue("");await loadTasks();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa.");}finally{setTaskBusy(false);}}
 
   async function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -124,6 +131,20 @@ export default function Home(){
       <div className="cards">
         {areas.map(a=><article className="card" key={a[1]}><b>{a[0]}</b><h3>{a[1]}</h3><p>{a[2]}</p><small>•　{a[3]}</small></article>)}
       </div>
+
+      <section className="calendar tasks">
+        <div className="eyebrow">GESTÃO INTELIGENTE</div>
+        <div className="calendar-heading"><h2>Tarefas</h2><span className="connected">{tasks.length} tarefas futuras</span></div>
+        <p className="footnote">As tarefas ficam identificadas no teu Google Calendar e recebem lembretes conforme a categoria.</p>
+        {connected?<form className="event-form" onSubmit={createTask}>
+          <input value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="O que tens de fazer?" aria-label="Nome da tarefa" required/>
+          <label>Categoria<select value={taskCategory} onChange={e=>setTaskCategory(e.target.value)}><option value="simple">Tarefa simples — 30 min antes</option><option value="important">Importante — 24 h e 2 h antes</option><option value="meeting">Consulta / reunião — 24 h e 1 h antes</option><option value="shift">Turno — 1 h antes</option></select></label>
+          <label>Data e hora<input type="datetime-local" value={taskDue} onChange={e=>setTaskDue(e.target.value)} required/></label>
+          <button disabled={taskBusy||!taskTitle.trim()||!taskDue}>{taskBusy?"A guardar…":"Adicionar tarefa +"}</button>
+        </form>:<p className="footnote">Liga primeiro o Google Calendar para guardar tarefas.</p>}
+        <div className="event-list">{tasks.map(task=><article className="event" key={task.id}><div><h3>{task.extendedProperties?.private?.originalTitle||task.summary}</h3><p>{eventDate(task)} · {task.extendedProperties?.private?.category||"Tarefa"}</p></div><a className="connect" href={task.htmlLink} target="_blank" rel="noreferrer">Abrir ↗</a></article>)}</div>
+        <p className="footnote">Nota: o reagendamento automático de tarefas atrasadas será ativado numa etapa seguinte com execução agendada no servidor.</p>
+      </section>
 
       <section className="calendar">
         <div className="eyebrow">INTEGRAÇÃO GOOGLE</div>
