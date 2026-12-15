@@ -63,6 +63,15 @@ export default function Home(){
   useEffect(()=>{void loadCalendar();void loadTasks();},[]);
   async function createTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTaskBusy(true);setCalendarError("");try{const res=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:taskTitle,category:taskCategory,due:new Date(taskDue).toISOString()})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa.");setTaskTitle("");setTaskDue("");await loadTasks();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa.");}finally{setTaskBusy(false);}}
 
+  async function completeTask(taskId:string){
+    setCalendarError("");
+    try{
+      const res=await fetch("/api/tasks/"+encodeURIComponent(taskId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"completed"})});
+      const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível concluir a tarefa.");
+      await loadTasks();
+    }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao concluir tarefa.");}
+  }
+
   async function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const text=input.trim();
@@ -134,7 +143,7 @@ export default function Home(){
 
       <section className="calendar tasks">
         <div className="eyebrow">GESTÃO INTELIGENTE</div>
-        <div className="calendar-heading"><h2>Tarefas</h2><span className="connected">{tasks.length} tarefas futuras</span></div>
+        <div className="calendar-heading"><h2>Tarefas</h2><span className="connected">{tasks.length} tarefas ativas</span></div>
         <p className="footnote">As tarefas ficam identificadas no teu Google Calendar e recebem lembretes conforme a categoria.</p>
         {connected?<form className="event-form" onSubmit={createTask}>
           <input value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="O que tens de fazer?" aria-label="Nome da tarefa" required/>
@@ -142,8 +151,8 @@ export default function Home(){
           <label>Data e hora<input type="datetime-local" value={taskDue} onChange={e=>setTaskDue(e.target.value)} required/></label>
           <button disabled={taskBusy||!taskTitle.trim()||!taskDue}>{taskBusy?"A guardar…":"Adicionar tarefa +"}</button>
         </form>:<p className="footnote">Liga primeiro o Google Calendar para guardar tarefas.</p>}
-        <div className="event-list">{tasks.map(task=><article className="event" key={task.id}><div><h3>{task.extendedProperties?.private?.originalTitle||task.summary}</h3><p>{eventDate(task)} · {task.extendedProperties?.private?.category||"Tarefa"}</p></div><a className="connect" href={task.htmlLink} target="_blank" rel="noreferrer">Abrir ↗</a></article>)}</div>
-        <p className="footnote">Nota: o reagendamento automático de tarefas atrasadas será ativado numa etapa seguinte com execução agendada no servidor.</p>
+        <div className="event-list">{tasks.map(task=><article className="event" key={task.id}><div><h3>{task.extendedProperties?.private?.originalTitle||task.summary}</h3><p>{eventDate(task)} · {task.extendedProperties?.private?.category||"Tarefa"}{task.extendedProperties?.private?.rescheduleCount?" · Reagendada automaticamente":""}</p></div><div className="event-actions"><button type="button" className="secondary" onClick={()=>void completeTask(task.id)}>Concluir</button><a className="connect" href={task.htmlLink} target="_blank" rel="noreferrer">Abrir ↗</a></div></article>)}</div>
+        <p className="footnote">O ALEX procura tarefas atrasadas diariamente e tenta movê-las para o primeiro intervalo livre entre as 08:00 e as 21:00. Marca cada tarefa como concluída para a retirar da lista.</p>
       </section>
 
       <section className="calendar">
