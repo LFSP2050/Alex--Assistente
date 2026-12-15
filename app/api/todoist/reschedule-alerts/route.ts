@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
 import { getNoSlotAlerts } from "@/lib/reschedule-alerts";
 
 export const runtime = "nodejs";
