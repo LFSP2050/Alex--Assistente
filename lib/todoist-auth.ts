@@ -71,29 +71,49 @@ export async function getPersistentTodoistSession(): Promise<TodoistSession | nu
 }
 export async function removePersistentTodoistSession() { await del(BLOB); }
 
-export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
-  if (session.expires_at > Date.now() + 60_000) return session;
-  if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. Liga novamente a conta.");
+async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
+  if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. É necessário voltar a autorizar a conta.");
   const response = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, grant_type: "refresh_token", refresh_token: session.refresh_token }),
     cache: "no-store"
   });
-  const data = await response.json();
-  if (!response.ok || !data.access_token) throw new Error("Não foi possível renovar a ligação ao Todoist. Liga novamente a conta.");
-  const next: TodoistSession = { access_token: data.access_token, refresh_token: data.refresh_token || session.refresh_token, expires_at: Date.now() + Number(data.expires_in || 3600) * 1000, scope: data.scope || session.scope };
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    const reason = typeof data.error === "string" ? data.error : "refresh_failed";
+    throw new Error("A renovação da autorização Todoist falhou (" + reason + "). É necessário voltar a autorizar a conta.");
+  }
+  const next: TodoistSession = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || session.refresh_token,
+    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    scope: data.scope || session.scope
+  };
   await savePersistentTodoistSession(next);
   return next;
 }
 
-export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
-  const valid = await getValidTodoistSession(session);
-  const response = await fetch("https://api.todoist.com/api/v1" + path, {
+export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
+  if (session.expires_at > Date.now() + 60_000) return session;
+  return refreshTodoistSession(session);
+}
+
+async function sendTodoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
+  return fetch("https://api.todoist.com/api/v1" + path, {
     ...init,
-    headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },
+    headers: { ...(init?.headers || {}), Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
     cache: "no-store"
   });
+}
+
+export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
+  let valid = await getValidTodoistSession(session);
+  let response = await sendTodoistRequest(valid, path, init);
+  if (response.status === 401 && valid.refresh_token) {
+    valid = await refreshTodoistSession(valid);
+    response = await sendTodoistRequest(valid, path, init);
+  }
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error || data?.message || "Erro ao comunicar com o Todoist.");
   return { data, session: valid };
