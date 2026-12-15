@@ -146,10 +146,47 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
-      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
+      let routingNote="";
+      try{
+        const planResponse=await fetch("/api/orchestrator/plan",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({message:text}),
+          cache:"no-store"
+        });
+        const planData=await planResponse.json().catch(()=>({}));
+        if(planResponse.ok&&planData.plan){
+          const plan=planData.plan;
+          const agents=Array.isArray(plan.agents)?plan.agents.map((agent:any)=>agent.name).filter(Boolean):[];
+          const steps=Array.isArray(plan.steps)?plan.steps:[];
+          const stepLines=steps.map((step:any,index:number)=>
+            `${index+1}. ${step.agentName}: ${step.objective} [${step.status}]`
+          );
+          routingNote=[
+            "Encaminhamento interno preparado pelo ALEX (não executado):",
+            plan.summary||"Plano preparado.",
+            agents.length?`Agentes selecionados: ${agents.join(", ")}.`:"Não foi selecionado nenhum agente.",
+            ...stepLines,
+            plan.requiresConfirmation?"Este pedido inclui operações que exigem confirmação.":"",
+            "Estado: planeamento apenas; nenhuma ação externa foi executada."
+          ].filter(Boolean).join("\n");
+        }else if(planResponse.status===401){
+          routingNote="O encaminhamento automático não ficou disponível porque é necessária uma sessão Google válida. A conversa Gemini continua normalmente.";
+        }else{
+          routingNote=planData.error||"O planeador não conseguiu preparar o encaminhamento. A conversa Gemini continua normalmente.";
+        }
+      }catch{
+        routingNote="O encaminhamento automático não ficou disponível nesta tentativa. A conversa Gemini continua normalmente.";
+      }
+      const res=await fetch("/api/chat",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({messages:next})
+      });
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-      setMessages([...next,{role:"assistant",content:data.reply}]);
+      const finalReply=routingNote?`${data.reply}\n\n---\n${routingNote}`:data.reply;
+      setMessages([...next,{role:"assistant",content:finalReply}]);
     }catch(err){setError(err instanceof Error?err.message:"Erro de ligação.");}
     finally{setBusy(false);}
   }
@@ -324,7 +361,7 @@ export default function Home(){
           {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
-        <p className="footnote">O ALEX utiliza Gemini. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
+        <p className="footnote">O ALEX utiliza Gemini para conversar e prepara um encaminhamento automático dos pedidos para os agentes ativos. O plano é apresentado antes de qualquer execução; ações de escrita exigem confirmação.</p>
       </section>
     </section>
   </main>
