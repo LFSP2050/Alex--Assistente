@@ -4,11 +4,6 @@ import { seal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
-function sameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  return Boolean(origin) && origin === new URL(request.url).origin;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const country = (new URL(request.url).searchParams.get("country") || "PT").toUpperCase();
