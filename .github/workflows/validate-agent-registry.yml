@@ -1,5 +1,6 @@
 name: Validate ALEX
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/agent-registry
