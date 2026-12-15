@@ -1,0 +1,22 @@
+name: Temporary dependency audit
+on:
+  push:
+    branches:
+      - security/next-react-patches
+    paths:
+      - .github/workflows/npm-audit.yml
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Audit dependency tree without running install scripts
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit --json > audit.json || true
+          node -e "const a=require('./audit.json'); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,via:v.via,fixAvailable:v.fixAvailable}))},null,2))"
