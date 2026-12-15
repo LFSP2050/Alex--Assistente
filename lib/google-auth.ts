@@ -1,0 +1,118 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import type { NextRequest, NextResponse } from "next/server";
+
+export type GoogleSession = {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+};
+
+const SESSION_COOKIE = "alex_google_session";
+const OAUTH_COOKIE = "alex_google_oauth";
+const REDIRECT_URI = "https://alex-assistente.vercel.app/api/auth/callback/google";
+
+function encryptionKey() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new Error("AUTH_SECRET não está configurado corretamente.");
+  return createHash("sha256").update(secret).digest();
+}
+
+export function seal(value: unknown) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+}
+
+export function unseal<T>(value: string): T | null {
+  try {
+    const [ivText, tagText, encryptedText] = value.split(".");
+    if (!ivText || !tagText || !encryptedText) return null;
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivText, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(encryptedText, "base64url")), decipher.final()]);
+    return JSON.parse(decrypted.toString("utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function googleRedirectUri() {
+  return process.env.GOOGLE_REDIRECT_URI || REDIRECT_URI;
+}
+
+export function googleClientId() {
+  return process.env.GOOGLE_CLIENT_ID;
+}
+
+export function googleClientSecret() {
+  return process.env.GOOGLE_CLIENT_SECRET;
+}
+
+export function setOAuthCookie(response: NextResponse, value: string) {
+  response.cookies.set(OAUTH_COOKIE, value, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
+    path: "/api/auth/callback/google", maxAge: 600,
+  });
+}
+
+export function clearOAuthCookie(response: NextResponse) {
+  response.cookies.set(OAUTH_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/auth/callback/google", maxAge: 0 });
+}
+
+export function setSessionCookie(response: NextResponse, session: GoogleSession) {
+  response.cookies.set(SESSION_COOKIE, seal(session), {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
+    path: "/", maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
+export function clearSessionCookie(response: NextResponse) {
+  response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
+}
+
+export function getOAuthCookie(request: NextRequest) {
+  return request.cookies.get(OAUTH_COOKIE)?.value;
+}
+
+export function getGoogleSession(request: NextRequest) {
+  const value = request.cookies.get(SESSION_COOKIE)?.value;
+  return value ? unseal<GoogleSession>(value) : null;
+}
+
+export async function getValidGoogleSession(session: GoogleSession): Promise<GoogleSession> {
+  if (session.expires_at > Date.now() + 60_000) return session;
+  const clientId = googleClientId();
+  const clientSecret = googleClientSecret();
+  if (!clientId || !clientSecret || !session.refresh_token) throw new Error("A ligação Google expirou. Liga novamente o calendário.");
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId, client_secret: clientSecret, refresh_token: session.refresh_token,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  const data = await response.json();
+  if (!response.ok || !data.access_token) throw new Error("Não foi possível renovar a ligação ao Google. Liga novamente o calendário.");
+  return {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || session.refresh_token,
+    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+  };
+}
+
+export async function googleCalendarRequest(session: GoogleSession, path: string, init?: RequestInit) {
+  const valid = await getValidGoogleSession(session);
+  const response = await fetch("https://www.googleapis.com/calendar/v3" + path, {
+    ...init,
+    headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },
+    cache: "no-store",
+  });
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message || "Erro ao comunicar com o Google Calendar.");
+  return { data, session: valid };
+}
+
+export { REDIRECT_URI };
