@@ -24,9 +24,43 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Audit dependency vulnerabilities
+        shell: bash
         run: |
-          npm audit --json > npm-audit.json || true
-          npm ls --all @vercel/oidc @vercel/cli-config zod || true
-          node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log('Dependency audit summary:', JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,item] of Object.entries(v)) console.log(JSON.stringify({name,severity:item.severity,range:item.range,fixAvailable:item.fixAvailable,via:item.via?.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url,range:x.range})}));"
+          npm audit --json > npm-audit.json || audit_exit=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          } catch {
+            console.error('Dependency audit did not return valid JSON.');
+            process.exit(1);
+          }
+          if (report.error) {
+            console.error('Dependency audit failed:', report.error.summary || report.error.code || 'unknown error');
+            process.exit(1);
+          }
+          const counts = report.metadata?.vulnerabilities;
+          if (!counts) {
+            console.error('Dependency audit did not include vulnerability totals.');
+            process.exit(1);
+          }
+          console.log('Dependency audit summary:', JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              name,
+              severity: item.severity,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via?.map(x => typeof x === 'string'
+                ? x
+                : { name: x.name, title: x.title, url: x.url, range: x.range })
+            }));
+          }
+          if ((counts.high || 0) > 0 || (counts.critical || 0) > 0) {
+            console.error('Blocking CI: high or critical dependency vulnerabilities remain.');
+            process.exit(1);
+          }
+          NODE
       - name: Build application
         run: npm run build
