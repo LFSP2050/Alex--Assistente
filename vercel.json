@@ -19,6 +19,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "app/api/cron/reminders/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   }
 }
