@@ -142,5 +142,5 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
 }
 
 export async function removePersistentGoogleSession() {
-  await del(GOOGLE_SESSION_BLOB, { access: "private" });
+  await del(GOOGLE_SESSION_BLOB);
 }
