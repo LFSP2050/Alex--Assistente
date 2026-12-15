@@ -9,13 +9,14 @@ function authError() {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "calendar-read", 30, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
     const now = new Date();
     const timeMin = request.nextUrl.searchParams.get("timeMin") || now.toISOString();
     const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=" + encodeURIComponent(timeMin));
-    const response = NextResponse.json({ events: data?.items || [] });
+    const response = NextResponse.json({ events: data?.items || [] }, { headers: { "Cache-Control": "no-store" } });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
   } catch (error) {
