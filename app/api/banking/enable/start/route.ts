@@ -6,9 +6,11 @@ import { enforceRateLimit, requireSameOrigin, readBoundedJson } from "@/lib/api-
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  if (!getGoogleSession(request)) return NextResponse.json({ error: "Liga primeiro a tua conta ao ALEX." }, { status: 401 });
   const limited = enforceRateLimit(request, "banking-aspsps", 10, 60_000); if (limited) return limited;
   try {
-    const country = (new URL(request.url).searchParams.get("country") || "PT").toUpperCase();
+    const country = (request.nextUrl.searchParams.get("country") || "PT").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) return NextResponse.json({ error: "Código de país inválido." }, { status: 400 });
     const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country));
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
