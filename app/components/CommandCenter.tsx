@@ -139,7 +139,7 @@ export default function CommandCenter() {
           {loadingAgents ? "A atualizar…" : "Atualizar agentes ↻"}
         </button>
       </div>
-      <p className="footnote">Consulta o estado de implementação dos agentes e prepara planos de trabalho. Esta versão não executa ações a partir deste painel.</p>
+      <p className="footnote">Consulta o estado dos agentes, prepara planos e permite executar pesquisas Firecrawl de leitura após confirmação explícita.</p>
 
       <div className="command-metrics">
         <article><strong>{counts.active}</strong><span>Implementados</span></article>
