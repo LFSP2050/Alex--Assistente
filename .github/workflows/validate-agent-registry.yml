@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/agent-registry
+      - feature/orchestration-engine
   pull_request:
     branches:
       - main
