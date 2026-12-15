@@ -18,7 +18,7 @@ export default function Terms() {
     <p>Estes termos descrevem as condições propostas para utilizar o ALEX, um projeto pessoal de assistente digital ainda em desenvolvimento. Ao utilizar o serviço, deves fazê-lo de forma lícita e respeitar estes termos, depois de serem publicados na sua versão definitiva.</p>
 
     <h2 style={h}>1. Identificação e contacto</h2>
-    <p>Responsável pelo ALEX: <strong>Luís Filipe Simões Pratas</strong>.<br/>Contacto: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada: <strong>Largo São Julião, 2000-068 Santarém, Portugal (sem número de porta)</strong>.</p>
+    <p>Responsável pelo ALEX: <strong>Luis Pratas</strong>.<br/>Contacto: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada: <strong>Largo São Julião, 2000-068 Santarém, Portugal (sem número de porta)</strong>.</p>
 
     <h2 style={h}>2. O que é o ALEX</h2>
     <p>O ALEX é um assistente digital experimental que reúne funcionalidades de conversação, agenda, tarefas, notificações e integrações com serviços externos. As funcionalidades podem mudar, ficar temporariamente indisponíveis ou ser descontinuadas durante o desenvolvimento.</p>
