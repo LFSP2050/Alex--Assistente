@@ -6,6 +6,13 @@
 
 Esta URL é também o valor predefinido de `ENABLE_BANKING_REDIRECT_URI`. Se a aplicação estiver a usar outro domínio de produção, definir a variável com o URL exato e registá-lo no painel.
 
+## Páginas informativas preparadas
+
+- Política de Privacidade: `https://alex-assistente.vercel.app/politica-de-privacidade`
+- Termos de Utilização: `https://alex-assistente.vercel.app/termos`
+
+Estas páginas estão nesta branch para revisão. Só ficarão disponíveis no domínio de produção depois de aprovação, merge e deployment. Os textos incluem campos de identificação legal e morada por confirmar e não devem ser considerados documentos finais até serem revistos e aprovados pelo responsável.
+
 ## Variáveis de ambiente Vercel (server-only)
 
 - `ENABLE_BANKING_APP_ID`: identificador da aplicação emitido pelo Enable Banking.
