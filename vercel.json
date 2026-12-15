@@ -1,8 +1,19 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/reschedule",
-      "schedule": "0 8 * * *"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "alex-task-rescheduler": {
+      "schedule": "*/15 * * * *",
+      "function": "api/cron/reschedule",
+      "timezone": "Europe/Lisbon"
     }
-  ]
+  },
+  "functions": {
+    "app/api/cron/reschedule/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  }
 }

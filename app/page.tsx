@@ -154,7 +154,7 @@ export default function Home(){
           <button disabled={taskBusy||!taskTitle.trim()||!taskDue}>{taskBusy?"A guardar…":"Adicionar tarefa +"}</button>
         </form>:<p className="footnote">Liga primeiro o Google Calendar para guardar tarefas.</p>}
         <div className="event-list">{tasks.map(task=><article className="event" key={task.id}><div><h3>{task.extendedProperties?.private?.originalTitle||task.summary}</h3><p>{eventDate(task)} · {task.extendedProperties?.private?.category||"Tarefa"}{task.extendedProperties?.private?.rescheduleCount?" · Reagendada automaticamente":""}</p></div><div className="event-actions"><button type="button" className="secondary" onClick={()=>void completeTask(task.id)}>Concluir</button><a className="connect" href={task.htmlLink} target="_blank" rel="noreferrer">Abrir ↗</a></div></article>)}</div>
-        <p className="footnote">O ALEX procura tarefas atrasadas diariamente e tenta movê-las para o primeiro intervalo livre entre as 08:00 e as 21:00. Marca cada tarefa como concluída para a retirar da lista.</p>
+        <p className="footnote">O ALEX verifica tarefas atrasadas a cada 15 minutos e tenta movê-las para o primeiro intervalo livre entre as 08:00 e as 21:00. Marca cada tarefa como concluída para a retirar da lista.</p>
       </section>
 
       <section className="calendar">
