@@ -28,6 +28,7 @@ type Plan = {
   steps: PlanStep[];
   requiresConfirmation: boolean;
   execution: "not_executed";
+  taskToken?: string;
 };
 type HistoryItem = { id: string; request: string; summary: string; createdAt: string; state: string };
 
@@ -43,6 +44,8 @@ export default function CommandCenter() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [executingStep, setExecutingStep] = useState<string | null>(null);
+  const [executionResults, setExecutionResults] = useState<Record<string, { query: string; results: Array<{title:string;url:string;description:string}>; credits?: {estimated:number;taskLimit:number}; error?: string }>>({});
 
   async function loadAgents() {
     setLoadingAgents(true);
@@ -104,6 +107,29 @@ export default function CommandCenter() {
     }
   }
 
+  async function executeResearch(step: PlanStep) {
+    if (!plan?.taskToken || !plan.taskId || executingStep) return;
+    const approved = window.confirm(`Executar uma pesquisa Firecrawl em modo de leitura?\\n\\nPesquisa: ${step.objective}\\nCusto estimado: 2 créditos. Limite por tarefa: 25 créditos.\\nA pesquisa só pode ser executada uma vez para este plano.`);
+    if (!approved) return;
+    setExecutingStep(step.id);
+    setError("");
+    try {
+      const response = await fetch("/api/orchestrator/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentId: "firecrawl", taskId: plan.taskId, taskToken: plan.taskToken, query: step.objective }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "A pesquisa não foi concluída.");
+      setExecutionResults((current) => ({ ...current, [step.id]: { query: data.query, results: data.results || [], credits: data.credits } }));
+    } catch (reason) {
+      setExecutionResults((current) => ({ ...current, [step.id]: { query: step.objective, results: [], error: reason instanceof Error ? reason.message : "Erro na pesquisa." } }));
+    } finally {
+      setExecutingStep(null);
+    }
+  }
+
   return (
     <section className="calendar command-center" id="centro-comando">
       <div className="eyebrow">CONTROLO E ORQUESTRAÇÃO</div>
@@ -158,6 +184,27 @@ export default function CommandCenter() {
                 <strong>{step.agentName}</strong>
                 <span>{step.objective}</span>
                 <small>{step.operation === "write" ? "Escrita — requer confirmação" : step.executionAvailable ? "Leitura — executor disponível" : "Leitura — executor ainda não disponível"}</small>
+                {step.agentId === "firecrawl" && step.operation === "read" && plan.taskToken && !executionResults[step.id] ? (
+                  <button type="button" className="command-execute" onClick={() => void executeResearch(step)} disabled={executingStep !== null}>
+                    {executingStep === step.id ? "A pesquisar…" : "Executar pesquisa · ~2 créditos"}
+                  </button>
+                ) : null}
+                {executionResults[step.id] ? (
+                  <div className="command-results">
+                    {executionResults[step.id].error ? <p className="error">{executionResults[step.id].error}</p> : (
+                      <>
+                        <strong>Pesquisa concluída · {executionResults[step.id].results.length} resultados</strong>
+                        {executionResults[step.id].credits ? <small>Estimativa: {executionResults[step.id].credits?.estimated} créditos · Limite: {executionResults[step.id].credits?.taskLimit}</small> : null}
+                        {executionResults[step.id].results.map((result, index) => (
+                          <article key={result.url || index}>
+                            <a href={result.url} target="_blank" rel="noreferrer">{result.title} ↗</a>
+                            {result.description ? <p>{result.description}</p> : null}
+                          </article>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                ) : null}
               </li>
             ))}</ol> : <p className="footnote">O planeador não selecionou passos executáveis para este pedido.</p>}
             {plan.requiresConfirmation ? <p className="command-warning">Este plano inclui operações que exigiriam confirmação antes de qualquer execução.</p> : null}
