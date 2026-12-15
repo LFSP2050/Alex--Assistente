@@ -56,6 +56,8 @@ export default function Home(){
       if(res.status===401){setConnected(false);setEvents([]);return;}
       if(!res.ok)throw new Error(data.error||"Não foi possível consultar o calendário.");
       setConnected(true);setEvents(data.events||[]);setCalendarError("");
+      const persisted=await fetch("/api/auth/persist",{method:"POST"});
+      if(!persisted.ok){const saved=await persisted.json().catch(()=>({}));setCalendarError(saved.error||"A ligação Google ainda não ficou disponível para as tarefas automáticas.");}
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao carregar calendário.");}
     finally{setCalendarBusy(false);}
   }
