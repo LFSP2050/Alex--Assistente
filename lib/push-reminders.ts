@@ -3,7 +3,6 @@ import { sendPushNotification } from "@/lib/push-notifications";
 
 type SentReminder = { key: string; sentAt: string };
 const BLOB_PATH = "alex/private/push-reminders-sent.json";
-const ZONE = "Europe/Lisbon";
 const WINDOW_MS = 10 * 60 * 1000;
 
 async function readSent(): Promise<SentReminder[]> {
@@ -28,16 +27,17 @@ function eventStart(event: any): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function categoryForEvent(event: any): "important" | "meeting" | "shift" {
+function categoryForEvent(event: any): "simple" | "important" | "meeting" | "shift" {
   const explicit = event.extendedProperties?.private?.category;
-  if (explicit === "meeting" || explicit === "shift" || explicit === "important") return explicit;
+  if (explicit === "meeting" || explicit === "shift" || explicit === "important" || explicit === "simple") return explicit;
   const title = String(event.summary || "").toLocaleLowerCase("pt-PT");
   if (/turno|trabalho|expediente|abertura|fecho|fechamento/.test(title)) return "shift";
   if (/consulta|reuni[aã]o|m[eé]dico|dentista|entrevista|compromisso/.test(title)) return "meeting";
   return "important";
 }
 
-function offsetsFor(category: "important" | "meeting" | "shift") {
+function offsetsFor(category: "simple" | "important" | "meeting" | "shift") {
+  if (category === "simple") return [30];
   if (category === "meeting") return [1440, 60];
   if (category === "shift") return [60];
   return [1440, 120];
@@ -65,7 +65,7 @@ function reminderCandidates(events: any[], tasks: any[], now: number) {
     for (const minutes of offsetsFor(category)) {
       const target = start - minutes * 60_000;
       if (target <= now && target > now - WINDOW_MS) {
-        const label = category === "shift" ? "Turno de trabalho" : category === "meeting" ? "Consulta / reunião" : "Compromisso";
+        const label = category === "shift" ? "Turno de trabalho" : category === "meeting" ? "Consulta / reunião" : category === "simple" ? "Tarefa" : "Compromisso";
         candidates.push({
           key: `calendar:${event.id}:${start}:${minutes}`,
           target,
