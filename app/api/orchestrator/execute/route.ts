@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { put } from "@vercel/blob";
+import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
 
@@ -6,11 +9,14 @@ const FIRECRAWL_SEARCH_CREDITS = 2;
 const TASK_CREDIT_LIMIT = 25;
 
 /**
- * First real executor for ALEX.
- * Only permits one read-only Firecrawl search per request/task.
- * Calendar and Todoist mutations are deliberately not executable here.
+ * Firecrawl executor: one read-only search per server-issued task ID.
+ * This makes the per-task maximum 2 estimated credits, safely below 25.
+ * A private, create-only Blob marker prevents reusing the same task ID.
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const authError = requireAlexRequest(request);
+  if (authError) return authError;
+
   try {
     const apiKey = process.env.FIRECRAWL_API_KEY;
     if (!apiKey) {
@@ -19,9 +25,12 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     if (body?.agentId !== "firecrawl") {
-      return NextResponse.json({
-        error: "Este executor só permite Firecrawl em modo de leitura. Os restantes agentes ainda não estão habilitados.",
-      }, { status: 403 });
+      return NextResponse.json({ error: "Este executor só permite Firecrawl em modo de leitura." }, { status: 403 });
+    }
+
+    const taskId = typeof body.taskId === "string" ? body.taskId : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) {
+      return NextResponse.json({ error: "ID de tarefa inválido. Cria primeiro um plano no ALEX." }, { status: 400 });
     }
 
     const query = typeof body.query === "string" ? body.query.trim() : "";
@@ -29,10 +38,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A pesquisa deve ter entre 3 e 500 caracteres." }, { status: 400 });
     }
 
-    // One search is estimated at 2 credits, below the 25-credit task ceiling.
-    // The endpoint deliberately allows exactly one search per task request.
-    if (FIRECRAWL_SEARCH_CREDITS > TASK_CREDIT_LIMIT) {
-      return NextResponse.json({ error: "O limite de créditos da tarefa foi excedido. É necessária autorização." }, { status: 402 });
+    const taskKey = createHash("sha256").update(taskId).digest("hex");
+    const markerPath = `alex/private/orchestrator/firecrawl/${taskKey}.json`;
+
+    // Reserve before calling Firecrawl. The marker is never overwritten:
+    // retries and parallel calls for this task are rejected.
+    try {
+      await put(markerPath, JSON.stringify({
+        agent: "firecrawl",
+        estimatedCredits: FIRECRAWL_SEARCH_CREDITS,
+        taskLimit: TASK_CREDIT_LIMIT,
+        reservedAt: new Date().toISOString(),
+      }), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: "application/json",
+      });
+    } catch {
+      return NextResponse.json({
+        error: "Esta tarefa já consumiu a sua pesquisa Firecrawl ou não foi possível reservar o limite. Cria uma nova tarefa para continuar.",
+      }, { status: 409 });
     }
 
     const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
@@ -48,7 +74,7 @@ export async function POST(request: Request) {
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       return NextResponse.json({
-        error: data?.error || data?.message || "Firecrawl não conseguiu concluir a pesquisa.",
+        error: data?.error || data?.message || "Firecrawl não conseguiu concluir a pesquisa. O crédito reservado não será reutilizado automaticamente.",
       }, { status: upstream.status });
     }
 
