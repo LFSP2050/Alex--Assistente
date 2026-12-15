@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -36,14 +36,8 @@ function nextFreeSlot(events: any[], taskId: string, duration: number, from: num
   return null;
 }
 
-export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== "Bearer " + secret) {
-    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
-  }
-  try {
     let session = await getPersistentGoogleSession();
-    if (!session) return NextResponse.json({ error: "Google Calendar ainda não foi guardado para execução automática. Liga novamente o Google no ALEX." }, { status: 409 });
+    if (!session) { console.warn("ALEX Google session is not yet persisted; open the ALEX dashboard once while Google is connected."); return; }
 
     const now = Date.now();
     const timeMin = new Date(now - 365 * DAY).toISOString();
@@ -95,8 +89,9 @@ export async function GET(request: NextRequest) {
     }
 
     await savePersistentGoogleSession(await getValidGoogleSession(session));
-    return NextResponse.json({ ok: true, checked: events.length, overdue: overdue.length, rescheduled: moved, noSlot: skipped.length });
+    console.info("ALEX task rescheduler completed", { checked: events.length, overdue: overdue.length, rescheduled: moved, noSlot: skipped.length });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha na rotina automática." }, { status: 502 });
+    console.error("ALEX task rescheduler failed", error);
+    throw error;
   }
-}
+});
