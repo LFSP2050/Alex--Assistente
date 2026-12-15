@@ -104,6 +104,42 @@ export const POST = handleSchedule(async () => {
     const now = Date.now();
     const calendar = await loadCalendarEvents(googleSession);
     googleSession = calendar.session;
+
+    // Keep the original ALEX calendar-task rescheduler active for legacy reminder blocks.
+    const legacyOverdue = calendar.events.filter(event =>
+      event.extendedProperties?.private?.alexTask === "true" &&
+      event.extendedProperties?.private?.alexTaskStatus !== "completed" &&
+      event.status !== "cancelled" &&
+      (startOf(event) ?? now) < now
+    );
+    const legacyMoved: Array<{ id: string; title: string; newStart: string }> = [];
+    const legacySkipped: string[] = [];
+    for (const task of legacyOverdue) {
+      const oldStart = startOf(task) ?? now;
+      const oldEnd = endOf(task) ?? (oldStart + 30 * 60 * 1000);
+      const duration = Math.max(15 * 60 * 1000, Math.min(4 * 60 * 60 * 1000, oldEnd - oldStart));
+      const slot = nextFreeSlot(calendar.events.filter(event => event.id !== task.id), duration, now + 5 * 60 * 1000);
+      if (!slot) { legacySkipped.push(task.id); continue; }
+      const privateProps = { ...(task.extendedProperties?.private || {}), alexTask: "true",
+        alexTaskStatus: "open", rescheduleCount: String(Number(task.extendedProperties?.private?.rescheduleCount || 0) + 1),
+        autoRescheduledAt: new Date(now).toISOString() };
+      const description = [task.description || "Tarefa gerida pelo ALEX.", "Reagendada automaticamente pelo ALEX por ter ficado por concluir."].join("\n");
+      const updated = await googleCalendarRequest(googleSession!, "/calendars/primary/events/" + encodeURIComponent(task.id), {
+        method: "PATCH",
+        body: JSON.stringify({
+          start: { dateTime: new Date(slot).toISOString() },
+          end: { dateTime: new Date(slot + duration).toISOString() },
+          description,
+          extendedProperties: { private: privateProps },
+        }),
+      });
+      googleSession = updated.session;
+      calendar.events = calendar.events.map(event => event.id === task.id ? {
+        ...task, start: { dateTime: new Date(slot).toISOString() }, end: { dateTime: new Date(slot + duration).toISOString() }
+      } : event);
+      legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
+    }
+
     const todoist = await loadTodoistTasks(todoistSession);
     todoistSession = todoist.session;
 
@@ -136,6 +172,9 @@ export const POST = handleSchedule(async () => {
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX cross-app task rescheduler completed", {
       calendarEvents: calendar.events.length,
+      legacyCalendarOverdue: legacyOverdue.length,
+      legacyCalendarRescheduled: legacyMoved,
+      legacyCalendarNoSlot: legacySkipped.length,
       todoistTasks: todoist.tasks.length,
       overdue: overdue.length,
       rescheduled: moved,
