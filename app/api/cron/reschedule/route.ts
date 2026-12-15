@@ -1,6 +1,7 @@
 import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
@@ -169,6 +170,7 @@ export const POST = handleSchedule(async () => {
       });
     }
 
+    await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX cross-app task rescheduler completed", {
       calendarEvents: calendar.events.length,
