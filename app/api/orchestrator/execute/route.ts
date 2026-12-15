@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
+import { verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,10 @@ export async function POST(request: NextRequest) {
     const taskId = typeof body.taskId === "string" ? body.taskId : "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) {
       return NextResponse.json({ error: "ID de tarefa inválido. Cria primeiro um plano no ALEX." }, { status: 400 });
+    }
+
+    if (!verifyFirecrawlTaskToken(taskId, body.taskToken)) {
+      return NextResponse.json({ error: "Token de tarefa inválido ou expirado. Prepara um novo plano no ALEX." }, { status: 403 });
     }
 
     const query = typeof body.query === "string" ? body.query.trim() : "";
