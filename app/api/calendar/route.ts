@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -23,6 +24,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  const limited = enforceRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
