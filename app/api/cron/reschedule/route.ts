@@ -1,13 +1,18 @@
 import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
+import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Europe/Lisbon";
+const STEP = 15 * 60 * 1000;
 
 function localParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
   return { hour: Number(parts.find(p => p.type === "hour")?.value || 0), minute: Number(parts.find(p => p.type === "minute")?.value || 0) };
+}
+function localDateKey(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 function startOf(event: any): number | null {
   const value = event.start?.dateTime || event.start?.date;
@@ -19,81 +24,125 @@ function endOf(event: any): number | null {
   const time = value ? Date.parse(value) : NaN;
   return Number.isFinite(time) ? time : null;
 }
-function nextFreeSlot(events: any[], taskId: string, duration: number, from: number) {
-  const busy = events.filter(event => event.id !== taskId && event.status !== "cancelled" && event.transparency !== "transparent")
+function taskDueTime(task: any): number | null {
+  const due = task.due;
+  if (!due || due.is_recurring) return null;
+  const timed = due.datetime || (typeof due.date === "string" && due.date.includes("T") ? due.date : null);
+  if (timed) {
+    const value = Date.parse(timed);
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof due.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due.date)) {
+    return due.date < localDateKey(new Date()) ? Date.now() - 1 : null;
+  }
+  return null;
+}
+function taskDuration(task: any) {
+  const amount = Number(task.duration?.amount || 30);
+  const unit = task.duration?.unit;
+  const minutes = unit === "day" ? amount * 8 * 60 : amount;
+  return Math.max(15, Math.min(240, Number.isFinite(minutes) ? minutes : 30)) * 60 * 1000;
+}
+function nextFreeSlot(events: any[], duration: number, from: number) {
+  const busy = events
+    .filter(event => event.status !== "cancelled" && event.transparency !== "transparent")
     .map(event => ({ start: startOf(event), end: endOf(event) }))
-    .filter(x => x.start !== null && x.end !== null && x.end > from);
-  const step = 15 * 60 * 1000;
-  let candidate = Math.ceil(from / step) * step;
+    .filter(slot => slot.start !== null && slot.end !== null && slot.end > from);
+  let candidate = Math.ceil(from / STEP) * STEP;
   const limit = from + 30 * DAY;
   while (candidate + duration <= limit) {
     const local = localParts(new Date(candidate));
     const endLocal = localParts(new Date(candidate + duration));
     const allowed = local.hour >= 8 && (endLocal.hour < 21 || (endLocal.hour === 21 && endLocal.minute === 0));
     if (allowed && !busy.some(slot => candidate < (slot.end as number) && candidate + duration > (slot.start as number))) return candidate;
-    candidate += step;
+    candidate += STEP;
   }
   return null;
+}
+async function loadCalendarEvents(initial: any) {
+  let session = initial;
+  const now = Date.now();
+  const timeMin = new Date(now - 365 * DAY).toISOString();
+  const timeMax = new Date(now + 31 * DAY).toISOString();
+  let pageToken = "";
+  const events: any[] = [];
+  for (let page = 0; page < 10; page++) {
+    const suffix = pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "";
+    const result = await googleCalendarRequest(session,
+      "/calendars/primary/events?singleEvents=true&showDeleted=false&maxResults=250&timeMin=" + encodeURIComponent(timeMin) + "&timeMax=" + encodeURIComponent(timeMax) + suffix);
+    session = result.session;
+    events.push(...(result.data?.items || []));
+    pageToken = result.data?.nextPageToken || "";
+    if (!pageToken) break;
+  }
+  return { session, events };
+}
+async function loadTodoistTasks(initial: any) {
+  let session = initial;
+  let cursor = "";
+  const tasks: any[] = [];
+  for (let page = 0; page < 10; page++) {
+    const suffix = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
+    const result = await todoistRequest(session, "/tasks?limit=200" + suffix);
+    session = result.session;
+    tasks.push(...(result.data?.results || []));
+    cursor = result.data?.next_cursor || "";
+    if (!cursor) break;
+  }
+  return { session, tasks };
 }
 
 export const POST = handleSchedule(async () => {
   try {
-    let session = await getPersistentGoogleSession();
-    if (!session) { console.warn("ALEX Google session is not yet persisted; open the ALEX dashboard once while Google is connected."); return; }
-
-    const now = Date.now();
-    const timeMin = new Date(now - 365 * DAY).toISOString();
-    const timeMax = new Date(now + 31 * DAY).toISOString();
-    let pageToken = "";
-    let events: any[] = [];
-    for (let page = 0; page < 10; page++) {
-      const suffix = pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "";
-      const result = await googleCalendarRequest(session,
-        "/calendars/primary/events?singleEvents=true&showDeleted=false&maxResults=250&timeMin=" + encodeURIComponent(timeMin) + "&timeMax=" + encodeURIComponent(timeMax) + suffix);
-      session = result.session;
-      events.push(...(result.data?.items || []));
-      pageToken = result.data?.nextPageToken || "";
-      if (!pageToken) break;
+    let googleSession = await getPersistentGoogleSession();
+    let todoistSession = await getPersistentTodoistSession();
+    if (!googleSession || !todoistSession) {
+      console.info("ALEX cross-app rescheduler skipped", { googleConnected: Boolean(googleSession), todoistConnected: Boolean(todoistSession) });
+      return;
     }
 
-    const overdue = events.filter(event =>
-      event.extendedProperties?.private?.alexTask === "true" &&
-      event.extendedProperties?.private?.alexTaskStatus !== "completed" &&
-      event.status !== "cancelled" &&
-      (startOf(event) ?? now) < now
-    );
-    const moved: Array<{ id: string; title: string; newStart: string }> = [];
+    const now = Date.now();
+    const calendar = await loadCalendarEvents(googleSession);
+    googleSession = calendar.session;
+    const todoist = await loadTodoistTasks(todoistSession);
+    todoistSession = todoist.session;
+
+    const overdue = todoist.tasks
+      .filter(task => !task.checked && !task.is_deleted && !task.parent_id && taskDueTime(task) !== null && (taskDueTime(task) as number) < now)
+      .sort((a, b) => Number(b.priority || 1) - Number(a.priority || 1));
+    const moved: Array<{ id: string; title: string; newDue: string }> = [];
     const skipped: string[] = [];
 
     for (const task of overdue) {
-      const oldStart = startOf(task) ?? now;
-      const oldEnd = endOf(task) ?? (oldStart + 30 * 60 * 1000);
-      const duration = Math.max(15 * 60 * 1000, Math.min(4 * 60 * 60 * 1000, oldEnd - oldStart));
-      const slot = nextFreeSlot(events, task.id, duration, now + 5 * 60 * 1000);
+      const duration = taskDuration(task);
+      const slot = nextFreeSlot(calendar.events, duration, now + 5 * 60 * 1000);
       if (!slot) { skipped.push(task.id); continue; }
-      const privateProps = { ...(task.extendedProperties?.private || {}), alexTask: "true",
-        alexTaskStatus: "open", rescheduleCount: String(Number(task.extendedProperties?.private?.rescheduleCount || 0) + 1),
-        autoRescheduledAt: new Date(now).toISOString() };
-      const description = [task.description || "Tarefa gerida pelo ALEX.", "Reagendada automaticamente pelo ALEX por ter ficado por concluir."].join("\n");
-      const updated = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(task.id), {
-        method: "PATCH",
-        body: JSON.stringify({
-          start: { dateTime: new Date(slot).toISOString() },
-          end: { dateTime: new Date(slot + duration).toISOString() },
-          description,
-          extendedProperties: { private: privateProps },
-        }),
+
+      const newDue = new Date(slot).toISOString();
+      const updated = await todoistRequest(todoistSession, "/tasks/" + encodeURIComponent(task.id), {
+        method: "POST",
+        body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
       });
-      session = updated.session;
-      const replacement = { ...task, start: { dateTime: new Date(slot).toISOString() }, end: { dateTime: new Date(slot + duration).toISOString() } };
-      events = events.map(event => event.id === task.id ? replacement : event);
-      moved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
+      todoistSession = updated.session;
+      moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
+      calendar.events.push({
+        id: "alex-todoist-" + task.id,
+        start: { dateTime: newDue },
+        end: { dateTime: new Date(slot + duration).toISOString() },
+        status: "confirmed",
+      });
     }
 
-    await savePersistentGoogleSession(await getValidGoogleSession(session));
-    console.info("ALEX task rescheduler completed", { checked: events.length, overdue: overdue.length, rescheduled: moved, noSlot: skipped.length });
+    await savePersistentGoogleSession(await getValidGoogleSession(googleSession));
+    console.info("ALEX cross-app task rescheduler completed", {
+      calendarEvents: calendar.events.length,
+      todoistTasks: todoist.tasks.length,
+      overdue: overdue.length,
+      rescheduled: moved,
+      noSlot: skipped.length,
+    });
   } catch (error) {
-    console.error("ALEX task rescheduler failed", error);
+    console.error("ALEX cross-app task rescheduler failed", error);
     throw error;
   }
 });
