@@ -6,26 +6,37 @@ import { issueFirecrawlTaskToken } from "@/lib/orchestrator-task";
 
 export const runtime = "nodejs";
 
+type PlannerStep = {
+  agentId: string;
+  objective: string;
+  operation: "read" | "write";
+  dependsOn?: string[];
+};
+
 type PlannerOutput = {
   summary?: string;
   agents?: string[];
+  steps?: PlannerStep[];
   action?: "read" | "write" | "external";
   reason?: string;
 };
 
 const ROUTABLE_AGENT_IDS = new Set(["firecrawl", "google-calendar", "todoist"]);
+const EXECUTABLE_AGENT_IDS = new Set(["firecrawl"]);
 
 function extractJson(value: string): PlannerOutput | null {
-  const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
+  const cleaned = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
-    const parsed = JSON.parse(cleaned);
-    return parsed && typeof parsed === "object" ? parsed as PlannerOutput : null;
+    const parsed: unknown = JSON.parse(cleaned);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as PlannerOutput
+      : null;
   } catch {
     return null;
   }
 }
 
-/** Produces a validated plan. It never executes agents. */
+/** Plans and validates a multi-agent route. It never executes the plan. */
 export async function POST(request: NextRequest) {
   const authError = requireAlexRequest(request);
   if (authError) return authError;
@@ -57,14 +68,18 @@ export async function POST(request: NextRequest) {
         model: "gemini-3.5-flash-lite",
         input: JSON.stringify({ userRequest: message, availableAgents }),
         system_instruction: [
-          "És o planeador de tarefas do ALEX. Não executas ações nem afirmas que foram executadas.",
-          "Escolhe apenas agentes adequados de availableAgents. Nunca inventes agentes ou capacidades.",
-          "Google Calendar e Todoist podem alterar dados: classifica esses pedidos como write.",
-          "Firecrawl é apenas leitura/pesquisa: classifica esses pedidos como read.",
-          "Se o pedido exigir um agente que não esteja na lista, devolve agents vazio e explica a limitação.",
-          "Devolve exclusivamente JSON válido, sem Markdown, com as propriedades: summary (string curta em português de Portugal), agents (array de IDs), action (read, write ou external), reason (string curta).",
+          "És o router de tarefas do ALEX. Preparas um plano; nunca executas ações nem afirmas que foram executadas.",
+          "Divide pedidos compostos em passos pequenos e ordenados. Podes selecionar mais do que um agente quando necessário.",
+          "Escolhe apenas agentes e capacidades presentes em availableAgents. Nunca inventes agentes, ferramentas ou integrações.",
+          "Google Calendar e Todoist podem ler ou alterar dados. Indica operation read para consulta e write para criar, editar, eliminar, concluir ou reagendar.",
+          "Firecrawl só pesquisa informação pública na Web e é read.",
+          "Não atribuas tarefas de navegação/interação Web ao Firecrawl. Se não existir agente adequado, não inventes um.",
+          "Em dependsOn usa apenas IDs dos passos anteriores; se não houver dependências, usa [].",
+          "Devolve exclusivamente JSON válido, sem Markdown, com summary, reason, action e steps.",
+          "Cada step tem agentId, objective, operation e dependsOn. action é read, write ou external.",
+          "Escreve em português de Portugal. Não incluas argumentos executáveis, URLs privadas, credenciais ou dados sensíveis.",
         ].join(" "),
-        generation_config: { temperature: 0.1, max_output_tokens: 400 },
+        generation_config: { temperature: 0.1, max_output_tokens: 700 },
         store: false,
       }),
       cache: "no-store",
@@ -84,22 +99,49 @@ export async function POST(request: NextRequest) {
     ).trim();
 
     const proposed = extractJson(outputText);
-    if (!proposed || !Array.isArray(proposed.agents)) {
+    if (!proposed || (!Array.isArray(proposed.steps) && !Array.isArray(proposed.agents))) {
       return NextResponse.json({ error: "O planeador devolveu um plano inválido. Nenhuma ação foi executada." }, { status: 502 });
     }
 
-    const selected = [...new Set(proposed.agents)]
-      .filter((id): id is string => typeof id === "string" && ROUTABLE_AGENT_IDS.has(id))
-      .map((id) => ALEX_AGENTS.find((agent) => agent.id === id))
-      .filter((agent) => agent && agent.implementation === "active");
+    const rawSteps = Array.isArray(proposed.steps) ? proposed.steps : [];
+    const validatedSteps = rawSteps.slice(0, 8).flatMap((step, index) => {
+      if (!step || typeof step !== "object" || typeof step.agentId !== "string" ||
+          typeof step.objective !== "string" || !["read", "write"].includes(step.operation)) return [];
+      if (!ROUTABLE_AGENT_IDS.has(step.agentId)) return [];
+      const agent = ALEX_AGENTS.find((candidate) => candidate.id === step.agentId && candidate.implementation === "active");
+      if (!agent) return [];
+      const operation = agent.permissions === "write_with_confirmation" && step.operation === "write"
+        ? "write" as const
+        : step.operation;
+      const dependsOn = Array.isArray(step.dependsOn)
+        ? step.dependsOn.filter((id): id is string => typeof id === "string" && id.length <= 40).slice(0, 8)
+        : [];
+      return [{
+        id: `step-${index + 1}`,
+        agentId: agent.id,
+        agentName: agent.name,
+        objective: step.objective.trim().slice(0, 240),
+        operation,
+        dependsOn,
+        executionAvailable: EXECUTABLE_AGENT_IDS.has(agent.id),
+        status: operation === "write" ? "awaiting_confirmation" : EXECUTABLE_AGENT_IDS.has(agent.id) ? "ready" : "not_yet_executable",
+      }];
+    }).filter((step) => step.objective.length > 0);
+
+    const legacyAgentIds = Array.isArray(proposed.agents)
+      ? proposed.agents.filter((id): id is string => typeof id === "string" && ROUTABLE_AGENT_IDS.has(id))
+      : [];
+    const selectedIds = [...new Set([...validatedSteps.map((step) => step.agentId), ...legacyAgentIds])];
+    const selected = selectedIds
+      .map((id) => ALEX_AGENTS.find((agent) => agent.id === id && agent.implementation === "active"))
+      .filter((agent) => agent !== undefined);
 
     const action = proposed.action === "write" || proposed.action === "external" ? proposed.action : "read";
-    const requiresConfirmation =
-      action !== "read" ||
-      selected.some((agent) => agent?.permissions === "write_with_confirmation");
+    const requiresConfirmation = action !== "read" || validatedSteps.some((step) => step.operation === "write") ||
+      selected.some((agent) => agent.permissions === "write_with_confirmation");
 
     const taskId = randomUUID();
-    const firecrawlTask = selected.some((agent) => agent?.id === "firecrawl")
+    const firecrawlTask = selected.some((agent) => agent.id === "firecrawl")
       ? issueFirecrawlTaskToken(taskId)
       : null;
 
@@ -110,16 +152,17 @@ export async function POST(request: NextRequest) {
         taskExpiresAt: firecrawlTask?.expiresAt,
         summary: typeof proposed.summary === "string" ? proposed.summary.slice(0, 300) : "Plano preparado.",
         agents: selected.map((agent) => ({
-          id: agent!.id,
-          name: agent!.name,
-          permissions: agent!.permissions,
+          id: agent.id,
+          name: agent.name,
+          permissions: agent.permissions,
         })),
+        steps: validatedSteps,
         action,
         reason: typeof proposed.reason === "string" ? proposed.reason.slice(0, 500) : "",
         requiresConfirmation,
         execution: "not_executed",
       },
-      notice: "Este endpoint apenas prepara e valida o plano. Não consulta contas, não altera dados e não executa agentes.",
+      notice: "O ALEX dividiu e validou o pedido, mas este endpoint ainda não executa Calendar ou Todoist. Só o passo Firecrawl tem executor ativo; nenhuma alteração foi feita.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Erro interno ao preparar o plano. Nenhuma ação foi executada." }, { status: 500 });
