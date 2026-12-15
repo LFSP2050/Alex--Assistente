@@ -52,6 +52,12 @@ export function getTodoistSession(request: NextRequest) {
   const value = request.cookies.get(SESSION_COOKIE)?.value;
   return value ? unseal<TodoistSession>(value) : null;
 }
+export async function getTodoistSessionOrPersistent(request: NextRequest): Promise<TodoistSession | null> {
+  const browserSession = getTodoistSession(request);
+  if (browserSession) return browserSession;
+  return getPersistentTodoistSession();
+}
+
 export async function savePersistentTodoistSession(session: TodoistSession) {
   await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
 }
