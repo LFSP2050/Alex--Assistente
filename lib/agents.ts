@@ -6,7 +6,7 @@ export type AlexAgent = {
   id: string;
   name: string;
   description: string;
-  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home";
+  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home" | "automation";
   implementation: AgentImplementation;
   connection: AgentConnection;
   capabilities: string[];
