@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ taskId: string }> };
 
 export async function PATCH(request: NextRequest, context: Context) {
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  const limited = enforceRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {
