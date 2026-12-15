@@ -206,6 +206,38 @@ export default function Home(){
         {areas.map(a=><article className="card" key={a[1]}><b>{a[0]}</b><h3>{a[1]}</h3><p>{a[2]}</p><small>•　{a[3]}</small></article>)}
       </div>
 
+      <section className="calendar integrations" id="integracoes">
+        <div className="eyebrow">CENTRAL DE INTEGRAÇÕES</div>
+        <div className="calendar-heading"><h2>Serviços e agentes</h2><span className="connected">Estado das ligações</span></div>
+        <p className="footnote">Aqui podes acompanhar os serviços que o ALEX já utiliza e identificar as próximas integrações. Só são apresentados como ligados os serviços com ligação ativa nesta sessão.</p>
+        <div className="integration-grid">
+          <article className="integration-card">
+            <div className="integration-top"><span className="integration-icon">G</span><span className={connected?"integration-status active":"integration-status pending"}>{connected?"Ligado":"Desligado"}</span></div>
+            <h3>Google Calendar</h3><p>Agenda, turnos e compromissos.</p>
+            {connected?<a href="#agenda" className="integration-action">Gerir ligação ↗</a>:<a href="/api/auth/google" className="integration-action">Ligar conta ↗</a>}
+          </article>
+          <article className="integration-card">
+            <div className="integration-top"><span className="integration-icon">✓</span><span className={todoistConnected?"integration-status active":"integration-status pending"}>{todoistConnected?"Ligado":"Desligado"}</span></div>
+            <h3>Todoist</h3><p>Tarefas, prioridades e prazos.</p>
+            {todoistConnected?<a href="#todoist" className="integration-action">Ver tarefas ↗</a>:<a href="/api/auth/todoist" className="integration-action">Ligar conta ↗</a>}
+          </article>
+          <article className="integration-card">
+            <div className="integration-top"><span className="integration-icon">✳</span><span className="integration-status active">Ligado</span></div>
+            <h3>Gemini</h3><p>Motor de conversação do ALEX.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
+          </article>
+          <article className="integration-card">
+            <div className="integration-top"><span className="integration-icon">⌁</span><span className={pushEnabled?"integration-status active":"integration-status pending"}>{pushEnabled?"Ligado":"Por ativar"}</span></div>
+            <h3>Notificações iPhone</h3><p>Alertas push e lembretes automáticos.</p><a href="#notificacoes" className="integration-action">Gerir notificações ↗</a>
+          </article>
+        </div>
+        <div className="integration-next">
+          <strong>Próximas integrações</strong>
+          <div><span>Home Assistant</span><small>Automação da casa · por configurar</small></div>
+          <div><span>Firecrawl / TinyFish</span><small>Pesquisa e execução web · por integrar</small></div>
+          <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
+        </div>
+      </section>
+
       <section className="calendar tasks">
         <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
         <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<span className="connected">● Todoist ligado</span>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
@@ -266,7 +298,7 @@ export default function Home(){
         {calendarError&&<p className="error">{calendarError}</p>}
       </section>
 
-      <section className="calendar push-panel">
+      <section className="calendar push-panel" id="notificacoes">
         <div className="eyebrow">NOTIFICAÇÕES NO IPHONE</div>
         <div className="calendar-heading"><h2>Alertas do ALEX</h2><span className={pushEnabled?"connected":"pending"}>{pushEnabled?"● Notificações ativas":"○ Ainda não ativadas"}</span></div>
         <p className="footnote">Recebe alertas do ALEX mesmo quando não tens a aplicação aberta. No iPhone, é necessário adicionar primeiro o ALEX ao ecrã principal e abrir a aplicação através do respetivo ícone.</p>
@@ -278,7 +310,7 @@ export default function Home(){
         {pushMessage&&<p className={pushEnabled?"connected":"pending"} role="status">{pushMessage}</p>}
       </section>
 
-      <section className="chat">
+      <section className="chat" id="chat">
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
         <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Gemini ligado</span></div>
         <div className="conversation">
