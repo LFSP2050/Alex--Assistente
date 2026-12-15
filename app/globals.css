@@ -34,3 +34,18 @@
 .integration-next small{font-size:10px;color:var(--muted);line-height:1.4}
 @media(max-width:1000px){.integration-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.integration-grid{grid-template-columns:1fr 1fr}.integration-card{padding:14px}.integration-next{grid-template-columns:1fr}.integration-next>strong{grid-column:auto}.integration-card p{min-height:0}}
+
+.agent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.agent-card{display:grid;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.agent-card-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.agent-category,.agent-state{font:10px 'DM Mono';text-transform:uppercase;letter-spacing:.04em}
+.agent-category{color:var(--muted)}
+.agent-state.active{color:var(--accent)}
+.agent-state.partial{color:#d9b477}
+.agent-state.planned{color:#91a5b8}
+.agent-card h3{font:700 16px Manrope;margin:0}
+.agent-card>p{color:var(--muted);font-size:13px;line-height:1.5;margin:0}
+.agent-capabilities{display:flex;flex-wrap:wrap;gap:6px}
+.agent-capabilities span{font-size:11px;padding:6px 8px;border-radius:8px;background:#17212b;color:var(--text)}
+.agent-card>small{font-size:10px;color:var(--muted);line-height:1.5}
+@media(max-width:600px){.agent-grid{grid-template-columns:1fr}}
