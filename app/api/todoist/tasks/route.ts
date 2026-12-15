@@ -5,7 +5,8 @@ import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const session = await getTodoistSession(request);
+  const limited = enforceRateLimit(request, "todoist-task-read", 30, 60_000); if (limited) return limited;
+  const session = getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const { data } = await todoistRequest(session, "/tasks?limit=100");
