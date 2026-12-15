@@ -133,7 +133,7 @@ export const POST = handleSchedule(async () => {
       });
     }
 
-    await savePersistentGoogleSession(await getValidGoogleSession(googleSession));
+    await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX cross-app task rescheduler completed", {
       calendarEvents: calendar.events.length,
       todoistTasks: todoist.tasks.length,
