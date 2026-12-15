@@ -1,0 +1,44 @@
+import { NextRequest, NextResponse } from "next/server";
+import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, seal, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+
+export const runtime = "nodejs";
+
+export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const oauthCookie = getOAuthCookie(request);
+  const saved = oauthCookie ? unseal<{ state: string; verifier: string }>(oauthCookie) : null;
+  const fail = (message: string) => {
+    const response = NextResponse.redirect(new URL("/?calendar_error=" + encodeURIComponent(message), request.url));
+    clearOAuthCookie(response);
+    return response;
+  };
+  if (url.searchParams.get("error")) return fail("A autorização Google foi cancelada.");
+  if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização Google. Tenta novamente.");
+  const clientId = googleClientId();
+  const clientSecret = googleClientSecret();
+  if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code, client_id: clientId, client_secret: clientSecret,
+      redirect_uri: googleRedirectUri(), grant_type: "authorization_code",
+      code_verifier: saved.verifier,
+    }),
+    cache: "no-store",
+  });
+  const tokens = await tokenResponse.json();
+  if (!tokenResponse.ok || !tokens.access_token) return fail(tokens.error_description || "O Google não concluiu a autorização.");
+  if (!tokens.refresh_token) return fail("O Google não devolveu autorização persistente. Revoga o acesso da aplicação e tenta ligar novamente.");
+  const session: GoogleSession = {
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token,
+    expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000,
+  };
+  const response = NextResponse.redirect(new URL("/?calendar=connected", request.url));
+  setSessionCookie(response, session);
+  clearOAuthCookie(response);
+  return response;
+}
