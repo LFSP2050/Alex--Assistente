@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { get, put } from "@vercel/blob";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
