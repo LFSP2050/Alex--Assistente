@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 
 export type GoogleSession = {
@@ -139,4 +139,8 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
   } catch {
     return null;
   }
+}
+
+export async function removePersistentGoogleSession() {
+  await del(GOOGLE_SESSION_BLOB, { access: "private" });
 }
