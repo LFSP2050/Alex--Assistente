@@ -18,8 +18,8 @@ export default function PrivacyPolicy() {
     <p>Esta política descreve como o ALEX, um projeto pessoal de assistente digital, poderá tratar dados quando utilizas as funcionalidades disponíveis. O ALEX está em desenvolvimento; algumas integrações descritas abaixo só serão ativadas depois de configuradas e autorizadas por ti.</p>
 
     <h2 style={h}>1. Responsável pelo tratamento</h2>
-    <p>Responsável pelo projeto: <strong>[NOME LEGAL COMPLETO A CONFIRMAR]</strong>.<br/>Contacto para questões de privacidade: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada profissional ou postal: <strong>[A CONFIRMAR ANTES DA PUBLICAÇÃO]</strong>.</p>
-    <p>Estes dados de identificação têm de ser confirmados pelo responsável antes de esta política ser utilizada como documento definitivo.</p>
+    <p>Responsável pelo projeto: <strong>Luís Filipe Simões Pratas</strong>.<br/>Contacto para questões de privacidade: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada profissional ou postal: <strong>Largo São Julião, 2000-068 Santarém, Portugal (sem número de porta)</strong>.</p>
+    <p>Os dados de identificação e contacto acima foram indicados pelo responsável do projeto. Esta política continua sujeita a revisão jurídica e técnica antes da publicação definitiva.</p>
 
     <h2 style={h}>2. Dados que podem ser tratados</h2>
     <ul>
