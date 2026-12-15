@@ -1,0 +1,180 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+
+type Agent = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  implementation: "active" | "partial" | "planned";
+  connection: string;
+  capabilities: string[];
+  permissions: string;
+  notes?: string;
+};
+type PlanStep = {
+  id: string;
+  agentId: string;
+  agentName: string;
+  objective: string;
+  operation: "read" | "write";
+  status: string;
+  executionAvailable: boolean;
+};
+type Plan = {
+  taskId: string;
+  summary: string;
+  steps: PlanStep[];
+  requiresConfirmation: boolean;
+  execution: "not_executed";
+};
+type HistoryItem = { id: string; request: string; summary: string; createdAt: string; state: string };
+
+const implementationLabel = { active: "Implementado", partial: "Parcial", planned: "Planeado" };
+
+export default function CommandCenter() {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [loadingAgents, setLoadingAgents] = useState(true);
+  const [agentError, setAgentError] = useState("");
+  const [request, setRequest] = useState("");
+  const [planning, setPlanning] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+
+  async function loadAgents() {
+    setLoadingAgents(true);
+    setAgentError("");
+    try {
+      const response = await fetch("/api/agents", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível consultar os agentes.");
+      setAgents(Array.isArray(data.agents) ? data.agents : []);
+    } catch (reason) {
+      setAgentError(reason instanceof Error ? reason.message : "Erro ao consultar agentes.");
+    } finally {
+      setLoadingAgents(false);
+    }
+  }
+
+  useEffect(() => { void loadAgents(); }, []);
+
+  const counts = useMemo(() => ({
+    active: agents.filter((agent) => agent.implementation === "active").length,
+    partial: agents.filter((agent) => agent.implementation === "partial").length,
+    planned: agents.filter((agent) => agent.implementation === "planned").length,
+  }), [agents]);
+
+  async function preparePlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = request.trim();
+    if (text.length < 2 || planning) return;
+    setPlanning(true);
+    setError("");
+    setNotice("");
+    setPlan(null);
+    try {
+      const response = await fetch("/api/orchestrator/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || (response.status === 401
+        ? "Liga primeiro a tua conta Google para usar o planeador."
+        : "Não foi possível preparar o plano."));
+      if (!data.plan) throw new Error("O ALEX não devolveu um plano válido.");
+      const nextPlan = data.plan as Plan;
+      setPlan(nextPlan);
+      setNotice(typeof data.notice === "string" ? data.notice : "Plano preparado. Ainda não foi executado.");
+      setHistory((items) => [{
+        id: nextPlan.taskId,
+        request: text,
+        summary: nextPlan.summary || "Plano preparado",
+        createdAt: new Date().toISOString(),
+        state: "Planeado — não executado",
+      }, ...items].slice(0, 5));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Erro ao preparar o plano.");
+    } finally {
+      setPlanning(false);
+    }
+  }
+
+  return (
+    <section className="calendar command-center" id="centro-comando">
+      <div className="eyebrow">CONTROLO E ORQUESTRAÇÃO</div>
+      <div className="calendar-heading">
+        <h2>Centro de Comando</h2>
+        <button type="button" className="command-refresh" onClick={() => void loadAgents()} disabled={loadingAgents}>
+          {loadingAgents ? "A atualizar…" : "Atualizar agentes ↻"}
+        </button>
+      </div>
+      <p className="footnote">Consulta o estado de implementação dos agentes e prepara planos de trabalho. Esta versão não executa ações a partir deste painel.</p>
+
+      <div className="command-metrics">
+        <article><strong>{counts.active}</strong><span>Implementados</span></article>
+        <article><strong>{counts.partial}</strong><span>Parciais</span></article>
+        <article><strong>{counts.planned}</strong><span>Planeados</span></article>
+      </div>
+
+      <div className="command-section-heading"><h3>Agentes disponíveis</h3><span>{agents.length} no catálogo</span></div>
+      {loadingAgents ? <p className="pending">A consultar o catálogo…</p> : null}
+      {agentError ? <p className="error">{agentError}</p> : null}
+      {!loadingAgents && !agentError ? (
+        <div className="command-agent-list">
+          {agents.map((agent) => (
+            <article className="command-agent" key={agent.id}>
+              <div className="command-agent-main">
+                <div><h4>{agent.name}</h4><p>{agent.description}</p></div>
+                <span className={"agent-state " + agent.implementation}>{implementationLabel[agent.implementation]}</span>
+              </div>
+              <div className="command-agent-meta">
+                <span>Ligação: {agent.connection}</span>
+                <span>Permissões: {agent.permissions === "read" ? "Só leitura" : agent.permissions === "write_with_confirmation" ? "Escrita com confirmação" : "Desativadas"}</span>
+              </div>
+              {agent.notes ? <small>{agent.notes}</small> : null}
+            </article>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="command-planner">
+        <div className="command-section-heading"><h3>Planear uma tarefa</h3><span>Sem execução automática</span></div>
+        <form className="command-form" onSubmit={preparePlan}>
+          <textarea value={request} onChange={(event) => setRequest(event.target.value)} placeholder="Ex.: Pesquisa opções para organizar a minha semana e prepara uma lista de tarefas." minLength={2} maxLength={2000} required />
+          <button type="submit" disabled={planning || request.trim().length < 2}>{planning ? "A preparar plano…" : "Preparar plano ↗"}</button>
+        </form>
+        {error ? <p className="error" role="alert">{error}</p> : null}
+        {plan ? (
+          <div className="command-plan" aria-live="polite">
+            <div className="command-plan-status">PLANO PREPARADO · NÃO EXECUTADO</div>
+            <h4>{plan.summary}</h4>
+            {plan.steps?.length ? <ol>{plan.steps.map((step) => (
+              <li key={step.id}>
+                <strong>{step.agentName}</strong>
+                <span>{step.objective}</span>
+                <small>{step.operation === "write" ? "Escrita — requer confirmação" : step.executionAvailable ? "Leitura — executor disponível" : "Leitura — executor ainda não disponível"}</small>
+              </li>
+            ))}</ol> : <p className="footnote">O planeador não selecionou passos executáveis para este pedido.</p>}
+            {plan.requiresConfirmation ? <p className="command-warning">Este plano inclui operações que exigiriam confirmação antes de qualquer execução.</p> : null}
+            {notice ? <p className="footnote">{notice}</p> : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="command-history">
+        <div className="command-section-heading"><h3>Histórico desta sessão</h3><span>{history.length} registos</span></div>
+        {history.length ? history.map((item) => (
+          <article className="command-history-item" key={item.id}>
+            <div><strong>{item.request}</strong><p>{item.summary}</p></div>
+            <small>{item.state} · {new Date(item.createdAt).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}</small>
+          </article>
+        )) : <p className="footnote">Ainda não existem planos nesta sessão. O histórico não é persistente e será reiniciado ao atualizar a página.</p>}
+      </div>
+    </section>
+  );
+}
