@@ -47,6 +47,7 @@ export default function Home(){
   const [taskCategory,setTaskCategory]=useState("simple");
   const [taskDue,setTaskDue]=useState("");
   const [taskBusy,setTaskBusy]=useState(false);
+  const [sessionPersisted,setSessionPersisted]=useState<boolean|null>(null);
 
   async function loadCalendar(){
     setCalendarBusy(true);
@@ -57,7 +58,13 @@ export default function Home(){
       if(!res.ok)throw new Error(data.error||"Não foi possível consultar o calendário.");
       setConnected(true);setEvents(data.events||[]);setCalendarError("");
       const persisted=await fetch("/api/auth/persist",{method:"POST"});
-      if(!persisted.ok){const saved=await persisted.json().catch(()=>({}));setCalendarError(saved.error||"A ligação Google ainda não ficou disponível para as tarefas automáticas.");}
+      if(!persisted.ok){const saved=await persisted.json().catch(()=>({}));setSessionPersisted(false);setCalendarError(saved.error||"A ligação Google ainda não ficou disponível para as tarefas automáticas.");}
+      else {
+        const status=await fetch("/api/auth/status",{cache:"no-store"});
+        const saved=await status.json().catch(()=>({}));
+        setSessionPersisted(status.ok && saved.persistent===true);
+        if(!status.ok || saved.persistent!==true)setCalendarError(saved.error||"A ligação Google ainda não ficou guardada para as tarefas automáticas.");
+      }
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao carregar calendário.");}
     finally{setCalendarBusy(false);}
   }
@@ -147,6 +154,7 @@ export default function Home(){
         <div className="eyebrow">GESTÃO INTELIGENTE</div>
         <div className="calendar-heading"><h2>Tarefas</h2><span className="connected">{tasks.length} tarefas ativas</span></div>
         <p className="footnote">As tarefas ficam identificadas no teu Google Calendar e recebem lembretes conforme a categoria.</p>
+        {connected&&<p className={sessionPersisted===true?"connected":"pending"}>{sessionPersisted===true?"● Ligação segura guardada — tarefas automáticas ativas.":sessionPersisted===false?"○ Ligação ainda não guardada para execução automática.":"A confirmar armazenamento seguro da ligação…"}</p>}
         {connected?<form className="event-form" onSubmit={createTask}>
           <input value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="O que tens de fazer?" aria-label="Nome da tarefa" required/>
           <label>Categoria<select value={taskCategory} onChange={e=>setTaskCategory(e.target.value)}><option value="simple">Tarefa simples — 30 min antes</option><option value="important">Importante — 24 h e 2 h antes</option><option value="meeting">Consulta / reunião — 24 h e 1 h antes</option><option value="shift">Turno — 1 h antes</option></select></label>
