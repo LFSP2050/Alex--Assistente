@@ -119,7 +119,7 @@ export const POST = handleSchedule(async () => {
       if (!slot) { skipped.push(task.id); continue; }
 
       const newDue = new Date(slot).toISOString();
-      const updated = await todoistRequest(todoistSession, "/tasks/" + encodeURIComponent(task.id), {
+      const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
         method: "POST",
         body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
       });
