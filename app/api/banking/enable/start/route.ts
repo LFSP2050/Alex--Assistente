@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch, newBankingState } from "@/lib/enable-banking";
-import { seal } from "@/lib/google-auth";
+import { seal, getGoogleSession } from "@/lib/google-auth";
+import { enforceRateLimit, requireSameOrigin, readBoundedJson } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "banking-aspsps", 10, 60_000); if (limited) return limited;
   try {
     const country = (new URL(request.url).searchParams.get("country") || "PT").toUpperCase();
     const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country));
@@ -15,9 +17,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!sameOrigin(request)) return NextResponse.json({ error: "Origem não autorizada." }, { status: 403 });
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  if (!getGoogleSession(request)) return NextResponse.json({ error: "Liga primeiro a tua conta ao ALEX." }, { status: 401 });
+  const limited = enforceRateLimit(request, "banking-consent", 3, 60_000); if (limited) return limited;
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 8_192) as { aspsp_name?: unknown };
     const name = typeof body?.aspsp_name === "string" ? body.aspsp_name.trim() : "";
     if (!name || name.length > 120) return NextResponse.json({ error: "Seleciona um banco válido." }, { status: 400 });
 
