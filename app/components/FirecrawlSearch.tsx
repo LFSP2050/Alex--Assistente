@@ -29,14 +29,14 @@ export default function FirecrawlSearch() {
       if (!planResponse.ok) throw new Error(planData.error || "Não foi possível preparar a pesquisa.");
 
       const plan = planData.plan;
-      if (!plan?.taskId || !Array.isArray(plan.agents) || !plan.agents.some((agent: { id: string }) => agent.id === "firecrawl")) {
+      if (!plan?.taskId || !plan?.taskToken || !Array.isArray(plan.agents) || !plan.agents.some((agent: { id: string }) => agent.id === "firecrawl")) {
         throw new Error(plan?.reason || "O ALEX não selecionou o agente Firecrawl para este pedido.");
       }
 
       const executeResponse = await fetch("/api/orchestrator/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: "firecrawl", taskId: plan.taskId, query: query.trim() }),
+        body: JSON.stringify({ agentId: "firecrawl", taskId: plan.taskId, taskToken: plan.taskToken, query: query.trim() }),
       });
       const executeData = await executeResponse.json();
       if (!executeResponse.ok) throw new Error(executeData.error || "Não foi possível executar a pesquisa.");
