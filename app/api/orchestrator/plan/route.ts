@@ -10,14 +10,10 @@ type PlannerOutput = {
   reason?: string;
 };
 
-const ROUTABLE_AGENT_IDS = new Set([
-  "firecrawl",
-  "google-calendar",
-  "todoist",
-]);
+const ROUTABLE_AGENT_IDS = new Set(["firecrawl", "google-calendar", "todoist"]);
 
 function extractJson(value: string): PlannerOutput | null {
-  const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
+  const cleaned = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
     const parsed = JSON.parse(cleaned);
     return parsed && typeof parsed === "object" ? parsed as PlannerOutput : null;
@@ -59,16 +55,15 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         model: "gemini-3.5-flash-lite",
-        input: message,
+        input: JSON.stringify({ userRequest: message, availableAgents }),
         system_instruction: [
           "És o planeador de tarefas do ALEX. Não executas ações nem afirmas que foram executadas.",
-          "Escolhe apenas agentes adequados da lista fornecida. Nunca inventes agentes ou capacidades.",
+          "Escolhe apenas agentes adequados de availableAgents. Nunca inventes agentes ou capacidades.",
           "Google Calendar e Todoist podem alterar dados: classifica esses pedidos como write.",
           "Firecrawl é apenas leitura/pesquisa: classifica esses pedidos como read.",
           "Se o pedido exigir um agente que não esteja na lista, devolve agents vazio e explica a limitação.",
           "Devolve exclusivamente JSON válido, sem Markdown, com as propriedades: summary (string curta em português de Portugal), agents (array de IDs), action (read, write ou external), reason (string curta).",
         ].join(" "),
-        tools: [],
         generation_config: { temperature: 0.1, max_output_tokens: 400 },
         store: false,
       }),
@@ -102,8 +97,9 @@ export async function POST(request: Request) {
       .map((id) => ALEX_AGENTS.find((agent) => agent.id === id))
       .filter((agent) => agent && agent.implementation === "active");
 
+    const action = proposed.action === "write" || proposed.action === "external" ? proposed.action : "read";
     const requiresConfirmation =
-      proposed.action === "write" ||
+      action !== "read" ||
       selected.some((agent) => agent?.permissions === "write_with_confirmation");
 
     return NextResponse.json({
@@ -114,7 +110,7 @@ export async function POST(request: Request) {
           name: agent!.name,
           permissions: agent!.permissions,
         })),
-        action: proposed.action === "write" || proposed.action === "external" ? proposed.action : "read",
+        action,
         reason: typeof proposed.reason === "string" ? proposed.reason.slice(0, 500) : "",
         requiresConfirmation,
         execution: "not_executed",
