@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSession } from "@/lib/google-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
+  if (!getGoogleSession(request) && !getTodoistSession(request)) return NextResponse.json({ error: "Liga primeiro uma conta ao ALEX para conversar." }, { status: 401 });
   const limited = enforceRateLimit(request, "chat", 20, 60_000); if (limited) return limited;
   try {
     const apiKey = process.env.GEMINI_API_KEY;
