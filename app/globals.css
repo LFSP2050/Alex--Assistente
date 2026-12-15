@@ -14,3 +14,5 @@
 .no-slot-item .connect{white-space:nowrap}
 .no-slot-help{margin-bottom:0}
 @media(max-width:600px){.no-slot-item{align-items:flex-start;flex-direction:column}.no-slot-item .connect{width:100%;text-align:center;white-space:normal}}
+
+.push-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.push-actions button{padding:14px 18px}@media(max-width:520px){.push-actions{flex-direction:column}.push-actions button{width:100%}}
