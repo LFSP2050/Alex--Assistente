@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
-import { verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
+import { verifyAgentTaskToken, verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
+import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -19,17 +20,62 @@ export async function POST(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const apiKey = process.env.FIRECRAWL_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
-    }
-
     const body = await request.json();
-    if (body?.agentId !== "firecrawl") {
-      return NextResponse.json({ error: "Este executor só permite Firecrawl em modo de leitura." }, { status: 403 });
+    const taskId = typeof body?.taskId === "string" ? body.taskId : "";
+
+    if (body?.agentId === "google-calendar") {
+      if (body.operation !== "create_task") {
+        return NextResponse.json({ error: "O executor Calendar só permite criar tarefas ALEX." }, { status: 403 });
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId) ||
+          !verifyAgentTaskToken("google-calendar", taskId, body.taskToken)) {
+        return NextResponse.json({ error: "Token Calendar inválido ou expirado. Prepara um novo plano." }, { status: 403 });
+      }
+      const session = getGoogleSession(request);
+      if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
+      const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
+      const due = typeof body.due === "string" ? body.due : "";
+      const category = ["important", "meeting", "shift", "simple"].includes(body.category) ? body.category : "simple";
+      if (!title || !due || !Number.isFinite(Date.parse(due)) || Date.parse(due) <= Date.now()) {
+        return NextResponse.json({ error: "Indica um título e uma data/hora futura válida." }, { status: 400 });
+      }
+      const markerKey = createHash("sha256").update("google-calendar:" + taskId).digest("hex");
+      try {
+        await put(`alex/private/orchestrator/calendar/${markerKey}.json`, JSON.stringify({
+          agent: "google-calendar", operation: "create_task", reservedAt: new Date().toISOString(),
+        }), { access: "private", addRandomSuffix: false, allowOverwrite: false, contentType: "application/json" });
+      } catch {
+        return NextResponse.json({ error: "Esta tarefa já foi executada ou não foi possível reservar a operação. Prepara um novo plano." }, { status: 409 });
+      }
+      const reminders: Record<string, number[]> = { important: [1440, 120], meeting: [1440, 60], shift: [60], simple: [30] };
+      const labels: Record<string, string> = { important: "Importante", meeting: "Consulta / reunião", shift: "Turno de trabalho", simple: "Tarefa simples" };
+      try {
+        const start = new Date(due);
+        const end = new Date(start.getTime() + 30 * 60 * 1000);
+        const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events", {
+          method: "POST",
+          body: JSON.stringify({
+            summary: "Tarefa: " + title,
+            description: "Tarefa gerida pelo ALEX. Categoria: " + labels[category] + ".",
+            start: { dateTime: start.toISOString() },
+            end: { dateTime: end.toISOString() },
+            reminders: { useDefault: false, overrides: reminders[category].map(minutes => ({ method: "popup", minutes })) },
+            extendedProperties: { private: { alexTask: "true", alexTaskStatus: "open", category, originalTitle: title, orchestratorTaskId: taskId } },
+          }),
+        });
+        const response = NextResponse.json({ agent: "google-calendar", mode: "write_with_confirmation", task: data, execution: "completed" }, { headers: { "Cache-Control": "no-store" } });
+        if (valid !== session) setSessionCookie(response, valid);
+        return response;
+      } catch (error) {
+        return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível criar a tarefa no Google Calendar. A reserva não será reutilizada." }, { status: 502 });
+      }
     }
 
-    const taskId = typeof body.taskId === "string" ? body.taskId : "";
+    if (body?.agentId !== "firecrawl") {
+      return NextResponse.json({ error: "Este executor só permite Firecrawl de leitura ou criação confirmada de tarefas no Google Calendar." }, { status: 403 });
+    }
+    const apiKey = process.env.FIRECRAWL_API_KEY;
+    if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) {
       return NextResponse.json({ error: "ID de tarefa inválido. Cria primeiro um plano no ALEX." }, { status: 400 });
     }
