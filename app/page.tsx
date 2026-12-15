@@ -55,6 +55,53 @@ export default function Home(){
   const [todoistDue,setTodoistDue]=useState("");
   const [todoistBusy,setTodoistBusy]=useState(false);
   const [rescheduleAlerts,setRescheduleAlerts]=useState<RescheduleAlert[]>([]);
+  const [pushSupported,setPushSupported]=useState(false);
+  const [pushEnabled,setPushEnabled]=useState(false);
+  const [pushBusy,setPushBusy]=useState(false);
+  const [pushMessage,setPushMessage]=useState("");
+  function decodeVapidKey(value:string){
+    const padding="=".repeat((4-value.length%4)%4);
+    const raw=window.atob((value+padding).replace(/-/g,"+").replace(/_/g,"/"));
+    return Uint8Array.from(raw,c=>c.charCodeAt(0));
+  }
+  useEffect(()=>{
+    const supported="serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    setPushSupported(supported);
+    if(supported) void navigator.serviceWorker.register("/sw.js").then(async registration=>{
+      setPushEnabled(Boolean(await registration.pushManager.getSubscription()));
+    }).catch(()=>setPushMessage("Não foi possível preparar as notificações neste navegador."));
+  },[]);
+  async function enablePush(){
+    setPushBusy(true);setPushMessage("");
+    try{
+      if(!pushSupported)throw new Error("Este navegador não suporta notificações push.");
+      const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+      const standalone=(navigator as Navigator & {standalone?:boolean}).standalone || window.matchMedia("(display-mode: standalone)").matches;
+      if(isIOS&&!standalone)throw new Error("No iPhone, adiciona primeiro o ALEX ao ecrã principal: Safari → Partilhar → Adicionar ao ecrã principal. Depois abre a aplicação pelo novo ícone.");
+      const permission=await Notification.requestPermission();
+      if(permission!=="granted")throw new Error("As notificações não foram autorizadas nas definições do iPhone.");
+      const keyResponse=await fetch("/api/push/key",{cache:"no-store"});
+      const keyData=await keyResponse.json();
+      if(!keyResponse.ok)throw new Error(keyData.error||"As notificações ainda não estão configuradas no servidor.");
+      const registration=await navigator.serviceWorker.register("/sw.js");
+      const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeVapidKey(keyData.publicKey)});
+      const saved=await fetch("/api/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(subscription)});
+      const savedData=await saved.json();
+      if(!saved.ok)throw new Error(savedData.error||"Não foi possível guardar este iPhone.");
+      setPushEnabled(true);setPushMessage("Este iPhone ficou ligado às notificações do ALEX.");
+    }catch(err){setPushMessage(err instanceof Error?err.message:"Não foi possível ativar as notificações.");}
+    finally{setPushBusy(false);}
+  }
+  async function sendPushTest(){
+    setPushBusy(true);setPushMessage("");
+    try{
+      const response=await fetch("/api/push/test",{method:"POST"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Falha no envio.");
+      setPushMessage("Notificação enviada. Verifica o ecrã do iPhone.");
+    }catch(err){setPushMessage(err instanceof Error?err.message:"Não foi possível enviar a notificação.");}
+    finally{setPushBusy(false);}
+  }
 
   async function loadCalendar(){
     setCalendarBusy(true);
