@@ -29,6 +29,7 @@ type Plan = {
   requiresConfirmation: boolean;
   execution: "not_executed";
   taskToken?: string;
+  calendarTaskToken?: string;
 };
 type HistoryItem = { id: string; request: string; summary: string; createdAt: string; state: string };
 
@@ -45,6 +46,10 @@ export default function CommandCenter() {
   const [error, setError] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [executingStep, setExecutingStep] = useState<string | null>(null);
+  const [calendarTaskTitle, setCalendarTaskTitle] = useState("");
+  const [calendarTaskDue, setCalendarTaskDue] = useState("");
+  const [calendarTaskCategory, setCalendarTaskCategory] = useState("simple");
+  const [calendarExecution, setCalendarExecution] = useState<Record<string, { title: string; due: string; error?: string }>>({});
   const [executionResults, setExecutionResults] = useState<Record<string, { query: string; results: Array<{title:string;url:string;description:string}>; credits?: {estimated:number;taskLimit:number}; error?: string }>>({});
 
   async function loadAgents() {
@@ -104,6 +109,36 @@ export default function CommandCenter() {
       setError(reason instanceof Error ? reason.message : "Erro ao preparar o plano.");
     } finally {
       setPlanning(false);
+    }
+  }
+
+  async function executeCalendarTask(step: PlanStep) {
+    if (!plan?.calendarTaskToken || !plan.taskId || executingStep) return;
+    const title = calendarTaskTitle.trim();
+    const due = calendarTaskDue;
+    if (!title || !due || Date.parse(due) <= Date.now()) {
+      setError("Indica um título e uma data/hora futura para a tarefa.");
+      return;
+    }
+    const dateLabel = new Date(due).toLocaleString("pt-PT");
+    const approved = window.confirm(`Confirmas criar esta tarefa no Google Calendar?\\n\\nTarefa: ${title}\\nData: ${dateLabel}\\nCategoria: ${calendarTaskCategory}\\n\\nSerá criado um evento de 30 minutos com lembretes.`);
+    if (!approved) return;
+    setExecutingStep(step.id);
+    setError("");
+    try {
+      const response = await fetch("/api/orchestrator/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentId: "google-calendar", operation: "create_task", taskId: plan.taskId, taskToken: plan.calendarTaskToken, title, due: new Date(due).toISOString(), category: calendarTaskCategory }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Google Calendar.");
+      setCalendarExecution((current) => ({ ...current, [step.id]: { title, due: dateLabel } }));
+    } catch (reason) {
+      setCalendarExecution((current) => ({ ...current, [step.id]: { title, due: dateLabel, error: reason instanceof Error ? reason.message : "Erro ao criar a tarefa." } }));
+    } finally {
+      setExecutingStep(null);
     }
   }
 
@@ -184,6 +219,33 @@ export default function CommandCenter() {
                 <strong>{step.agentName}</strong>
                 <span>{step.objective}</span>
                 <small>{step.operation === "write" ? "Escrita — requer confirmação" : step.executionAvailable ? "Leitura — executor disponível" : "Leitura — executor ainda não disponível"}</small>
+                {step.agentId === "google-calendar" && step.operation === "write" && plan.calendarTaskToken && !calendarExecution[step.id] ? (
+                  <div className="command-calendar-confirm">
+                    <label>Título da tarefa
+                      <input type="text" value={calendarTaskTitle} onChange={(event) => setCalendarTaskTitle(event.target.value)} maxLength={200} placeholder="Ex.: Pagar a conta da MEO" />
+                    </label>
+                    <label>Data e hora
+                      <input type="datetime-local" value={calendarTaskDue} onChange={(event) => setCalendarTaskDue(event.target.value)} min={new Date(Date.now() + 60000).toISOString().slice(0, 16)} />
+                    </label>
+                    <label>Categoria
+                      <select value={calendarTaskCategory} onChange={(event) => setCalendarTaskCategory(event.target.value)}>
+                        <option value="simple">Tarefa simples · aviso 30 min antes</option>
+                        <option value="important">Importante · 24 h e 2 h antes</option>
+                        <option value="meeting">Consulta / reunião · 24 h e 1 h antes</option>
+                        <option value="shift">Turno de trabalho · 1 h antes</option>
+                      </select>
+                    </label>
+                    <button type="button" className="command-execute" onClick={() => void executeCalendarTask(step)} disabled={executingStep !== null || !calendarTaskTitle.trim() || !calendarTaskDue}>
+                      {executingStep === step.id ? "A criar tarefa…" : "Confirmar e criar no Google Calendar"}
+                    </button>
+                    <small>A tarefa só será criada depois desta confirmação. Será adicionado um evento de 30 minutos.</small>
+                  </div>
+                ) : null}
+                {calendarExecution[step.id] ? (
+                  <div className="command-results" role="status">
+                    {calendarExecution[step.id].error ? <p className="error">{calendarExecution[step.id].error}</p> : <strong>Tarefa criada no Google Calendar: {calendarExecution[step.id].title} · {calendarExecution[step.id].due}</strong>}
+                  </div>
+                ) : null}
                 {step.agentId === "firecrawl" && step.operation === "read" && plan.taskToken && !executionResults[step.id] ? (
                   <button type="button" className="command-execute" onClick={() => void executeResearch(step)} disabled={executingStep !== null}>
                     {executingStep === step.id ? "A pesquisar…" : "Executar pesquisa · ~2 créditos"}
