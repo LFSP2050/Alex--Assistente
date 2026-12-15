@@ -5,8 +5,8 @@ self.addEventListener("push", event => {
   const options = {
     body: data.body || "Tens uma atualização.",
     data: { url: data.url || "/" },
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    icon: "/icon.svg",
+    badge: "/icon.svg",
     tag: data.tag || "alex-notification",
     renotify: false,
   };
