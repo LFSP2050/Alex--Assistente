@@ -25,6 +25,11 @@ export function enforceRateLimit(request: NextRequest, key: string, limit: numbe
   buckets.set(bucketKey, bucket);
   if (buckets.size > 5000) {
     for (const [k, v] of buckets) if (v.resetAt <= now) buckets.delete(k);
+    while (buckets.size > 5000) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
   }
   if (bucket.count > limit) {
     return NextResponse.json({ error: "Demasiados pedidos. Aguarda um pouco e tenta novamente." }, {
@@ -39,7 +44,29 @@ export function enforceRateLimit(request: NextRequest, key: string, limit: numbe
 export async function readBoundedJson(request: NextRequest, maxBytes: number): Promise<unknown> {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > maxBytes) throw new Error("O pedido excede o tamanho permitido.");
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("O pedido excede o tamanho permitido.");
-  return JSON.parse(raw);
+  if (!request.body) throw new Error("Corpo do pedido em falta.");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("O pedido excede o tamanho permitido.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
