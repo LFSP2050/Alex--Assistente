@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { ALEX_AGENTS } from "@/lib/agents";
+import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
 
@@ -13,7 +15,7 @@ type PlannerOutput = {
 const ROUTABLE_AGENT_IDS = new Set(["firecrawl", "google-calendar", "todoist"]);
 
 function extractJson(value: string): PlannerOutput | null {
-  const cleaned = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
   try {
     const parsed = JSON.parse(cleaned);
     return parsed && typeof parsed === "object" ? parsed as PlannerOutput : null;
@@ -22,17 +24,14 @@ function extractJson(value: string): PlannerOutput | null {
   }
 }
 
-/**
- * Produces a validated execution plan only.
- * No agent/tool is called from this endpoint.
- * All write operations remain confirmation-gated in the future executor.
- */
-export async function POST(request: Request) {
+/** Produces a validated plan. It never executes agents. */
+export async function POST(request: NextRequest) {
+  const authError = requireAlexRequest(request);
+  if (authError) return authError;
+
   try {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: "O motor de planeamento não está configurado." }, { status: 503 });
-    }
+    if (!apiKey) return NextResponse.json({ error: "O motor de planeamento não está configurado." }, { status: 503 });
 
     const body = await request.json();
     const message = typeof body.message === "string" ? body.message.trim() : "";
@@ -72,10 +71,7 @@ export async function POST(request: Request) {
 
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return NextResponse.json(
-        { error: data?.error?.message || "Não foi possível planear o pedido." },
-        { status: upstream.status },
-      );
+      return NextResponse.json({ error: data?.error?.message || "Não foi possível planear o pedido." }, { status: upstream.status });
     }
 
     const outputText = (
@@ -83,8 +79,7 @@ export async function POST(request: Request) {
       data?.steps?.filter((step: any) => step.type === "model_output")
         .flatMap((step: any) => step.content || [])
         .map((item: any) => item.text || "")
-        .join("") ||
-      ""
+        .join("") || ""
     ).trim();
 
     const proposed = extractJson(outputText);
@@ -104,6 +99,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       plan: {
+        taskId: randomUUID(),
         summary: typeof proposed.summary === "string" ? proposed.summary.slice(0, 300) : "Plano preparado.",
         agents: selected.map((agent) => ({
           id: agent!.id,
