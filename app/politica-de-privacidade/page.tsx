@@ -18,8 +18,8 @@ export default function PrivacyPolicy() {
     <p>Esta política descreve como o ALEX, um projeto pessoal de assistente digital, poderá tratar dados quando utilizas as funcionalidades disponíveis. O ALEX está em desenvolvimento; algumas integrações descritas abaixo só serão ativadas depois de configuradas e autorizadas por ti.</p>
 
     <h2 style={h}>1. Responsável pelo tratamento</h2>
-    <p>Responsável pelo projeto: <strong>Luis Pratas</strong>.<br/>Contacto para questões de privacidade: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada profissional ou postal: <strong>Largo São Julião, 2000-068 Santarém, Portugal (sem número de porta)</strong>.</p>
-    <p>Os dados de identificação e contacto acima foram indicados pelo responsável do projeto. Esta política continua sujeita a revisão jurídica e técnica antes da publicação definitiva.</p>
+    <p>Responsável pelo tratamento: <strong>identificação legal a confirmar antes da publicação definitiva</strong>.<br/>Contacto para questões de privacidade: <strong>contacto dedicado a definir</strong>.<br/>Morada postal ou profissional: <strong>a confirmar antes da publicação definitiva</strong>.</p>
+    <p>Os campos de identificação e contacto permanecem por preencher. Esta versão é um rascunho de trabalho e não deve ser apresentada como política definitiva nem utilizada como contacto oficial para exercício de direitos.</p>
 
     <h2 style={h}>2. Dados que podem ser tratados</h2>
     <ul>
@@ -45,13 +45,13 @@ export default function PrivacyPolicy() {
     <p>Os dados só deverão ser conservados durante o período necessário às funcionalidades pedidas e às finalidades indicadas. A duração concreta depende dos serviços externos ligados e da configuração de armazenamento. Podes desligar integrações; os dados que permaneçam nos serviços externos poderão ter de ser eliminados diretamente nesses serviços.</p>
 
     <h2 style={h}>7. Os teus direitos</h2>
-    <p>Nos termos da legislação de proteção de dados aplicável, incluindo o RGPD, podes solicitar acesso, retificação, apagamento, limitação ou oposição ao tratamento, e exercer o direito à portabilidade quando aplicável. Podes também retirar um consentimento, sem afetar a licitude do tratamento anterior. Para exercer direitos, contacta <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>. Podes ainda apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD).</p>
+    <p>Nos termos da legislação de proteção de dados aplicável, incluindo o RGPD, podes solicitar acesso, retificação, apagamento, limitação ou oposição ao tratamento, e exercer o direito à portabilidade quando aplicável. Podes também retirar um consentimento, sem afetar a licitude do tratamento anterior. Para exercer direitos, deverá ser disponibilizado um contacto válido do responsável pelo tratamento antes da publicação definitiva. Podes ainda apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD).</p>
 
     <h2 style={h}>8. Transferências internacionais</h2>
     <p>Alguns prestadores podem tratar dados fora do Espaço Económico Europeu. Quando isso aconteça, deverão ser utilizadas as garantias previstas na legislação aplicável pelo prestador responsável. Consulta também a documentação de privacidade de cada serviço externo.</p>
 
     <h2 style={h}>9. Alterações e contacto</h2>
-    <p>Esta política poderá ser atualizada quando forem adicionadas funcionalidades ou prestadores. A versão publicada indicará a data da última atualização. Para qualquer questão, utiliza o endereço de contacto indicado acima.</p>
+    <p>Esta política poderá ser atualizada quando forem adicionadas funcionalidades ou prestadores. A versão publicada indicará a data da última atualização. Para qualquer questão, deverá ser disponibilizado um contacto válido antes da publicação definitiva.</p>
     <hr style={{ borderColor: "#25313d", margin: "36px 0" }}/>
     <p style={muted}>Este texto é um rascunho informativo e não substitui a revisão jurídica nem a confirmação da identidade e morada do responsável pelo tratamento. Não deve ser apresentado como política definitiva antes dessa validação.</p>
     <p><Link href="/termos" style={{ color: "#70c1b1" }}>Consultar Termos de Utilização →</Link></p>
