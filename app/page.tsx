@@ -363,6 +363,12 @@ export default function Home(){
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
         <p className="footnote">O ALEX utiliza Gemini para conversar e prepara um encaminhamento automático dos pedidos para os agentes ativos. O plano é apresentado antes de qualquer execução; ações de escrita exigem confirmação.</p>
       </section>
+      <footer style={{ borderTop: "1px solid #25313d", marginTop: 42, padding: "22px 0", display: "flex", gap: 18, flexWrap: "wrap", color: "#8795a3", fontSize: 13 }}>
+        <a href="/politica-de-privacidade" style={{ color: "#70c1b1" }}>Política de Privacidade</a>
+        <a href="/termos" style={{ color: "#70c1b1" }}>Termos de Utilização</a>
+        <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>Contacto</a>
+        <span>© {new Date().getFullYear()} ALEX</span>
+      </footer>
     </section>
   </main>
 }
