@@ -3,7 +3,8 @@ import { sendPushNotification } from "@/lib/push-notifications";
 
 type SentReminder = { key: string; sentAt: string };
 const BLOB_PATH = "alex/private/push-reminders-sent.json";
-const WINDOW_MS = 10 * 60 * 1000;
+// The scheduler runs every 15 minutes; a 20-minute window tolerates jitter without missing a reminder.
+const WINDOW_MS = 20 * 60 * 1000;
 
 async function readSent(): Promise<SentReminder[]> {
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
