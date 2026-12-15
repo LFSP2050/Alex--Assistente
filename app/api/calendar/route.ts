@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, requireSameOrigin } from "@/lib/api-security";
+import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 16_384) as Record<string, unknown>;
     const summary = typeof body.summary === "string" ? body.summary.trim().slice(0, 200) : "";
     const start = typeof body.start === "string" ? body.start : "";
     const end = typeof body.end === "string" ? body.end : "";
