@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { requireAlexRequest } from "@/lib/alex-auth";
+import { issueFirecrawlTaskToken } from "@/lib/orchestrator-task";
 
 export const runtime = "nodejs";
 
@@ -97,9 +98,16 @@ export async function POST(request: NextRequest) {
       action !== "read" ||
       selected.some((agent) => agent?.permissions === "write_with_confirmation");
 
+    const taskId = randomUUID();
+    const firecrawlTask = selected.some((agent) => agent?.id === "firecrawl")
+      ? issueFirecrawlTaskToken(taskId)
+      : null;
+
     return NextResponse.json({
       plan: {
-        taskId: randomUUID(),
+        taskId,
+        taskToken: firecrawlTask?.token,
+        taskExpiresAt: firecrawlTask?.expiresAt,
         summary: typeof proposed.summary === "string" ? proposed.summary.slice(0, 300) : "Plano preparado.",
         agents: selected.map((agent) => ({
           id: agent!.id,
