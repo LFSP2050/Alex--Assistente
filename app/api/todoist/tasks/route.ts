@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const session = getTodoistSession(request);
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const { data } = await todoistRequest(session, "/tasks?limit=100");
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = getTodoistSession(request);
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const body = await request.json();
