@@ -5,10 +5,22 @@
       "schedule": "*/15 * * * *",
       "function": "api/cron/reschedule",
       "timezone": "Europe/Lisbon"
+    },
+    "alex-push-reminders": {
+      "schedule": "*/15 * * * *",
+      "function": "api/cron/reminders",
+      "timezone": "Europe/Lisbon"
     }
   },
   "functions": {
     "app/api/cron/reschedule/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    },
+    "app/api/cron/reminders/route.ts": {
       "experimentalTriggers": [
         {
           "type": "schedule/v1beta"
