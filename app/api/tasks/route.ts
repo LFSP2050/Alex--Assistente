@@ -21,9 +21,10 @@ export async function GET(request: NextRequest) {
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
+    const from = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
     const { data, session: valid } = await googleCalendarRequest(session,
-      "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=100&timeMin=" + encodeURIComponent(new Date().toISOString()));
-    const tasks = (data?.items || []).filter((event: any) => event.extendedProperties?.private?.alexTask === "true");
+      "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=" + encodeURIComponent(from));
+    const tasks = (data?.items || []).filter((event: any) => event.extendedProperties?.private?.alexTask === "true" && event.extendedProperties?.private?.alexTaskStatus !== "completed");
     const response = NextResponse.json({ tasks });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
         start: { dateTime: start.toISOString() },
         end: { dateTime: end.toISOString() },
         reminders: { useDefault: false, overrides: reminderRules[category].map(minutes => ({ method: "popup", minutes })) },
-        extendedProperties: { private: { alexTask: "true", category, originalTitle: title } },
+        extendedProperties: { private: { alexTask: "true", alexTaskStatus: "open", category, originalTitle: title } },
       }),
     });
     const response = NextResponse.json({ task: data, reminderMinutes: reminderRules[category] }, { status: 201 });

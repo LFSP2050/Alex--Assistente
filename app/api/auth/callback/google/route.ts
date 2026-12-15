@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, seal, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, seal, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -37,6 +37,11 @@ export async function GET(request: NextRequest) {
     refresh_token: tokens.refresh_token,
     expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000,
   };
+  try {
+    await savePersistentGoogleSession(session);
+  } catch {
+    return fail("Não foi possível guardar a ligação segura para tarefas automáticas. Tenta novamente.");
+  }
   const response = NextResponse.redirect(new URL("/?calendar=connected", request.url));
   setSessionCookie(response, session);
   clearOAuthCookie(response);
