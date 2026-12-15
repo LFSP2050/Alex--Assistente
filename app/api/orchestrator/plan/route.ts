@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
           "Google Calendar e Todoist podem ler ou alterar dados. Indica operation read para consulta e write para criar, editar, eliminar, concluir ou reagendar.",
           "Firecrawl só pesquisa informação pública na Web e é read.",
           "Não atribuas tarefas de navegação/interação Web ao Firecrawl. Se não existir agente adequado, não inventes um.",
-          "Em dependsOn usa apenas IDs dos passos anteriores; se não houver dependências, usa [].",
+          "Os IDs dos passos são atribuídos pela ordem: step-1, step-2, ...; em dependsOn usa apenas IDs step-N de passos anteriores; se não houver dependências, usa [].",
           "Devolve exclusivamente JSON válido, sem Markdown, com summary, reason, action e steps.",
           "Cada step tem agentId, objective, operation e dependsOn. action é read, write ou external.",
           "Escreve em português de Portugal. Não incluas argumentos executáveis, URLs privadas, credenciais ou dados sensíveis.",
