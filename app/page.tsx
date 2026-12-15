@@ -48,6 +48,11 @@ export default function Home(){
   const [taskDue,setTaskDue]=useState("");
   const [taskBusy,setTaskBusy]=useState(false);
   const [sessionPersisted,setSessionPersisted]=useState<boolean|null>(null);
+  const [todoistConnected,setTodoistConnected]=useState(false);
+  const [todoistTasks,setTodoistTasks]=useState<any[]>([]);
+  const [todoistTitle,setTodoistTitle]=useState("");
+  const [todoistDue,setTodoistDue]=useState("");
+  const [todoistBusy,setTodoistBusy]=useState(false);
 
   async function loadCalendar(){
     setCalendarBusy(true);
@@ -69,7 +74,9 @@ export default function Home(){
     finally{setCalendarBusy(false);}
   }
   async function loadTasks(){try{const res=await fetch("/api/tasks",{cache:"no-store"});const data=await res.json();if(res.ok)setTasks(data.tasks||[]);}catch{}}
-  useEffect(()=>{void loadCalendar();void loadTasks();},[]);
+  async function loadTodoist(){try{const status=await fetch("/api/todoist/status",{cache:"no-store"});if(!status.ok){setTodoistConnected(false);setTodoistTasks([]);return;}const data=await fetch("/api/todoist/tasks",{cache:"no-store"});const result=await data.json();if(data.ok){setTodoistConnected(true);setTodoistTasks(result.tasks||[]);}}catch{setTodoistConnected(false);}}
+  useEffect(()=>{void loadCalendar();void loadTasks();void loadTodoist();},[]);
+  async function createTodoistTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTodoistBusy(true);setCalendarError("");try{const res=await fetch("/api/todoist/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:todoistTitle,dueString:todoistDue||undefined})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa no Todoist.");setTodoistTitle("");setTodoistDue("");await loadTodoist();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa no Todoist.");}finally{setTodoistBusy(false);}}
   async function createTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTaskBusy(true);setCalendarError("");try{const res=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:taskTitle,category:taskCategory,due:new Date(taskDue).toISOString()})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa.");setTaskTitle("");setTaskDue("");await loadTasks();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa.");}finally{setTaskBusy(false);}}
 
   async function completeTask(taskId:string){
@@ -151,9 +158,16 @@ export default function Home(){
       </div>
 
       <section className="calendar tasks">
+        <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
+        <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<span className="connected">● Todoist ligado</span>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
+        <p className="footnote">O Todoist é a base principal das tarefas, projetos e prioridades. O Google Calendar continua responsável pelos horários e notificações.</p>
+        {todoistConnected&&<><form className="event-form" onSubmit={createTodoistTask}><input value={todoistTitle} onChange={e=>setTodoistTitle(e.target.value)} placeholder="Nova tarefa no Todoist" aria-label="Nova tarefa" required/><label>Quando (opcional)<input value={todoistDue} onChange={e=>setTodoistDue(e.target.value)} placeholder="ex.: amanhã às 10:00"/></label><button disabled={todoistBusy||!todoistTitle.trim()}>{todoistBusy?"A guardar…":"Adicionar ao Todoist +"}</button></form><div className="event-list">{todoistTasks.map(task=><article className="event" key={task.id}><div><h3>{task.content}</h3><p>{task.due?.date||task.dueDate||"Sem data"} · {task.priority===1?"Prioridade 1":task.priority===2?"Prioridade 2":task.priority===3?"Prioridade 3":"Prioridade normal"}</p></div><a className="connect" href={"https://app.todoist.com/app/task/"+task.id} target="_blank" rel="noreferrer">Abrir ↗</a></article>)}</div></>}
+      </section>
+
+      <section className="calendar tasks">
         <div className="eyebrow">GESTÃO INTELIGENTE</div>
-        <div className="calendar-heading"><h2>Tarefas</h2><span className="connected">{tasks.length} tarefas ativas</span></div>
-        <p className="footnote">As tarefas ficam identificadas no teu Google Calendar e recebem lembretes conforme a categoria.</p>
+        <div className="calendar-heading"><h2>Lembretes no calendário</h2><span className="connected">{tasks.length} lembretes ativos</span></div>
+        <p className="footnote">Estes são blocos de lembrete criados anteriormente no Google Calendar. As novas tarefas passam a ser guardadas no Todoist.</p>
         {connected&&<p className={sessionPersisted===true?"connected":"pending"}>{sessionPersisted===true?"● Ligação segura guardada — tarefas automáticas ativas.":sessionPersisted===false?"○ Ligação ainda não guardada para execução automática.":"A confirmar armazenamento seguro da ligação…"}</p>}
         {connected?<form className="event-form" onSubmit={createTask}>
           <input value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="O que tens de fazer?" aria-label="Nome da tarefa" required/>
