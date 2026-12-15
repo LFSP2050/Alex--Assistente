@@ -18,7 +18,7 @@ export default function Terms() {
     <p>Estes termos descrevem as condições propostas para utilizar o ALEX, um projeto pessoal de assistente digital ainda em desenvolvimento. Ao utilizar o serviço, deves fazê-lo de forma lícita e respeitar estes termos, depois de serem publicados na sua versão definitiva.</p>
 
     <h2 style={h}>1. Identificação e contacto</h2>
-    <p>Responsável pelo ALEX: <strong>[NOME LEGAL COMPLETO A CONFIRMAR]</strong>.<br/>Contacto: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada: <strong>[A CONFIRMAR ANTES DA PUBLICAÇÃO]</strong>.</p>
+    <p>Responsável pelo ALEX: <strong>Luís Filipe Simões Pratas</strong>.<br/>Contacto: <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.<br/>Morada: <strong>Largo São Julião, 2000-068 Santarém, Portugal (sem número de porta)</strong>.</p>
 
     <h2 style={h}>2. O que é o ALEX</h2>
     <p>O ALEX é um assistente digital experimental que reúne funcionalidades de conversação, agenda, tarefas, notificações e integrações com serviços externos. As funcionalidades podem mudar, ficar temporariamente indisponíveis ou ser descontinuadas durante o desenvolvimento.</p>
@@ -51,7 +51,7 @@ export default function Terms() {
     <h2 style={h}>11. Lei aplicável e contacto</h2>
     <p>Estes termos devem ser interpretados de acordo com a legislação portuguesa e europeia aplicável, sem prejuízo das normas imperativas de proteção do consumidor. Para questões ou pedidos, contacta <a href="mailto:pratas.luis2001@gmail.com" style={{ color: "#70c1b1" }}>pratas.luis2001@gmail.com</a>.</p>
     <hr style={{ borderColor: "#25313d", margin: "36px 0" }}/>
-    <p style={muted}>Este texto é um rascunho para revisão. A identificação legal e morada do responsável, bem como a validação jurídica, têm de ser concluídas antes da publicação definitiva.</p>
+    <p style={muted}>Este texto é um rascunho para revisão. A identificação legal e a morada foram indicadas pelo responsável do projeto. O texto continua sujeito a revisão jurídica antes da publicação definitiva.</p>
     <p><Link href="/politica-de-privacidade" style={{ color: "#70c1b1" }}>← Política de Privacidade</Link></p>
   </main>;
 }
