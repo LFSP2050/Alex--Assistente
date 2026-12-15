@@ -266,6 +266,18 @@ export default function Home(){
         {calendarError&&<p className="error">{calendarError}</p>}
       </section>
 
+      <section className="calendar push-panel">
+        <div className="eyebrow">NOTIFICAÇÕES NO IPHONE</div>
+        <div className="calendar-heading"><h2>Alertas do ALEX</h2><span className={pushEnabled?"connected":"pending"}>{pushEnabled?"● Notificações ativas":"○ Ainda não ativadas"}</span></div>
+        <p className="footnote">Recebe alertas do ALEX mesmo quando não tens a aplicação aberta. No iPhone, é necessário adicionar primeiro o ALEX ao ecrã principal e abrir a aplicação através do respetivo ícone.</p>
+        {!pushSupported&&<p className="pending">Este navegador não disponibiliza notificações push. No iPhone, utiliza o ALEX instalado no ecrã principal.</p>}
+        <div className="push-actions">
+          <button type="button" onClick={()=>void enablePush()} disabled={pushBusy||!pushSupported||pushEnabled}>{pushBusy?"A processar…":pushEnabled?"iPhone ligado":"Ativar notificações"}</button>
+          <button type="button" className="secondary" onClick={()=>void sendPushTest()} disabled={pushBusy||!pushEnabled}>Enviar notificação de teste</button>
+        </div>
+        {pushMessage&&<p className={pushEnabled?"connected":"pending"} role="status">{pushMessage}</p>}
+      </section>
+
       <section className="chat">
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
         <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Gemini ligado</span></div>
