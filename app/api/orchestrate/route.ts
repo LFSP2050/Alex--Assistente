@@ -144,7 +144,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: errorMessage }, { status });
       }
       fallbackUsed = true;
-      result = await callSelectedModel({ provider: "gemini", transcript, system });
+      try {
+        result = await callSelectedModel({ provider: "gemini", transcript, system });
+      } catch (fallbackError) {
+        const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "";
+        const status = fallbackMessage.includes("não está configurada") || fallbackMessage.includes("não configurado") ? 500 : 502;
+        return NextResponse.json({
+          error: "O modelo selecionado falhou e o fallback Gemini também não conseguiu responder."
+        }, { status });
+      }
     }
     return NextResponse.json({
       reply: result.text,
