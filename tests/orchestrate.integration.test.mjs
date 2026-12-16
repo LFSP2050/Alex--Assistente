@@ -2,6 +2,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 
 const secret = "orchestrate-integration-test-secret-32-bytes-minimum";
 const ownerEmail = "alex-owner@example.test";
@@ -204,4 +205,12 @@ test("Todoist session cannot authorize Google Calendar access", async () => {
 test("tampered Google session cookie is rejected", async () => {
   const response = await post("Olá, ALEX", googleCookie() + "tampered");
   assert.equal(response.status, 401);
+});
+
+
+test("browser calendar access never falls back to a persistent server-side Google session", async () => {
+  const source = await readFile(new URL("../app/api/orchestrate/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /getPersistentGoogleSession/);
+  assert.match(source, /const cookieSession = getGoogleSession\(request\);/);
+  assert.match(source, /if \(!cookieSession\) return NextResponse\.json/);
 });
