@@ -8,6 +8,7 @@ on:
       - feature/jarvis-modern-interface
       - feature/jarvis-model-router
       - feature/jarvis-core-orchestrator
+      - feature/jarvis-readonly-runtime
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
@@ -90,6 +91,8 @@ jobs:
         run: node --experimental-strip-types --test tests/model-router.test.mjs
       - name: Test JARVIS execution planner and read-only allow-list
         run: node --experimental-strip-types --test tests/orchestrator-core.test.mjs
+      - name: Test JARVIS typed read-only capability runtime
+        run: node --experimental-strip-types --test tests/jarvis-runtime.test.mjs
       - name: Test Lisbon rescheduling window boundaries
         run: node --experimental-strip-types --test tests/reschedule-time.test.mjs
       - name: Test confirmation token security and replay protection
