@@ -1,4 +1,5 @@
 import { get, put } from "@vercel/blob";
+import { seal, unseal } from "@/lib/google-auth";
 
 export type RescheduleAlert = {
   taskId: string;
@@ -32,7 +33,7 @@ export async function saveNoSlotAlerts(
     });
   }
 
-  await put(BLOB_PATH, JSON.stringify({ alerts: next, updatedAt: now.toISOString() }), {
+  await put(BLOB_PATH, JSON.stringify({ sealed: seal(next), updatedAt: now.toISOString() }), {
     access: "private",
     addRandomSuffix: false,
     allowOverwrite: true,
@@ -46,7 +47,8 @@ export async function getNoSlotAlerts(): Promise<RescheduleAlert[]> {
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
     const data = JSON.parse(await new Response(result.stream).text());
-    return Array.isArray(data.alerts) ? data.alerts.filter((item: any) =>
+    const decoded = typeof data.sealed === "string" ? unseal<RescheduleAlert[]>(data.sealed) : data.alerts;
+    return Array.isArray(decoded) ? decoded.filter((item: any) =>
       typeof item?.taskId === "string" && typeof item?.title === "string"
     ) : [];
   } catch {
