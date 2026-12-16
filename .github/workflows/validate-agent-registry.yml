@@ -74,7 +74,7 @@ jobs:
           if [ -f package-lock.json ]; then
             PACKAGE_JSON_SHA="$(sha256sum package.json | cut -d ' ' -f1)"
             cp package-lock.json "$RUNNER_TEMP/package-lock.json"
-            git fetch origin "$GITHUB_REF_NAME"
+            git fetch origin "+refs/heads/${GITHUB_REF_NAME}:refs/remotes/origin/${GITHUB_REF_NAME}"
             git reset --hard "origin/$GITHUB_REF_NAME"
             REMOTE_PACKAGE_JSON_SHA="$(sha256sum package.json | cut -d ' ' -f1)"
             if [ "$PACKAGE_JSON_SHA" != "$REMOTE_PACKAGE_JSON_SHA" ]; then
