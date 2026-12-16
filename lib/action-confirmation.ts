@@ -1,0 +1,101 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { put } from "@vercel/blob";
+
+export type ConfirmableAction =
+  | "calendar.create"
+  | "calendar.update"
+  | "calendar.delete"
+  | "task.create"
+  | "task.complete"
+  | "todoist.create";
+
+type ConfirmationClaims = {
+  v: 1;
+  action: ConfirmableAction;
+  owner: string;
+  payloadHash: string;
+  nonce: string;
+  expiresAt: number;
+};
+
+function secret() {
+  const value = process.env.AUTH_SECRET;
+  if (!value || value.length < 32) throw new Error("AUTH_SECRET não está configurado corretamente.");
+  return value;
+}
+
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + stable(record[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function digest(value: unknown) {
+  return createHash("sha256").update(stable(value)).digest("base64url");
+}
+
+function sign(value: string) {
+  return createHmac("sha256", secret()).update(value).digest("base64url");
+}
+
+export function issueActionConfirmation(action: ConfirmableAction, payload: unknown, owner: string) {
+  if (!owner) throw new Error("Não foi possível identificar o proprietário da sessão.");
+  const claims: ConfirmationClaims = {
+    v: 1,
+    action,
+    owner,
+    payloadHash: digest(payload),
+    nonce: randomBytes(24).toString("base64url"),
+    expiresAt: Date.now() + 5 * 60 * 1000,
+  };
+  const encoded = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return encoded + "." + sign(encoded);
+}
+
+/**
+ * Validates a short-lived, owner-bound, payload-bound confirmation and consumes
+ * its nonce using a create-only private Blob write. If storage is unavailable,
+ * the operation fails closed. A token can authorize at most one write attempt.
+ */
+export async function consumeActionConfirmation(
+  token: unknown,
+  action: ConfirmableAction,
+  payload: unknown,
+  owner: string,
+): Promise<boolean> {
+  if (typeof token !== "string" || token.length > 4096 || !owner) return false;
+  const [encoded, suppliedSignature, extra] = token.split(".");
+  if (!encoded || !suppliedSignature || extra) return false;
+  const expected = sign(encoded);
+  const a = Buffer.from(suppliedSignature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+
+  let claims: ConfirmationClaims;
+  try {
+    claims = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as ConfirmationClaims;
+  } catch {
+    return false;
+  }
+  if (
+    claims?.v !== 1 ||
+    claims.action !== action ||
+    claims.owner !== owner ||
+    claims.payloadHash !== digest(payload) ||
+    typeof claims.nonce !== "string" ||
+    claims.expiresAt <= Date.now() ||
+    claims.expiresAt > Date.now() + 5 * 60 * 1000
+  ) return false;
+
+  const path = "alex/private/action-confirmations/used/" + claims.nonce + ".json";
+  await put(path, JSON.stringify({ usedAt: new Date().toISOString(), action }), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: false,
+    contentType: "application/json",
+  });
+  return true;
+}
