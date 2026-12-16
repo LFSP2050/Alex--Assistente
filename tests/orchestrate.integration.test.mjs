@@ -211,6 +211,6 @@ test("tampered Google session cookie is rejected", async () => {
 test("browser calendar access never falls back to a persistent server-side Google session", async () => {
   const source = await readFile(new URL("../app/api/orchestrate/route.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /getPersistentGoogleSession/);
-  assert.match(source, /const cookieSession = getGoogleSession\\(request\\);/);
-  assert.match(source, /if \\(!cookieSession\\) return NextResponse\\.json/);
+  assert.match(source, /const cookieSession = getGoogleSession\(request\);/);
+  assert.match(source, /if \(!cookieSession\) return NextResponse\.json/);
 });
