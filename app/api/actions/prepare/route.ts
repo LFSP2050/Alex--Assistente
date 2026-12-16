@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSession } from "@/lib/google-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
+import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
+
+export const runtime = "nodejs";
+
+type RecordValue = Record<string, unknown>;
+const actions = new Set<ConfirmableAction>([
+  "calendar.create", "calendar.update", "calendar.delete",
+  "task.create", "task.complete", "todoist.create",
+]);
+
+function text(value: unknown, max: number) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+function date(value: unknown) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : "";
+}
+
+function normalizePayload(action: ConfirmableAction, input: RecordValue): RecordValue | null {
+  if (action === "calendar.create") {
+    const summary = text(input.summary, 200), start = date(input.start), end = date(input.end);
+    if (!summary || !start || !end || Date.parse(end) <= Date.parse(start)) return null;
+    return { summary, start, end };
+  }
+  if (action === "calendar.update") {
+    const eventId = text(input.eventId, 512);
+    const summary = text(input.summary, 200);
+    const start = input.start === undefined ? "" : date(input.start);
+    const end = input.end === undefined ? "" : date(input.end);
+    if (!eventId || (input.start !== undefined && !start) || (input.end !== undefined && !end) ||
+      (!summary && !start && !end) || (start && end && Date.parse(end) <= Date.parse(start))) return null;
+    return { eventId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) };
+  }
+  if (action === "calendar.delete") {
+    const eventId = text(input.eventId, 512);
+    return eventId ? { eventId } : null;
+  }
+  if (action === "task.create") {
+    const title = text(input.title, 200);
+    const category = ["important", "meeting", "shift", "simple"].includes(String(input.category)) ? String(input.category) : "simple";
+    const due = date(input.due);
+    if (!title || !due || Date.parse(due) <= Date.now()) return null;
+    return { title, category, due };
+  }
+  if (action === "task.complete") {
+    const taskId = text(input.taskId, 512);
+    return taskId ? { taskId, status: "completed" } : null;
+  }
+  if (action === "todoist.create") {
+    const content = text(input.content, 500);
+    const projectId = text(input.projectId, 128);
+    const dueString = text(input.dueString, 200);
+    const priority = ["p1", "p2", "p3", "p4"].includes(String(input.priority)) ? String(input.priority) : "";
+    if (!content) return null;
+    return { content, ...(projectId ? { projectId } : {}), ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
+  }
+  return null;
+}
+
+function summaryFor(action: ConfirmableAction, payload: RecordValue) {
+  switch (action) {
+    case "calendar.create": return "Confirmas a criação deste evento no Google Calendar?\n\n" + payload.summary + "\nInício: " + payload.start + "\nFim: " + payload.end + "\n\nEsta ação altera a tua agenda.";
+    case "calendar.update": return "Confirmas a alteração deste evento no Google Calendar?\n\nEvento: " + payload.eventId + "\n" + (payload.summary ? "Título: " + payload.summary + "\n" : "") + (payload.start ? "Início: " + payload.start + "\n" : "") + (payload.end ? "Fim: " + payload.end + "\n" : "");
+    case "calendar.delete": return "Confirmas a eliminação do evento " + payload.eventId + " do Google Calendar?\n\nEsta ação não pode ser desfeita pelo ALEX.";
+    case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
+    case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
+    case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const originError = requireSameOrigin(request);
+  if (originError) return originError;
+  const limited = enforceRateLimit(request, "action-prepare", 20, 60_000);
+  if (limited) return limited;
+
+  try {
+    const body = await readBoundedJson(request, 8_192) as RecordValue;
+    const action = body?.action as ConfirmableAction;
+    if (!actions.has(action)) return NextResponse.json({ error: "Ação de confirmação desconhecida." }, { status: 400 });
+    if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+      return NextResponse.json({ error: "Dados da ação inválidos." }, { status: 400 });
+    }
+
+    let owner = "";
+    if (action.startsWith("todoist.")) {
+      const session = getTodoistSession(request);
+      if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+      owner = session.owner_email.toLowerCase();
+    } else {
+      const session = getGoogleSession(request);
+      if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
+      owner = session.sub;
+    }
+
+    const payload = normalizePayload(action, body.payload as RecordValue);
+    if (!payload) return NextResponse.json({ error: "Os dados da ação são inválidos ou incompletos." }, { status: 400 });
+    const confirmationToken = issueActionConfirmation(action, payload, owner);
+    return NextResponse.json({
+      confirmationToken,
+      summary: summaryFor(action, payload),
+      expiresInSeconds: 300,
+      policy: "explicit_confirmation_required",
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível preparar a confirmação." }, { status: 503 });
+  }
+}
