@@ -3,6 +3,7 @@ import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarReques
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
 import { isWithinRescheduleWindow } from "@/lib/reschedule-time";
+import { runOptionalProvider } from "@/lib/optional-provider";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
@@ -140,19 +141,16 @@ export const POST = handleSchedule(async () => {
 
     // Todoist is optional: connection or token failures must not disable
     // recovery of ALEX tasks stored in Google Calendar.
-    let todoistTasks: any[] = [];
-    try {
+    const todoistTasks = await runOptionalProvider(async () => {
       const storedTodoistSession = await getPersistentTodoistSession();
-      if (storedTodoistSession) {
-        const todoist = await loadTodoistTasks(storedTodoistSession);
-        todoistSession = todoist.session;
-        todoistTasks = todoist.tasks;
-      }
-    } catch (error) {
+      if (!storedTodoistSession) return [] as any[];
+      const todoist = await loadTodoistTasks(storedTodoistSession);
+      todoistSession = todoist.session;
+      return todoist.tasks;
+    }, [] as any[], error => {
       console.warn("ALEX Todoist rescheduling skipped; Google Calendar recovery continues", error);
       todoistSession = null;
-      todoistTasks = [];
-    }
+    });
 
     const overdue = todoistTasks
       .filter(task => !task.checked && !task.is_deleted && !task.parent_id && taskDueTime(task) !== null && (taskDueTime(task) as number) < now)
