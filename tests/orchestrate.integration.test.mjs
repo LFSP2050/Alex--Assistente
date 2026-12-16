@@ -140,6 +140,8 @@ test("system status remains available without an account", async () => {
   assert.equal(response.status, 200);
   assert.equal(response.body.policy, "read_only");
   assert.equal(response.body.intent, "status");
+  assert.match(response.body.reply, /conectividade real dos serviços não foi verificada/i);
+  assert.match(response.body.reply, /não é um teste de ligação/i);
 });
 
 test("valid owner Google session passes the conversation gate without calling Gemini", async () => {
