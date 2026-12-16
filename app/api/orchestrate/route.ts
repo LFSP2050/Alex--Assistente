@@ -4,26 +4,11 @@ import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, se
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
+import { createExecutionPlan } from "@/lib/orchestrator-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-
-type Intent = "conversation" | "research" | "calendar" | "agents" | "status" | "help";
-
-function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-}
-
-function classify(text: string): Intent {
-  const value = normalize(text);
-  if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
-  if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
-  if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
-  if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
-  if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
-  return "conversation";
-}
 
 function agentReply(intent: Intent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
@@ -58,14 +43,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Envia uma mensagem válida (máximo 2.000 caracteres)." }, { status: 400 });
     }
     const message = body.message.trim();
-    const intent = classify(message);
+    const plan = createExecutionPlan(message);
+    const intent = plan.intent;
 
     if (intent === "agents" || intent === "status" || intent === "help") {
-      return NextResponse.json({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
     }
 
     // Metered upstream services must never be callable without an authenticated ALEX account.
-    if (intent === "research" || intent === "conversation") {
+    if (plan.authentication === "account_required" && plan.metered) {
       const googleSession = getGoogleSession(request);
       const todoistSession = getTodoistSession(request);
       if (!googleSession && !todoistSession) {
@@ -99,7 +85,7 @@ export async function POST(request: NextRequest) {
       const reply = results.length
         ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
         : "A pesquisa não devolveu resultados para: " + query;
-      return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (intent === "calendar") {
@@ -119,7 +105,7 @@ export async function POST(request: NextRequest) {
             return "• " + String(event.summary || "Sem título").slice(0, 180) + " — " + start;
           }).join("\n")
         : "Não encontrei compromissos futuros nos próximos 7 dias.";
-      const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
       if (!cookieSession || valid !== session) setSessionCookie(response, valid);
       return response;
     }
@@ -162,7 +148,8 @@ export async function POST(request: NextRequest) {
       routingReason: choice.reason,
       fallbackUsed,
       intent,
-      policy: "read_only"
+      policy: plan.policy,
+      capability: plan.capability
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
