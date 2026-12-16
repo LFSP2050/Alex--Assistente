@@ -79,8 +79,9 @@ export default function JarvisPage() {
           agent.name + ": implementação " + agent.implementation + " · ligação prevista: " + agent.connection + " · conectividade não verificada · permissões: " + agent.permissions
         ).join("\n");
       } else if (data.command === "status") {
-        reply = "Catálogo ALEX: " + data.summary.total + " agentes; " + data.summary.active + " ativos; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\n\n" +
-          (data.agents || []).map((agent: any) => agent.name + " — " + agent.implementation).join("\n");
+        reply = "Catálogo ALEX (estado de implementação, não de ligação): " + data.summary.total + " agentes; " + data.summary.active + " com implementação ativa; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\\n" +
+          String(data.statusNote || "A conectividade real dos serviços não foi verificada.") + "\\n\\n" +
+          (data.agents || []).map((agent: any) => agent.name + " — implementação " + agent.implementation + " · conectividade não verificada").join("\\n");
       } else if (data.status === "not_enabled") {
         reply = data.message;
       }
