@@ -77,10 +77,10 @@ export default function JarvisPage() {
       if (data.command === "agents") {
         reply = (data.agents || []).map((agent: any) =>
           agent.name + ": " + agent.implementation + " · " + agent.connection + " · permissões: " + agent.permissions
-        ).join("\\n");
+        ).join("\n");
       } else if (data.command === "status") {
         reply = "Catálogo ALEX: " + data.summary.total + " agentes; " + data.summary.active + " ativos; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\n\n" +
-          (data.agents || []).map((agent: any) => agent.name + " — " + agent.implementation).join("\\n");
+          (data.agents || []).map((agent: any) => agent.name + " — " + agent.implementation).join("\n");
       } else if (data.status === "not_enabled") {
         reply = data.message;
       }
