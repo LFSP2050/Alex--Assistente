@@ -9,10 +9,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Europe/Lisbon";
 const STEP = 15 * 60 * 1000;
 
-function localParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
-  return { hour: Number(parts.find(p => p.type === "hour")?.value || 0), minute: Number(parts.find(p => p.type === "minute")?.value || 0) };
-}
 function localDateKey(date: Date) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
