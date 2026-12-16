@@ -1,50 +1,39 @@
-# ALEX para Echo Dot — preparação da Skill
+# ALEX para Echo Dot — endpoint seguro
 
-Estado: **modelo de interação inicial preparado; endpoint ainda não implementado nem publicado**.
+Estado: implementação em branch; não publicada nem ativada em produção.
 
-## Objetivo da primeira versão
+## Arquitetura
+- Skill personalizada Alexa, locale inicial `pt-BR`, invocation name `assistente alex`.
+- Endpoint: `POST /api/alexa` no Next.js/Vercel.
+- Skill ID autorizado no código: `amzn1.ask.skill.167e0f00-960b-4964-8e62-f8eb0fc48b19`.
+- Usa apenas sessões OAuth persistentes, cifradas e privadas do ALEX. Não aceita cookies enviados pela Amazon nem devolve tokens.
 
-Skill personalizada (não Smart Home) para o Echo Dot, com estas ações iniciais, apenas de leitura:
+## Segurança
+1. Valida `SignatureCertChainUrl`: HTTPS, hostname `s3.amazonaws.com`, path `/echo.api/`, porta 443; bloqueia query, fragmentos, credenciais e redirects.
+2. Obtém certificado com timeout/limite de bytes; valida validade, SAN `echo-api.amazon.com`, cadeia e raiz confiável do Node.js.
+3. Verifica `Signature-256` sobre o corpo original antes de interpretar JSON.
+4. Rejeita timestamps fora de 150 segundos e Skill ID diferente.
+5. Limita tamanho do corpo e pedidos; respostas `no-store`.
+6. Exige sessão persistente da conta Google proprietária autorizada.
+7. Emparelha o ID Alexa do utilizador com um código de oito algarismos; binding cifrado em Blob privado, create-only e sem possibilidade de substituição.
+8. Primeira versão apenas de leitura: agenda, próximo compromisso e tarefas.
 
-- Consultar os compromissos de hoje no Google Calendar.
-- Consultar o próximo compromisso.
-- Consultar tarefas pendentes no Todoist e tarefas ALEX no Google Calendar.
-- Responder a Help, Stop e Cancel.
+## Variáveis de ambiente
+- `ALEXA_PAIRING_CODE`: segredo de oito algarismos, apenas Production, tipo sensitive. Nunca guardar no GitHub ou Notion.
+- Reutiliza `AUTH_SECRET`, `ALEX_ALLOWED_GOOGLE_EMAIL` e `BLOB_READ_WRITE_TOKEN`.
 
-A criação de tarefas e eventos fica fora da primeira versão. Será adicionada apenas depois de existir confirmação explícita por voz e proteção contra pedidos repetidos.
+O emparelhamento e sessões persistentes só funcionam em `VERCEL_ENV=production`. Preview não lê nem altera esses dados.
 
-## Idioma
+## Comandos
+- `PairALEXIntent`: associação inicial.
+- `GetTodayPlanIntent`: agenda e tarefas Todoist com vencimento hoje.
+- `GetNextEventIntent`: próximo compromisso nos 30 dias seguintes.
+- `GetTasksIntent`: tarefas ALEX no Calendar e Todoist.
+- Help, Stop e Cancel.
 
-A Amazon Skills Kit não oferece locale `pt-PT` para modelos de interação personalizados. O modelo inicial usa `pt-BR` por compatibilidade técnica; as respostas do serviço ALEX devem ser redigidas em português europeu. É necessário testar a compreensão no Echo Dot antes de ativar a Skill no dispositivo.
+## Deployment
+A branch `feature/alexa-echo-dot` parte de `security/hardening-api-boundaries`. PR #17 permanece draft. A Vercel recusou deployments Preview por limite diário; não fazer merge nem publicar em produção até CI e Preview/runtime tests concluídos.
 
-## Estado técnico atual
-
-- Repositório: `LFSP2050/Alex--Assistente`.
-- Base: `security/hardening-api-boundaries` (PR #17 ainda não integrada).
-- Branch desta preparação: `feature/alexa-echo-dot`.
-- O projeto já possui APIs internas para Google Calendar e Todoist, mas estas usam cookies de sessão do navegador. **Não podem ser chamadas diretamente pela Alexa**, que não envia esses cookies.
-- O serviço Alexa terá de ler sessões persistentes apenas no servidor, sem expor tokens Google/Todoist ao dispositivo ou à Amazon.
-
-## Requisitos obrigatórios antes de ligar o Echo Dot
-
-1. Endpoint HTTPS dedicado para a Skill.
-2. Verificação da assinatura `Signature-256` e do certificado `SignatureCertChainUrl` da Amazon, incluindo validação rigorosa do URL do certificado e timestamp do pedido.
-3. Verificação do `applicationId` da Skill e autorização de um único utilizador proprietário; a Skill deve permanecer em desenvolvimento/privada durante os testes.
-4. Leitura de sessões persistentes Google/Todoist exclusivamente no servidor. Nunca devolver access tokens ou refresh tokens.
-5. Respostas sem dados pessoais desnecessários; limites de tamanho e rate limiting.
-6. Registos sem tokens, cookies, conteúdo sensível ou dados pessoais.
-7. Testes com pedidos assinados válidos e inválidos antes de qualquer ativação.
-
-## Configuração manual futura na Amazon
-
-Na Alexa Developer Console, criar uma Skill do tipo **Custom**, escolher o modelo inicial `pt-BR` e importar `interactionModels/custom/pt-BR.json`. Não publicar na loja: manter em desenvolvimento para o Echo Dot associado à conta de teste.
-
-## Próxima etapa de implementação
-
-Criar o endpoint `/api/alexa` com validação criptográfica completa da origem Amazon, autorização do utilizador proprietário e acesso apenas de leitura às integrações já existentes. Depois, testar em Preview antes de qualquer deployment de produção.
-
-## Referências oficiais
-
+## Referências Amazon
 - https://developer.amazon.com/docs/custom-skills/host-a-custom-skill-as-a-web-service.html
-- https://developer.amazon.com/docs/custom-skills/understanding-custom-skills.html
-- https://developer.amazon.com/docs/alexa/custom-skills/interaction-model-schema.html
+- https://developer.amazon.com/docs/alexa/custom-skills/security-testing-for-an-alexa-skill.html
