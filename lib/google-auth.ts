@@ -161,14 +161,15 @@ export async function savePersistentGoogleSession(session: GoogleSession): Promi
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return null;
-  const result = await get(blobPath, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const raw = await new Response(result.stream).text();
   try {
+    const result = await get(blobPath, { access: "private", useCache: false });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const raw = await new Response(result.stream).text();
     const data = JSON.parse(raw);
     const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
     return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
   } catch {
+    // Missing or unavailable private Blob fails closed: no cross-environment fallback.
     return null;
   }
 }
