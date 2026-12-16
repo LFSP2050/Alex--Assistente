@@ -76,6 +76,7 @@ async function loadCalendarEvents(initial: any) {
     pageToken = result.data?.nextPageToken || "";
     if (!pageToken) break;
   }
+  if (pageToken) throw new Error("ALEX rescheduler: Google Calendar pagination limit reached; refusing to reschedule against an incomplete calendar.");
   return { session, events };
 }
 async function loadTodoistTasks(initial: any) {
@@ -90,6 +91,7 @@ async function loadTodoistTasks(initial: any) {
     cursor = result.data?.next_cursor || "";
     if (!cursor) break;
   }
+  if (cursor) throw new Error("ALEX rescheduler: Todoist pagination limit reached; refusing to reschedule an incomplete task list.");
   return { session, tasks };
 }
 
