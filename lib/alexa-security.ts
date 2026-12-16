@@ -97,16 +97,20 @@ function validateAlexaCertificateChain(pem: string): X509Certificate {
   throw new Error("A cadeia do certificado Alexa não termina numa autoridade de confiança.");
 }
 
+export function verifyAlexaBodySignature(rawBody: string, publicKey: import("node:crypto").KeyObject, signatureHeader: string): boolean {
+  const verifier = createVerify("RSA-SHA256");
+  verifier.update(rawBody, "utf8");
+  verifier.end();
+  return verifier.verify(publicKey, signatureHeader, "base64");
+}
+
 export async function verifyAlexaRequestSignature(
   rawBody: string, certificateUrlHeader: string | null, signatureHeader: string | null,
 ): Promise<void> {
   if (!certificateUrlHeader || !signatureHeader) throw new Error("Cabeçalhos de assinatura Alexa em falta.");
   const certificateUrl = normalizeAlexaCertificateUrl(certificateUrlHeader);
   const leaf = validateAlexaCertificateChain(await loadCertificatePem(certificateUrl));
-  const verifier = createVerify("RSA-SHA256");
-  verifier.update(rawBody, "utf8");
-  verifier.end();
-  if (!verifier.verify(leaf.publicKey, signatureHeader, "base64")) throw new Error("Assinatura do pedido Alexa inválida.");
+  if (!verifyAlexaBodySignature(rawBody, leaf.publicKey, signatureHeader)) throw new Error("Assinatura do pedido Alexa inválida.");
 }
 
 export async function readAlexaRawBody(request: Request, maxBytes: number): Promise<string> {
