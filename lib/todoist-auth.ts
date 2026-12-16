@@ -61,9 +61,11 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
 }
 
 export async function savePersistentTodoistSession(session: TodoistSession) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
 }
 export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
   const result = await get(BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   try {
@@ -72,7 +74,10 @@ export async function getPersistentTodoistSession(): Promise<TodoistSession | nu
     return session && isAllowedOwnerEmail(session.owner_email) ? session : null;
   } catch { return null; }
 }
-export async function removePersistentTodoistSession() { await del(BLOB); }
+export async function removePersistentTodoistSession() {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await del(BLOB);
+}
 
 async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
   if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. É necessário voltar a autorizar a conta.");
