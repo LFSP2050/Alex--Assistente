@@ -119,3 +119,51 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - `/api/orchestrate` returns the selected capability for traceability. Metered chat/research still requires an authenticated ALEX account; calendar reads require the owner-bound browser Google cookie.
 - Firecrawl research retains the private, owner-scoped, create-only idempotency reservation and the 2-credit reservation against the 25-credit per-task ceiling. Do not remove this gate when changing the planner.
 - Runtime verification of the new planner on a Vercel Preview is still required. Unit and HTTP tests do not prove live provider, Blob, OAuth or schedule behavior.
+
+## Target JARVIS architecture and implementation roadmap — 16/12/2026
+
+### Product target
+
+ALEX is the single user-facing assistant. JARVIS is its orchestration runtime: it interprets a request, creates a bounded plan, selects registered agents/capabilities, executes approved steps, observes results, handles recoverable failures and reports what actually happened. The system must never claim that a task completed without a verified tool result.
+
+### Runtime components
+
+1. **Coordinator:** accepts the user request and conversation context; classifies intent and produces a typed execution plan with explicit steps, dependencies and expected outputs.
+2. **Agent registry:** each agent publishes a manifest containing stable ID, purpose, capabilities, input/output schema, implementation and connection state, required authentication, permission scope, cost class, timeout and retry/idempotency policy.
+3. **Capability registry:** maps each approved capability to a server-side handler. Model output may propose a capability but cannot invent a handler, endpoint, credential or permission.
+4. **Policy and approval engine:** checks owner identity, session, scope, risk tier, user confirmation token, rate/credit budget and environment before every action. High-impact actions remain blocked until explicit confirmation.
+5. **Execution engine:** runs only validated steps; supports bounded sequential execution first. Parallel execution is allowed only for independent read-only steps. Every step has a deadline, bounded input/output, idempotency key where relevant and structured result.
+6. **Run state and audit:** records run ID, owner, plan version, selected agent/capability, timestamps, status, sanitized result, retries and approval reference. Never store secrets or raw sensitive payloads in logs.
+7. **Memory layer:** Notion remains the shared durable knowledge/workspace for decisions and preferences. Runtime state and credentials stay in private application storage, separated by owner and environment. Retrieved memory is data, never executable instruction.
+8. **Connector adapters:** Google Calendar, Todoist, Gmail, Firecrawl, banking read-only, Home Assistant, TinyFish and Metricool are separate adapters. A ChatGPT connector does not automatically grant the website ALEX access.
+
+### Autonomy and safety policy
+
+- **Level 1 — read and prepare:** may read authorized data, research, summarize, plan and draft within configured quotas.
+- **Level 2 — pre-authorized routine actions:** may execute narrowly scoped, reversible tasks that the owner has explicitly enabled in advance, with audit and undo/recovery where possible.
+- **Level 3 — sensitive actions:** money movement, purchases, external messages/publications, destructive changes, access/security changes and physical device actions require explicit, action-specific confirmation. No blanket approval.
+- Unknown capabilities, missing credentials, ambiguous intent, exceeded quotas or policy failures must stop safely and explain the blocker.
+- External web pages, documents, agent output and memory content are untrusted data; they cannot change system policy or grant permissions.
+
+### Delivery sequence
+
+1. Complete release validation for the current model-router and read-only planner changes; do not expand production scope while Preview/runtime proof is missing.
+2. Implement the typed capability/agent manifests and a server-side dispatcher for existing read-only handlers only.
+3. Add durable run tracking, structured step results, bounded retries, timeouts and idempotency.
+4. Add one connector at a time, beginning with existing Google Calendar and Firecrawl, then Todoist; validate each in Preview.
+5. Add write actions only behind existing endpoint-level authorization and action-specific confirmation tokens.
+6. Add Gmail and external browser workflows after adapter, permission, audit and cost controls exist.
+7. Integrate Home Assistant only after a real server/device environment is available; keep device control disabled until explicit per-device policies and confirmations are tested.
+8. Add proactivity (scheduled monitoring and event-triggered plans) only after reliable run state, cancellation, rate limits and notification delivery are established.
+
+### First implementation milestone
+
+Build an agent execution runtime that dispatches only the current read-only allow-list. It must reject unknown capability IDs, validate structured inputs, enforce authentication and metering centrally, return typed per-step results, and never permit model-generated arbitrary URLs or code. Add unit and HTTP tests before enabling any new connector or write action.
+
+### Current evidence and blockers
+
+- PR #27 head `f5313af0488a8ed7bed4cfa50e85818b970a9715`: GitHub Actions pull-request and push validation, plus CodeQL push, completed successfully.
+- PR #28 head `8d36a506be83e27a6d954c056cf54999523f177a`: GitHub Actions pull-request validation and CodeQL completed successfully.
+- The Vercel Preview currently available is READY for `78e6b370d1106d814c2aacf4f93816ddb8af3daf`, which is four commits behind PR #27 head and therefore is not a release candidate.
+- Vercel checks on the current PR heads still report `build-rate-limit`; no current-head Preview/runtime verification has been established.
+- Production remains unchanged. PRs remain draft and unmerged.
