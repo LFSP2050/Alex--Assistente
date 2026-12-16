@@ -5,6 +5,7 @@ import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 import { decodePersistentSession } from "@/lib/persistent-session";
 import { persistTodoistRefresh } from "@/lib/todoist-token-refresh";
 
+
 export type TodoistSession = {
   access_token: string;
   refresh_token?: string;
@@ -119,7 +120,15 @@ async function sendTodoistRequest(session: TodoistSession, path: string, init?: 
 }
 
 export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
-  let valid = await getValidTodoistSession(session);
+  // In Production, the private Blob is the canonical token store. Browser cookies
+  // may lag behind a background schedule that has already rotated the refresh token.
+  const persisted = process.env.VERCEL_ENV === "production"
+    ? await getPersistentTodoistSession()
+    : null;
+  const current = persisted && persisted.owner_email.toLowerCase() === session.owner_email.toLowerCase()
+    ? persisted
+    : session;
+  let valid = await getValidTodoistSession(current);
   let response = await sendTodoistRequest(valid, path, init);
   if (response.status === 401 && valid.refresh_token) {
     valid = await refreshTodoistSession(valid);

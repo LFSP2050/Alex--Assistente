@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { persistTodoistRefresh } from "../lib/todoist-token-refresh.ts";
@@ -50,4 +51,11 @@ test("preserves scope and owner when the refresh response omits them", async () 
   assert.equal(next.scope, "data:read_write");
   assert.equal(next.owner_email, "owner@example.com");
   assert.equal(next.expires_at, 3_630_000);
+});
+
+test("browser task routes refresh their cookie only when a new refresh token is available", async () => {
+  const source = await readFile(new URL("../app/api/todoist/tasks/route.ts", import.meta.url), "utf8");
+  assert.match(source, /getTodoistSession, setTodoistSessionCookie, todoistRequest/);
+  assert.equal((source.match(/result\.session\.refresh_token !== session\.refresh_token/g) || []).length, 2);
+  assert.equal((source.match(/setTodoistSessionCookie\(response, result\.session\)/g) || []).length, 2);
 });
