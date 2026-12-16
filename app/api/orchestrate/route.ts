@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
-import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
 export const runtime = "nodejs";
@@ -122,9 +122,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (intent === "todoist") {
-      const session = getTodoistSession(request);
+      const session = await getTodoistSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Para consultar as tarefas, liga o Todoist ao ALEX." }, { status: 401 });
-      const { data } = await todoistRequest(session, "/tasks?limit=50");
+      const { data, session: valid } = await todoistRequest(session, "/tasks?limit=50");
       const tasks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
       const openTasks = tasks.filter((task: any) => !task.is_completed && !task.checked && !task.is_deleted);
       const reply = openTasks.length
@@ -133,7 +133,9 @@ export async function POST(request: NextRequest) {
             return "• " + String(task.content || "Tarefa sem título").slice(0, 180) + (due ? " — prazo: " + due : "");
           }).join("\\n")
         : "Não encontrei tarefas pendentes no Todoist.";
-      return NextResponse.json({ reply, agent: "Todoist", intent, resultCount: openTasks.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      const response = NextResponse.json({ reply, agent: "Todoist", intent, resultCount: openTasks.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      if (valid !== session) setTodoistSessionCookie(response, valid);
+      return response;
     }
 
     const conversationLimit = enforceRateLimit(request, "orchestrate-gemini", 10, 60_000);
