@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 const secret = "orchestrate-integration-test-secret-32-bytes-minimum";
 const ownerEmail = "alex-owner@example.test";
 const port = 3100 + (process.pid % 1000);
-const baseUrl = `http://127.0.0.1:${port}`;
+const baseUrl = `http://localhost:${port}`;
 let server;
 
 process.env.AUTH_SECRET = secret;
@@ -69,14 +69,14 @@ before(async () => {
     "node_modules/next/dist/bin/next",
     "start",
     "--hostname",
-    "127.0.0.1",
+    "localhost",
     "--port",
     String(port),
   ], {
     env: {
       ...process.env,
       PORT: String(port),
-      HOSTNAME: "127.0.0.1",
+      HOSTNAME: "localhost",
       VERCEL_ENV: "preview",
       AUTH_SECRET: secret,
       ALEX_ALLOWED_GOOGLE_EMAIL: ownerEmail,
@@ -111,7 +111,7 @@ after(() => {
 
 test("anonymous conversation is rejected before Gemini can be reached", async () => {
   const response = await post("Olá, ALEX");
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 401, JSON.stringify(response.body));
   assert.match(response.body.error, /Liga primeiro uma conta Google ou Todoist/);
 });
 
@@ -129,7 +129,7 @@ test("anonymous calendar access is rejected", async () => {
 
 test("informational agent catalog remains available without an account", async () => {
   const response = await post("lista de agentes");
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(response.body));
   assert.equal(response.body.policy, "read_only");
   assert.equal(response.body.intent, "agents");
   assert.equal(typeof response.body.reply, "string");
@@ -144,20 +144,20 @@ test("system status remains available without an account", async () => {
 
 test("valid owner Google session passes the conversation gate without calling Gemini", async () => {
   const response = await post("Olá, ALEX", googleCookie());
-  assert.equal(response.status, 500);
+  assert.equal(response.status, 500, JSON.stringify(response.body));
   assert.equal(response.body.error, "A chave Gemini não está configurada no servidor.");
 });
 
 test("valid owner Google session passes the research gate without calling Firecrawl", async () => {
   const response = await post("Pesquisa notícias recentes sobre Portugal", googleCookie());
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 503, JSON.stringify(response.body));
   assert.equal(response.body.error, "Firecrawl ainda não está configurado no servidor.");
 });
 
 test("Google-only session is required for calendar; expired test session fails before network access", async () => {
   const cookie = googleCookie({ expires_at: Date.now() - 60_000 });
   const response = await post("Consulta a minha agenda", cookie);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 400, JSON.stringify(response.body));
   assert.match(response.body.error, /ligação Google expirou/i);
 });
 
