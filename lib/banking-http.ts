@@ -6,7 +6,7 @@ import {
   type BankingOAuthState,
   type BankingOwner,
   type BankingProviderSession,
-} from "@/lib/banking-security";
+} from "./banking-security.ts";
 
 const OAUTH_COOKIE = "alex_enable_banking_oauth";
 const COOKIE_PATH = "/api/banking/enable/callback";
