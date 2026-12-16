@@ -16,6 +16,7 @@ export async function saveNoSlotAlerts(
   skippedIds: string[],
   now = new Date(),
 ) {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const existing = await getNoSlotAlerts();
   const byId = new Map(existing.map(alert => [alert.taskId, alert]));
   const next: RescheduleAlert[] = [];
@@ -43,6 +44,7 @@ export async function saveNoSlotAlerts(
 }
 
 export async function getNoSlotAlerts(): Promise<RescheduleAlert[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
