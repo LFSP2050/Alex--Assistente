@@ -47,13 +47,13 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "muse",
     name: "Muse Spark",
-    description: "Modelo alternativo para tarefas multimodais e fluxos com várias etapas.",
+    description: "Modelo alternativo para raciocínio avançado e análise de contexto extenso.",
     category: "orchestration",
     implementation: "partial",
     connection: "server",
-    capabilities: ["texto", "imagem", "áudio", "vídeo", "raciocínio multimodal"],
+    capabilities: ["raciocínio avançado", "análise", "contexto extenso"],
     permissions: "read",
-    notes: "Encaminhamento automático preparado; requer META_MODEL_API_KEY no servidor."
+    notes: "Encaminhamento automático preparado; requer MODEL_API_KEY no servidor."
   },
   {
     id: "gemini",
