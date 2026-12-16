@@ -79,3 +79,5 @@ jobs:
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Build application
         run: npm run build
+      - name: Test orchestrator authentication and HTTP boundaries
+        run: node --experimental-strip-types --test tests/orchestrate.integration.test.mjs
