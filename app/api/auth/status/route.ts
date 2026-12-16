@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
+import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "google-auth-status", 30, 60_000); if (limited) return limited;
   if (!getGoogleSession(request)) {
     return NextResponse.json({ error: "Não autenticado." }, {
       status: 401,
