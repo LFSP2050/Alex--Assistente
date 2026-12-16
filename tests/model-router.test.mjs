@@ -36,5 +36,5 @@ test("complex reasoning selects Muse only when a server key exists", () => {
   for (const key of keys) delete process.env[key];
   assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "gemini");
   process.env.MODEL_API_KEY = "test-only-not-a-real-key";
-  assert.equal(chooseModel("Analisa esta imagem").provider, "muse");
+  assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "muse");
 });
