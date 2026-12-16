@@ -169,7 +169,7 @@ export default function JarvisPage() {
               <button type="submit" disabled={busy || !input.trim()}>ENVIAR ↗</button>
             </form>
           </section>
-          <div className="jarvis-notice"><strong>Autonomia elevada, com limites de segurança.</strong> Esta primeira versão permite conversar por voz e texto. Ainda não executa comandos em dispositivos nem ações financeiras; essas capacidades serão ligadas gradualmente, com permissões específicas e confirmação para operações sensíveis.</div>
+          <div className="jarvis-notice"><strong>Autonomia elevada, com limites de segurança.</strong> Esta versão permite conversar por voz e texto, pesquisar na Web e consultar a agenda. Ainda não executa alterações em tarefas ou eventos, ações financeiras nem comandos em dispositivos; essas capacidades serão ligadas gradualmente, com permissões específicas e confirmação para operações sensíveis.</div>
         </section>
       </div>
     </main>
