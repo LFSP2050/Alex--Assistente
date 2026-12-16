@@ -27,12 +27,12 @@ export async function POST(request: NextRequest) {
     const content = typeof body.content === "string" ? body.content.trim().slice(0, 500) : "";
     if (!content) return NextResponse.json({ error: "Escreve o nome da tarefa." }, { status: 400 });
     const payload: Record<string, unknown> = { content };
-    if (typeof body.projectId === "string" && body.projectId) payload.project_id = body.projectId;
+    if (typeof body.projectId === "string" && body.projectId.trim()) payload.project_id = body.projectId.trim();
     if (typeof body.dueString === "string" && body.dueString.trim()) payload.due_string = body.dueString.trim();
     if (typeof body.priority === "string" && ["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
     const confirmationPayload = {
       content,
-      ...(typeof body.projectId === "string" && body.projectId ? { projectId: body.projectId } : {}),
+      ...(typeof body.projectId === "string" && body.projectId.trim() ? { projectId: body.projectId.trim() } : {}),
       ...(typeof body.dueString === "string" && body.dueString.trim() ? { dueString: body.dueString.trim() } : {}),
       ...(typeof body.priority === "string" && ["p1", "p2", "p3", "p4"].includes(body.priority) ? { priority: body.priority } : {}),
     };
