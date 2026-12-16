@@ -6,7 +6,7 @@ export type AlexAgent = {
   id: string;
   name: string;
   description: string;
-  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home";
+  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home" | "social";
   implementation: AgentImplementation;
   connection: AgentConnection;
   capabilities: string[];
@@ -90,6 +90,17 @@ export const ALEX_AGENTS: AlexAgent[] = [
     permissions: "write_with_confirmation_and_scheduled",
     endpoint: "/api/todoist/tasks",
     notes: "A ligação da conta é verificada em tempo de execução. A criação manual exige confirmação única no servidor; o reagendamento de tarefas atrasadas mantém-se numa automação agendada previamente autorizada."
+  },
+  {
+    id: "metricool",
+    name: "Metricool",
+    description: "Analítica e gestão de conteúdos das redes sociais.",
+    category: "social",
+    implementation: "planned",
+    connection: "external",
+    capabilities: ["consultar métricas", "preparar relatórios", "preparar e agendar publicações"],
+    permissions: "not_enabled",
+    notes: "A ligação disponível no ChatGPT não é partilhada com o site ALEX. A API oficial exige plano Advanced ou Custom; integração direta pendente de um fluxo MCP OAuth suportado e validado, sem custos adicionais."
   },
   {
     id: "home-assistant",

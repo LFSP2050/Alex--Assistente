@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
@@ -102,7 +102,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (intent === "calendar") {
-      const session = getGoogleSession(request);
+      const cookieSession = getGoogleSession(request);
+      // Restore the owner's Preview session from the private, environment-isolated Blob
+      // when the browser cookie is absent. Never falls back across Preview/Production.
+      const session = cookieSession ?? await getPersistentGoogleSession();
       if (!session) return NextResponse.json({ error: "Para consultar a agenda, liga o Google Calendar ao ALEX." }, { status: 401 });
       const now = new Date();
       const until = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -116,7 +119,7 @@ export async function POST(request: NextRequest) {
           }).join("\n")
         : "Não encontrei compromissos futuros nos próximos 7 dias.";
       const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
-      if (valid !== session) setSessionCookie(response, valid);
+      if (!cookieSession || valid !== session) setSessionCookie(response, valid);
       return response;
     }
 

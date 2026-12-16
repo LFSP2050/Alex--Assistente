@@ -10,7 +10,13 @@ export type PushSubscriptionRecord = {
   createdAt: string;
 };
 
-const BLOB_PATH = "alex/private/push-subscriptions.json";
+const PRODUCTION_BLOB_PATH = "alex/private/push-subscriptions.json";
+const PREVIEW_BLOB_PATH = "alex/private/push-subscriptions-preview.json";
+function pushBlobPath() {
+  if (process.env.VERCEL_ENV === "production") return PRODUCTION_BLOB_PATH;
+  if (process.env.VERCEL_ENV === "preview") return PREVIEW_BLOB_PATH;
+  return null;
+}
 const MAX_PUSH_SUBSCRIPTIONS = 20;
 const ALLOWED_PUSH_HOSTS = [
   "fcm.googleapis.com",
@@ -49,8 +55,9 @@ export function getPushPublicKey() {
 }
 
 async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
-  if (process.env.VERCEL_ENV !== "production") return [];
-  const result = await get(BLOB_PATH, { access: "private", useCache: false });
+  const path = pushBlobPath();
+  if (!path) return [];
+  const result = await get(path, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
     const data = JSON.parse(await new Response(result.stream).text());
@@ -60,14 +67,15 @@ async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
 }
 
 async function writeSubscriptions(records: PushSubscriptionRecord[]) {
-  if (process.env.VERCEL_ENV !== "production") return;
-  await put(BLOB_PATH, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), {
+  const path = pushBlobPath();
+  if (!path) throw new Error("Ambiente de armazenamento push não reconhecido.");
+  await put(path, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
 
 export async function savePushSubscription(subscription: webpush.PushSubscription) {
-  if (process.env.VERCEL_ENV !== "production") throw new Error("As notificações push só podem ser ativadas na produção.");
+  if (!pushBlobPath()) throw new Error("O armazenamento de notificações não está disponível neste ambiente.");
   if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
   const records = await readSubscriptions();
@@ -79,7 +87,7 @@ export async function savePushSubscription(subscription: webpush.PushSubscriptio
 }
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
-  if (process.env.VERCEL_ENV !== "production") return { sent: 0, removed: 0 };
+  if (!pushBlobPath()) return { sent: 0, removed: 0 };
   configurePush();
   const records = await readSubscriptions();
   let sent = 0;
