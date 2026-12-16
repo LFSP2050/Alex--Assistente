@@ -1,7 +1,7 @@
 import { put, get } from "@vercel/blob";
 import { NextRequest, NextResponse } from "next/server";
+import type { BankingOAuthState } from "@/lib/banking-security";
 import {
-  BankingOAuthState,
   bankingOwnerSessionPath,
   bankingStateClaimPath,
   isValidBankingOAuthState,
