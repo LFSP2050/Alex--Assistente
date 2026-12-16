@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-16  
 Release branch: `feature/jarvis-model-router`  
-Current baseline before this document: `4c5bd4bb5679e2e2aa723a536232557347585a2b`
+Current implementation baseline: `cf5d7410bc13b4a593f1d8364c2967136a7b741a`
 
 ## Release rule
 
@@ -34,6 +34,14 @@ Do not merge this branch into `main` or change Production until all required Git
 - Firecrawl currently permits one search per task, reserving 2 credits before the upstream request. This is below 25 credits per task, but it is not an aggregate per-user/day/month ledger. Replays of the same owner/key are blocked by deterministic private Blob create-only storage. Real Blob collision semantics remain untested.
 - Never put secret values in Git, issues, logs, screenshots or this document. Configure secrets only in Vercel project settings.
 
+## Schedules and Hobby usage
+
+- Vercel Schedules are used instead of legacy Cron Jobs; the project schedules use the `schedule/v1beta` private function trigger and `handleSchedule`.
+- Push reminders run every 15 minutes in `Europe/Lisbon`; task rescheduling runs every 30 minutes in `Europe/Lisbon`.
+- At these cadences the two schedules generate approximately 4,464 executions in a 31-day month (2,976 reminder runs + 1,488 rescheduler runs), below the Hobby allowance of 5,000 schedule runs/month. Recheck if the cadence or plan changes.
+- Hobby supports schedules as frequent as every 15 minutes; the schedule service applies its configured timing window, so do not promise exact-to-the-minute delivery.
+- Schedules can be tested on Preview and run manually from the Vercel Schedules dashboard, but real data and push delivery still need controlled runtime tests.
+
 ## Required environment inventory
 
 Verify presence and correct scope (Preview and Production as appropriate), without printing secret values:
@@ -63,6 +71,7 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - [ ] Google session persists in private Blob and survives a fresh browser session.
 - [ ] Todoist OAuth, owner binding and refresh succeed.
 - [ ] Blob create-only writes reject replay for action-confirmation nonce and Firecrawl reservation.
+- [ ] Conditional Blob writes preserve concurrent push-subscription additions and reject stale ETags in Preview.
 - [ ] Preview data is isolated from Production data.
 
 ### Core functions
@@ -74,7 +83,7 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - [ ] Firecrawl performs one real, authenticated search only after successful reservation; repeat same idempotency key does not call upstream again.
 - [ ] Enable Banking consent and callback validate state and owner; only read scopes are tested.
 - [ ] Push subscription and a real test notification reach the installed iPhone web app.
-- [ ] Both scheduled jobs execute once as configured, use Europe/Lisbon, and do not duplicate reminders or reschedules.
+- [ ] Both scheduled jobs execute with their configured cadence, use Europe/Lisbon, and do not duplicate reminders or reschedules.
 
 ### Browser and user experience
 - [ ] Test classic panel and `/jarvis` in iPhone Safari.
@@ -88,6 +97,7 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - The current Vercel Hobby quota previously blocked deployments for this branch. Do not repeatedly trigger deployments while quota is exhausted.
 - The most recent READY deployment previously observed was for an older SHA, not the current release head.
 - Runtime verification of real Blob, OAuth, Gemini, Firecrawl, push and scheduled jobs is outstanding.
+- Push reminder claims are at-most-once: a delivery failure after the claim will not be automatically retried. This prevents duplicate attempts but can miss an individual notification.
 - The JARVIS interface is not a universal autonomous agent executor. The current orchestration route supports conversation, read-only research, read-only calendar queries, and informational agent/status commands. Write actions are handled by separate endpoints and require server-side confirmation.
 - Home Assistant, TinyFish and Metricool are not integrated into the ALEX web application yet. Do not label them operational.
 - No banking transfers, purchases, social posts or device-control actions should be enabled by default.
