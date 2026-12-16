@@ -87,9 +87,10 @@ export async function POST(request: NextRequest) {
       if (researchLimit) return researchLimit;
       let reservation;
       try {
-        reservation = await reserveFirecrawlSearch(researchOwner || "");
+        const idempotencyKey = request.headers.get("Idempotency-Key") || "";
+        reservation = await reserveFirecrawlSearch(researchOwner || "", idempotencyKey);
       } catch {
-        return NextResponse.json({ error: "Não foi possível reservar o orçamento Firecrawl em armazenamento seguro. A pesquisa foi bloqueada sem contactar o fornecedor." }, { status: 503 });
+        return NextResponse.json({ error: "Não foi possível reservar esta tarefa Firecrawl. Pode já ter sido submetida; para evitar cobrança duplicada, não foi repetida." }, { status: 503 });
       }
       const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
         method: "POST",
