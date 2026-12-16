@@ -1,4 +1,4 @@
-export type ModelProvider = "gemini" | "claude" | "muse";
+export type ModelProvider = "gemini" | "claude" | "muse" | "groq";
 export type ModelTask = "general" | "reasoning" | "coding";
 
 export type ModelChoice = {
@@ -10,6 +10,7 @@ export type ModelChoice = {
 
 const has = (key: string) => Boolean(process.env[key]?.trim());
 const hasMuseKey = () => process.env.MUSE_ENABLED === "true" && has("MODEL_API_KEY");
+const hasGroqKey = () => process.env.GROQ_ENABLED === "true" && has("GROQ_API_KEY");
 const hasClaudeKey = () => process.env.CLAUDE_ENABLED === "true" && has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
 
 export function chooseModel(message: string): ModelChoice {
@@ -17,12 +18,14 @@ export function chooseModel(message: string): ModelChoice {
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
+    if (hasGroqKey()) return { provider: "groq", task: "coding", reason: "Groq selecionado para programação.", configured: true };
     const configured = hasClaudeKey();
-    return { provider: configured ? "claude" : "gemini", task: "coding", reason: configured ? "Claude selecionado para programação." : "Claude ainda não configurado; Gemini mantém-se ativo.", configured };
+    return { provider: configured ? "claude" : "gemini", task: "coding", reason: configured ? "Claude selecionado para programação." : "Claude não configurado; Gemini mantém-se ativo.", configured };
   }
   if (reasoning) {
+    if (hasGroqKey()) return { provider: "groq", task: "reasoning", reason: "Groq selecionado para raciocínio.", configured: true };
     const configured = hasMuseKey();
-    return { provider: configured ? "muse" : "gemini", task: "reasoning", reason: configured ? "Muse selecionado para raciocínio e análise complexa." : "Muse ainda não configurado; Gemini mantém-se ativo.", configured };
+    return { provider: configured ? "muse" : "gemini", task: "reasoning", reason: configured ? "Muse selecionado para raciocínio e análise complexa." : "Muse não configurado; Gemini mantém-se ativo.", configured };
   }
   return { provider: "gemini", task: "general", reason: "Gemini selecionado para conversação geral e tarefas rápidas.", configured: has("GEMINI_API_KEY") };
 }
@@ -33,6 +36,26 @@ export async function callSelectedModel(input: {
   system: string;
 }): Promise<{ text: string; provider: ModelProvider }> {
   const timeout = AbortSignal.timeout(25_000);
+  if (input.provider === "groq") {
+    const key = hasGroqKey() ? process.env.GROQ_API_KEY : undefined;
+    if (!key) throw new Error("Groq não configurado.");
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({
+        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+        messages: [{ role: "system", content: input.system }, { role: "user", content: input.transcript }],
+        max_tokens: 1200,
+      }),
+      cache: "no-store",
+      signal: timeout,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error("Groq indisponível: " + (data?.error?.message || response.status));
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    if (typeof text !== "string" || !text) throw new Error("Groq devolveu uma resposta vazia.");
+    return { text, provider: "groq" };
+  }
   if (input.provider === "claude") {
     const key = hasClaudeKey() ? process.env.CLAUDE_API_KEY : undefined;
     const model = process.env.CLAUDE_MODEL;
