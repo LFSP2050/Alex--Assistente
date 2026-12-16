@@ -16,9 +16,10 @@ export async function POST(request: NextRequest) {
     if (query.length < 3 || query.length > 500) return NextResponse.json({ error: "A pesquisa deve ter entre 3 e 500 caracteres." }, { status: 400 });
     let reservation;
     try {
-      reservation = await reserveFirecrawlSearch(session.sub);
+      const idempotencyKey = request.headers.get("Idempotency-Key") || "";
+      reservation = await reserveFirecrawlSearch(session.sub, idempotencyKey);
     } catch {
-      return NextResponse.json({ error: "Não foi possível reservar o orçamento Firecrawl em armazenamento seguro. A pesquisa foi bloqueada sem contactar o fornecedor." }, { status: 503 });
+      return NextResponse.json({ error: "Não foi possível reservar esta tarefa Firecrawl. Pode já ter sido submetida; para evitar cobrança duplicada, não foi repetida." }, { status: 503 });
     }
     const upstream = await fetch("https://api.firecrawl.dev/v2/search", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ query, limit: 10, sources: ["web"] }), cache: "no-store" });
     const data = await upstream.json().catch(() => ({}));
