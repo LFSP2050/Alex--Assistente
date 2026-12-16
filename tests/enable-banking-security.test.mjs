@@ -27,14 +27,14 @@ const providerSession = {
 test("owner storage path is deterministic and scoped to the owner", () => {
   const first = bankingOwnerSessionPath(owner.sub);
   assert.equal(first, bankingOwnerSessionPath(owner.sub));
-  assert.match(first, /^alex\\/private\\/enable-banking\\/[a-f0-9]{64}\\.json$/);
+  assert.match(first, /^alex\/private\/enable-banking\/[a-f0-9]{64}\.json$/);
   assert.notEqual(first, bankingOwnerSessionPath("another-owner"));
 });
 
 test("state claim path is deterministic and does not expose the state", () => {
   const first = bankingStateClaimPath(valid.state);
   assert.equal(first, bankingStateClaimPath(valid.state));
-  assert.match(first, /^alex\\/private\\/enable-banking-state\\/[a-f0-9]{64}\\.json$/);
+  assert.match(first, /^alex\/private\/enable-banking-state\/[a-f0-9]{64}\.json$/);
   assert.ok(!first.includes(valid.state));
   assert.notEqual(first, bankingStateClaimPath("different-state"));
 });
