@@ -56,6 +56,17 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "A Meta Model API para Muse Spark é pay-as-you-go, não gratuita; requer MODEL_API_KEY e MUSE_ENABLED=true. Mantido desligado por omissão; não ativar sem autorização explícita de custos."
   },
   {
+    id: "groq",
+    name: "Groq — GPT-OSS",
+    description: "Modelo alternativo para programação e raciocínio, com plano gratuito sujeito a limites.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["programação", "raciocínio", "respostas rápidas"],
+    permissions: "read",
+    notes: "Integração preparada; requer GROQ_API_KEY e GROQ_ENABLED=true. Para evitar custos, usar apenas conta Free e manter o modelo dentro dos limites gratuitos; a conta Developer é paga. Desligado por omissão."
+  },
+  {
     id: "gemini",
     name: "Gemini",
     description: "Motor de conversação atualmente utilizado pelo ALEX.",
