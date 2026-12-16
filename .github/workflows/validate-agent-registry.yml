@@ -84,6 +84,8 @@ jobs:
         run: node --experimental-strip-types --test tests/persistent-session.test.mjs
       - name: Test Todoist rotated refresh-token persistence
         run: node --experimental-strip-types --test tests/todoist-token-refresh.test.mjs
+      - name: Test optional Todoist schedule isolation
+        run: node --experimental-strip-types --test tests/scheduled-optional-todoist.test.mjs
       - name: Test automatic model routing without provider calls
         run: node --experimental-strip-types --test tests/model-router.test.mjs
       - name: Test JARVIS execution planner and read-only allow-list
