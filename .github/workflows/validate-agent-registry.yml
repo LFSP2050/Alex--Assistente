@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/agent-registry
+      - feature/alexa-echo-dot
       - security/hardening-api-boundaries
   pull_request:
     branches:
@@ -69,6 +70,8 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test Alexa request security
+        run: npm run test:alexa
       - name: Build application
         run: npm run build
       - name: Commit reproducible lockfile
