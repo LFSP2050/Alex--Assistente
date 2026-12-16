@@ -27,14 +27,14 @@ function classify(text: string): Intent {
 
 function agentReply(intent: Intent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
-    name + ": " + implementation + " · " + connection + " · " + permissions
+    name + ": implementação " + implementation + " · ligação prevista: " + connection + " · conectividade: não verificada · permissões: " + permissions
   );
   if (intent === "agents") return agents.join("\n");
   if (intent === "status") {
     const active = ALEX_AGENTS.filter((agent) => agent.implementation === "active").length;
     const partial = ALEX_AGENTS.filter((agent) => agent.implementation === "partial").length;
     const planned = ALEX_AGENTS.filter((agent) => agent.implementation === "planned").length;
-    return "Estado do catálogo: " + ALEX_AGENTS.length + " agentes; " + active + " ativos; " + partial + " parciais; " + planned + " planeados.\n\n" + agents.join("\n");
+    return "Estado do catálogo de implementação (não é um teste de ligação): " + ALEX_AGENTS.length + " agentes; " + active + " com implementação ativa; " + partial + " parciais; " + planned + " planeados. A conectividade real dos serviços não foi verificada.\n\n" + agents.join("\n");
   }
   return "Posso conversar, consultar o catálogo de agentes e encaminhar pesquisas públicas ou consultas de leitura ao Google Calendar. Alterações a tarefas, eventos, finanças e dispositivos ainda não são executadas automaticamente.";
 }
