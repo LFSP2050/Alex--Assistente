@@ -18,7 +18,7 @@ export default function FirecrawlSearch() {
     try {
       const response = await fetch("/api/research", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ query: query.trim() }),
       });
       const data = await response.json();
