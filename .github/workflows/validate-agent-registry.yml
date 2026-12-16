@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - feature/agent-registry
+      - feature/alex-jarvis-interface
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
   pull_request:
     branches:
       - main
       - security/hardening-api-boundaries
+      - security/enable-banking-owner-bound
 permissions:
   contents: read
 jobs:
