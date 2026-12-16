@@ -79,6 +79,8 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test persistent session decoding and owner validation
+        run: node --experimental-strip-types --test tests/persistent-session.test.mjs
       - name: Test automatic model routing without provider calls
         run: node --experimental-strip-types --test tests/model-router.test.mjs
       - name: Test Lisbon rescheduling window boundaries
