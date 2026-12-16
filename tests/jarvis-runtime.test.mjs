@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  READ_ONLY_CAPABILITIES,
+  dispatchReadOnlyCapability,
+  validateCapabilityInput,
+} from "../lib/jarvis-runtime.ts";
+
+test("the capability registry contains only explicit read-only operations", () => {
+  assert.deepEqual(Object.keys(READ_ONLY_CAPABILITIES).sort(), [
+    "agents.list", "calendar.read", "help.show", "model.chat", "research.search", "system.status",
+  ]);
+  for (const manifest of Object.values(READ_ONLY_CAPABILITIES)) {
+    assert.equal(manifest.access, "read_only");
+  }
+});
+
+test("input schemas reject unknown IDs, arbitrary URLs and unexpected fields", () => {
+  assert.equal(validateCapabilityInput("admin.execute", {}).ok, false);
+  assert.equal(validateCapabilityInput("research.search", { query: "solar", url: "https://evil.example" }).ok, false);
+  assert.equal(validateCapabilityInput("model.chat", { message: "hello", code: "fetch(...)" }).ok, false);
+  assert.equal(validateCapabilityInput("agents.list", { ownerId: "other-user" }).ok, false);
+});
+
+test("input schemas enforce bounds and types", () => {
+  assert.equal(validateCapabilityInput("model.chat", { message: "hello" }).ok, true);
+  assert.equal(validateCapabilityInput("model.chat", { message: " " }).ok, false);
+  assert.equal(validateCapabilityInput("model.chat", { message: "x".repeat(2001) }).ok, false);
+  assert.equal(validateCapabilityInput("research.search", { query: "AI" }).ok, false);
+  assert.equal(validateCapabilityInput("research.search", { query: "solar energy" }).ok, true);
+  assert.equal(validateCapabilityInput("calendar.read", { windowDays: 7 }).ok, true);
+  assert.equal(validateCapabilityInput("calendar.read", { windowDays: 8 }).ok, false);
+});
+
+test("dispatcher invokes only the registered handler with validated input", async () => {
+  let called = false;
+  const result = await dispatchReadOnlyCapability(
+    "agents.list",
+    {},
+    { "agents.list": async (input, context) => {
+      called = true;
+      assert.deepEqual(input, {});
+      assert.equal(context.ownerId, null);
+      return "catalogue";
+    } },
+    { ownerId: null, requestId: "test-run" }
+  );
+  assert.equal(called, true);
+  assert.equal(result, "catalogue");
+});
+
+test("dispatcher fails closed for unknown IDs, invalid input and missing handlers", async () => {
+  const context = { ownerId: null, requestId: null };
+  await assert.rejects(() => dispatchReadOnlyCapability("unknown.action", {}, {}, context), /not registered/i);
+  await assert.rejects(() => dispatchReadOnlyCapability("agents.list", { url: "https://example.com" }, { "agents.list": async () => "bad" }, context), /does not accept input/i);
+  await assert.rejects(() => dispatchReadOnlyCapability("agents.list", {}, {}, context), /No server handler/i);
+});
