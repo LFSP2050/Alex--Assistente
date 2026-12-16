@@ -1,5 +1,5 @@
 export type ModelProvider = "gemini" | "claude" | "muse";
-export type ModelTask = "general" | "reasoning" | "coding" | "multimodal";
+export type ModelTask = "general" | "reasoning" | "coding";
 
 export type ModelChoice = {
   provider: ModelProvider;
@@ -15,15 +15,13 @@ export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
-  const multimodal = /\b(imagem|fotografia|video|audio|pdf|documento|captura de ecra|screenshot)\b/.test(value);
-
-  if (coding || reasoning) {
+  if (coding) {
     const configured = has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
-    return { provider: configured ? "claude" : "gemini", task: coding ? "coding" : "reasoning", reason: configured ? "Claude selecionado para análise ou programação." : "Claude ainda não configurado; fallback seguro para Gemini.", configured };
+    return { provider: configured ? "claude" : "gemini", task: "coding", reason: configured ? "Claude selecionado para programação." : "Claude ainda não configurado; Gemini mantém-se ativo.", configured };
   }
-  if (multimodal) {
+  if (reasoning) {
     const configured = hasMuseKey();
-    return { provider: configured ? "muse" : "gemini", task: "multimodal", reason: configured ? "Muse selecionado para conteúdo multimodal." : "Muse ainda não configurado; fallback seguro para Gemini.", configured };
+    return { provider: configured ? "muse" : "gemini", task: "reasoning", reason: configured ? "Muse selecionado para raciocínio e análise complexa." : "Muse ainda não configurado; Gemini mantém-se ativo.", configured };
   }
   return { provider: "gemini", task: "general", reason: "Gemini selecionado para conversação geral e tarefas rápidas.", configured: has("GEMINI_API_KEY") };
 }
