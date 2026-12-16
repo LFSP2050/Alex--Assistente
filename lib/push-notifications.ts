@@ -49,6 +49,7 @@ export function getPushPublicKey() {
 }
 
 async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
@@ -59,12 +60,14 @@ async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
 }
 
 async function writeSubscriptions(records: PushSubscriptionRecord[]) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(BLOB_PATH, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
 
 export async function savePushSubscription(subscription: webpush.PushSubscription) {
+  if (process.env.VERCEL_ENV !== "production") throw new Error("As notificações push só podem ser ativadas na produção.");
   if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
   const records = await readSubscriptions();
@@ -76,6 +79,7 @@ export async function savePushSubscription(subscription: webpush.PushSubscriptio
 }
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
+  if (process.env.VERCEL_ENV !== "production") return { sent: 0, removed: 0 };
   configurePush();
   const records = await readSubscriptions();
   let sent = 0;
