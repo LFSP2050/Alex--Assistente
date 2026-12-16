@@ -6,6 +6,7 @@ import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
+import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,9 +47,30 @@ export async function POST(request: NextRequest) {
     const message = body.message.trim();
     const plan = createExecutionPlan(message);
     const intent = plan.intent;
+    const capabilityInput = plan.capability === "model.chat"
+      ? { message }
+      : plan.capability === "research.search"
+        ? { query: researchQuery(message) }
+        : plan.capability === "calendar.read"
+          ? { windowDays: 7 }
+          : {};
+    const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
+    if (!capabilityValidation.ok) {
+      return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
+    }
 
     if (intent === "agents" || intent === "status" || intent === "help") {
-      return NextResponse.json({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+      const reply = await dispatchReadOnlyCapability(
+        plan.capability,
+        {},
+        {
+          "agents.list": async () => agentReply("agents"),
+          "system.status": async () => agentReply("status"),
+          "help.show": async () => agentReply("help"),
+        },
+        { ownerId: null, requestId: request.headers.get("x-request-id") }
+      );
+      return NextResponse.json({ reply, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
     }
 
     // Metered upstream services must never be callable without an authenticated ALEX account.
