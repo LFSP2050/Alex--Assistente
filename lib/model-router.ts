@@ -9,6 +9,7 @@ export type ModelChoice = {
 };
 
 const has = (key: string) => Boolean(process.env[key]?.trim());
+const hasMuseKey = () => has("MODEL_API_KEY") || has("META_MODEL_API_KEY");
 
 export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -21,7 +22,7 @@ export function chooseModel(message: string): ModelChoice {
     return { provider: configured ? "claude" : "gemini", task: coding ? "coding" : "reasoning", reason: configured ? "Claude selecionado para análise ou programação." : "Claude ainda não configurado; fallback seguro para Gemini.", configured };
   }
   if (multimodal) {
-    const configured = has("META_MODEL_API_KEY");
+    const configured = hasMuseKey();
     return { provider: configured ? "muse" : "gemini", task: "multimodal", reason: configured ? "Muse selecionado para conteúdo multimodal." : "Muse ainda não configurado; fallback seguro para Gemini.", configured };
   }
   return { provider: "gemini", task: "general", reason: "Gemini selecionado para conversação geral e tarefas rápidas.", configured: has("GEMINI_API_KEY") };
@@ -51,7 +52,7 @@ export async function callSelectedModel(input: {
     return { text, provider: "claude" };
   }
   if (input.provider === "muse") {
-    const key = process.env.META_MODEL_API_KEY;
+    const key = process.env.MODEL_API_KEY || process.env.META_MODEL_API_KEY;
     if (!key) throw new Error("Muse não configurado.");
     const response = await fetch("https://api.meta.ai/v1/chat/completions", {
       method: "POST",
