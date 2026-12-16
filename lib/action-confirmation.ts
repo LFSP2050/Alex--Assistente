@@ -30,7 +30,7 @@ function stable(value: unknown): string {
     const record = value as Record<string, unknown>;
     return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + stable(record[key])).join(",") + "}";
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 
 function digest(value: unknown) {
