@@ -22,8 +22,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Generate dependency lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Ensure dependency lockfile
+        shell: bash
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Audit dependency vulnerabilities
