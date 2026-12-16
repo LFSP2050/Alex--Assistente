@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-16  
 Release branch: `feature/jarvis-model-router`  
-Current baseline before this document: `452d5f106405452ccab442fd5345dd94c0e7adbe`
+Current baseline before this document: `4c5bd4bb5679e2e2aa723a536232557347585a2b`
 
 ## Release rule
 
@@ -12,7 +12,7 @@ Do not merge this branch into `main` or change Production until all required Git
 
 | Area | Code present | Runtime proof still required |
 | --- | --- | --- |
-| ALEX chat / orchestration | `/api/orchestrate`, `lib/model-router.ts` | Owner session, Gemini response, fallback behavior |
+| ALEX chat / orchestration | `/api/chat`, `/api/orchestrate`, `lib/model-router.ts` | Owner session, selected provider response, fallback behavior on both interfaces |
 | JARVIS voice/text UI | `/jarvis` | iOS Safari microphone and speech synthesis compatibility |
 | Agent catalogue | `lib/agents.ts`, `/api/agents` | Check catalogue wording against actual account connections |
 | Google Calendar | OAuth and `/api/calendar` routes | OAuth callback, refresh, read, create/update/delete with confirmation |
@@ -66,8 +66,9 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - [ ] Preview data is isolated from Production data.
 
 ### Core functions
-- [ ] Gemini chat returns a real response with an owner session; anonymous request is rejected.
+- [ ] Dashboard chat and JARVIS both use the shared model router and return a real response with an owner session; anonymous requests are rejected.
 - [ ] Optional provider failure falls back to Gemini without exposing credentials.
+- [ ] The dashboard chat model-specific rate limit is enforced in addition to the general chat limit.
 - [ ] Calendar list works; create/update/delete require confirmation and are bound to owner and payload.
 - [ ] ALEX tasks and Todoist create/complete work only with owner session and confirmation.
 - [ ] Firecrawl performs one real, authenticated search only after successful reservation; repeat same idempotency key does not call upstream again.
