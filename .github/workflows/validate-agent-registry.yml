@@ -9,7 +9,7 @@ on:
     branches:
       - main
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     name: TypeScript and Next.js build
@@ -71,26 +71,3 @@ jobs:
           NODE
       - name: Build application
         run: npm run build
-      - name: Commit reproducible lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/security/hardening-api-boundaries'
-        shell: bash
-        run: |
-          if [ -f package-lock.json ]; then
-            PACKAGE_JSON_SHA="$(sha256sum package.json | cut -d ' ' -f1)"
-            cp package-lock.json "$RUNNER_TEMP/package-lock.json"
-            git fetch origin "+refs/heads/${GITHUB_REF_NAME}:refs/remotes/origin/${GITHUB_REF_NAME}"
-            git reset --hard "origin/$GITHUB_REF_NAME"
-            REMOTE_PACKAGE_JSON_SHA="$(sha256sum package.json | cut -d ' ' -f1)"
-            if [ "$PACKAGE_JSON_SHA" != "$REMOTE_PACKAGE_JSON_SHA" ]; then
-              echo "package.json changed while the lockfile was being generated; rerun CI."
-              exit 1
-            fi
-            cp "$RUNNER_TEMP/package-lock.json" package-lock.json
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            if ! git diff --cached --quiet; then
-              git commit -m "build(deps): add reproducible npm lockfile"
-              git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
-            fi
-          fi
