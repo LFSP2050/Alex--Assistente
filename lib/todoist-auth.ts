@@ -3,6 +3,7 @@ import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 import { decodePersistentSession } from "@/lib/persistent-session";
+import { persistTodoistRefresh } from "@/lib/todoist-token-refresh";
 
 export type TodoistSession = {
   access_token: string;
@@ -101,15 +102,7 @@ async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSe
     const reason = typeof data.error === "string" ? data.error : "refresh_failed";
     throw new Error("A renovação da autorização Todoist falhou (" + reason + "). É necessário voltar a autorizar a conta.");
   }
-  const next: TodoistSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || session.refresh_token,
-    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
-    scope: data.scope || session.scope,
-    owner_email: session.owner_email,
-  };
-  await savePersistentTodoistSession(next);
-  return next;
+  return persistTodoistRefresh(session, data, savePersistentTodoistSession);
 }
 
 export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
