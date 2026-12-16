@@ -1,6 +1,6 @@
 export type AgentImplementation = "active" | "partial" | "planned";
 export type AgentConnection = "server" | "oauth" | "external" | "none";
-export type AgentPermission = "read" | "write_with_confirmation" | "not_enabled";
+export type AgentPermission = "read" | "write_with_confirmation" | "write_with_confirmation_and_scheduled" | "not_enabled";
 
 export type AlexAgent = {
   id: string;
@@ -31,7 +31,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["interpretar pedidos", "coordenar agentes", "responder ao utilizador"],
     permissions: "read",
     endpoint: "/api/chat",
-    notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda; ações de escrita permanecem desativadas."
+    notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda. As rotas de escrita exigem confirmação explícita, validada no servidor."
   },
   {
     id: "gemini",
@@ -75,9 +75,9 @@ export const ALEX_AGENTS: AlexAgent[] = [
     implementation: "active",
     connection: "oauth",
     capabilities: ["consultar eventos", "criar eventos", "editar eventos", "eliminar eventos"],
-    permissions: "write_with_confirmation",
+    permissions: "write_with_confirmation_and_scheduled",
     endpoint: "/api/calendar",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    notes: "A ligação da conta é verificada em tempo de execução. Escrita manual exige confirmação única no servidor; o reagendamento de tarefas ALEX previamente autorizado continua agendado."
   },
   {
     id: "todoist",
@@ -86,10 +86,10 @@ export const ALEX_AGENTS: AlexAgent[] = [
     category: "tasks",
     implementation: "active",
     connection: "oauth",
-    capabilities: ["consultar tarefas", "criar tarefas", "atualizar prazos", "concluir tarefas"],
-    permissions: "write_with_confirmation",
-    endpoint: "/api/todoist",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    capabilities: ["consultar tarefas", "criar tarefas", "reagendar tarefas atrasadas automaticamente"],
+    permissions: "write_with_confirmation_and_scheduled",
+    endpoint: "/api/todoist/tasks",
+    notes: "A ligação da conta é verificada em tempo de execução. A criação manual exige confirmação única no servidor; o reagendamento de tarefas atrasadas mantém-se numa automação agendada previamente autorizada."
   },
   {
     id: "home-assistant",
