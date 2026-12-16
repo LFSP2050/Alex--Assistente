@@ -210,11 +210,15 @@ export default function Home(){
       )}
     </aside>
     <section className="content">
-      <header><span className="eyebrow">PAINEL PESSOAL</span><p className="online">● SISTEMA ONLINE</p></header>
+      <header className="classic-topbar">
+        <div className="classic-topbar-title"><span className="eyebrow">PAINEL PESSOAL</span><p className="online">● SISTEMA ONLINE</p></div>
+        <a className="mode-switch" href="/jarvis" aria-label="Abrir modo JARVIS"><span className="mode-switch-mark">◉</span><span><strong>Modo JARVIS</strong><small>Interface de comando avançada ↗</small></span></a>
+      </header>
       <div className="hero">
-        <span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
-        <h1>Bom dia.</h1><p>O teu centro de controlo pessoal está pronto.</p>
-        <strong className="number">ALEX<br/>01</strong>
+        <div className="hero-copy"><span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
+        <h1>O teu dia, sob controlo.</h1><p>Agenda, tarefas, integrações e agentes num único centro de comando.</p>
+        <a className="hero-jarvis-link" href="/jarvis">Abrir consola JARVIS <span>↗</span></a></div>
+        <div className="hero-orbit" aria-hidden="true"><span>A</span><i></i><b></b></div>
       </div>
       <div className="cards">
         {areas.map(a=><article className="card" key={a[1]}><b>{a[0]}</b><h3>{a[1]}</h3><p>{a[2]}</p><small>•　{a[3]}</small></article>)}
