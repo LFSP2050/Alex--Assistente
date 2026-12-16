@@ -34,6 +34,28 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda. As rotas de escrita exigem confirmação explícita, validada no servidor."
   },
   {
+    id: "claude",
+    name: "Claude",
+    description: "Modelo alternativo para raciocínio complexo, análise e programação.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["raciocínio", "análise", "programação"],
+    permissions: "read",
+    notes: "Encaminhamento automático preparado; requer CLAUDE_API_KEY e CLAUDE_MODEL no servidor."
+  },
+  {
+    id: "muse",
+    name: "Muse Spark",
+    description: "Modelo alternativo para tarefas multimodais e fluxos com várias etapas.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["texto", "imagem", "áudio", "vídeo", "raciocínio multimodal"],
+    permissions: "read",
+    notes: "Encaminhamento automático preparado; requer META_MODEL_API_KEY no servidor."
+  },
+  {
     id: "gemini",
     name: "Gemini",
     description: "Motor de conversação atualmente utilizado pelo ALEX.",
