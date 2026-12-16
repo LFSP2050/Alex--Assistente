@@ -42,7 +42,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     connection: "server",
     capabilities: ["raciocínio", "análise", "programação"],
     permissions: "read",
-    notes: "Encaminhamento automático preparado; requer CLAUDE_API_KEY, CLAUDE_MODEL e CLAUDE_ENABLED=true no servidor; desligado por omissão para evitar custos."
+    notes: "A API Claude não tem escalão gratuito; requer créditos/API billing, CLAUDE_API_KEY, CLAUDE_MODEL e CLAUDE_ENABLED=true. Mantido desligado por omissão; não ativar sem autorização explícita de custos."
   },
   {
     id: "muse",
@@ -53,7 +53,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     connection: "server",
     capabilities: ["raciocínio avançado", "análise", "contexto extenso"],
     permissions: "read",
-    notes: "Encaminhamento automático preparado; requer MODEL_API_KEY e MUSE_ENABLED=true no servidor; desligado por omissão para evitar custos."
+    notes: "A Meta Model API para Muse Spark é pay-as-you-go, não gratuita; requer MODEL_API_KEY e MUSE_ENABLED=true. Mantido desligado por omissão; não ativar sem autorização explícita de custos."
   },
   {
     id: "gemini",
