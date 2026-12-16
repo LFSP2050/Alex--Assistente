@@ -93,7 +93,7 @@ async function loadTodoistTasks(initial: any) {
 export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
-    let todoistSession = await getPersistentTodoistSession();
+    let todoistSession: Awaited<ReturnType<typeof getPersistentTodoistSession>> = null;
     if (!googleSession) {
       console.info("ALEX rescheduler skipped: Google Calendar is not connected.");
       return;
@@ -138,13 +138,23 @@ export const POST = handleSchedule(async () => {
       legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
     }
 
-    // Todoist is optional: its absence must not disable Google Calendar task recovery.
-    const todoist = todoistSession
-      ? await loadTodoistTasks(todoistSession)
-      : { session: null, tasks: [] as any[] };
-    todoistSession = todoist.session;
+    // Todoist is optional: connection or token failures must not disable
+    // recovery of ALEX tasks stored in Google Calendar.
+    let todoistTasks: any[] = [];
+    try {
+      const storedTodoistSession = await getPersistentTodoistSession();
+      if (storedTodoistSession) {
+        const todoist = await loadTodoistTasks(storedTodoistSession);
+        todoistSession = todoist.session;
+        todoistTasks = todoist.tasks;
+      }
+    } catch (error) {
+      console.warn("ALEX Todoist rescheduling skipped; Google Calendar recovery continues", error);
+      todoistSession = null;
+      todoistTasks = [];
+    }
 
-    const overdue = todoist.tasks
+    const overdue = todoistTasks
       .filter(task => !task.checked && !task.is_deleted && !task.parent_id && taskDueTime(task) !== null && (taskDueTime(task) as number) < now)
       .sort((a, b) => Number(b.priority || 1) - Number(a.priority || 1));
     const moved: Array<{ id: string; title: string; newDue: string }> = [];
@@ -156,21 +166,35 @@ export const POST = handleSchedule(async () => {
       if (!slot) { skipped.push(task.id); continue; }
 
       const newDue = new Date(slot).toISOString();
-      const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
-        method: "POST",
-        body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
-      });
-      todoistSession = updated.session;
-      moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
-      calendar.events.push({
-        id: "alex-todoist-" + task.id,
-        start: { dateTime: newDue },
-        end: { dateTime: new Date(slot + duration).toISOString() },
-        status: "confirmed",
-      });
+      try {
+        const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
+          method: "POST",
+          body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
+        });
+        todoistSession = updated.session;
+        moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
+        calendar.events.push({
+          id: "alex-todoist-" + task.id,
+          start: { dateTime: newDue },
+          end: { dateTime: new Date(slot + duration).toISOString() },
+          status: "confirmed",
+        });
+      } catch (error) {
+        // Stop further Todoist writes for this run, but keep Google Calendar
+        // changes and session persistence independent of the optional provider.
+        console.warn("ALEX Todoist task rescheduling stopped; Google Calendar recovery continues", error);
+        todoistSession = null;
+        break;
+      }
     }
 
-    if (todoistSession) await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    if (todoistSession) {
+      try {
+        await saveNoSlotAlerts(todoistTasks, skipped, new Date(now));
+      } catch (error) {
+        console.warn("ALEX Todoist no-slot alerts skipped; Google Calendar recovery continues", error);
+      }
+    }
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX task rescheduler completed", {
       calendarEvents: calendar.events.length,
@@ -179,7 +203,7 @@ export const POST = handleSchedule(async () => {
       legacyCalendarOverdue: legacyOverdue.length,
       legacyCalendarRescheduled: legacyMoved,
       legacyCalendarNoSlot: legacySkipped.length,
-      todoistTasks: todoist.tasks.length,
+      todoistTasks: todoistTasks.length,
       overdue: overdue.length,
       rescheduled: moved,
       noSlot: skipped.length,
