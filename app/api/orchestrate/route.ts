@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
@@ -114,10 +114,10 @@ export async function POST(request: NextRequest) {
 
     if (intent === "calendar") {
       const cookieSession = getGoogleSession(request);
-      // Restore the owner's Preview session from the private, environment-isolated Blob
-      // when the browser cookie is absent. Never falls back across Preview/Production.
-      const session = cookieSession ?? await getPersistentGoogleSession();
-      if (!session) return NextResponse.json({ error: "Para consultar a agenda, liga o Google Calendar ao ALEX." }, { status: 401 });
+      // A server-side persistent session is not browser authentication.
+      // Calendar access requires the owner-bound, authenticated browser cookie.
+      if (!cookieSession) return NextResponse.json({ error: "Para consultar a agenda, liga o Google Calendar ao ALEX." }, { status: 401 });
+      const session = cookieSession;
       const now = new Date();
       const until = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       const path = "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=" + encodeURIComponent(now.toISOString()) + "&timeMax=" + encodeURIComponent(until.toISOString());
