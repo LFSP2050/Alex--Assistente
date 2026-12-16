@@ -6,11 +6,6 @@ import { ALEX_AGENTS } from "@/lib/agents";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function orchestrateJson(data: unknown, init?: ResponseInit) {
-  const response = NextResponse.json(data, init);
-  response.headers.set("X-ALEX-Orchestrate", "POST-RECEIVED-V1");
-  return response;
-}
 
 type Intent = "conversation" | "research" | "calendar" | "agents" | "status" | "help";
 
@@ -58,22 +53,22 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readBoundedJson(request, 16_000) as { message?: unknown; messages?: unknown };
     if (typeof body?.message !== "string" || !body.message.trim() || body.message.length > 2_000) {
-      return orchestrateJson({ error: "Envia uma mensagem válida (máximo 2.000 caracteres)." }, { status: 400 });
+      return NextResponse.json({ error: "Envia uma mensagem válida (máximo 2.000 caracteres)." }, { status: 400 });
     }
     const message = body.message.trim();
     const intent = classify(message);
 
     if (intent === "agents" || intent === "status" || intent === "help") {
-      return orchestrateJson({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (intent === "research") {
       const query = researchQuery(message);
       if (query.length < 3 || query.length > 500) {
-        return orchestrateJson({ error: "Indica o tema que queres pesquisar (3 a 500 caracteres)." }, { status: 400 });
+        return NextResponse.json({ error: "Indica o tema que queres pesquisar (3 a 500 caracteres)." }, { status: 400 });
       }
       const apiKey = process.env.FIRECRAWL_API_KEY;
-      if (!apiKey) return orchestrateJson({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
+      if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
       const researchLimit = enforceRateLimit(request, "orchestrate-research", 5, 60_000);
       if (researchLimit) return researchLimit;
       const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
@@ -83,7 +78,7 @@ export async function POST(request: NextRequest) {
         cache: "no-store"
       });
       const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) return orchestrateJson({ error: data?.error || data?.message || "A pesquisa não foi concluída." }, { status: upstream.status });
+      if (!upstream.ok) return NextResponse.json({ error: data?.error || data?.message || "A pesquisa não foi concluída." }, { status: upstream.status });
       const items = Array.isArray(data?.data?.web) ? data.data.web : Array.isArray(data?.data) ? data.data : [];
       const results = items.slice(0, 8).map((item: any) => ({
         title: typeof item.title === "string" ? item.title.slice(0, 240) : "Resultado sem título",
@@ -93,12 +88,12 @@ export async function POST(request: NextRequest) {
       const reply = results.length
         ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
         : "A pesquisa não devolveu resultados para: " + query;
-      return orchestrateJson({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (intent === "calendar") {
       const session = getGoogleSession(request);
-      if (!session) return orchestrateJson({ error: "Para consultar a agenda, liga o Google Calendar ao ALEX." }, { status: 401 });
+      if (!session) return NextResponse.json({ error: "Para consultar a agenda, liga o Google Calendar ao ALEX." }, { status: 401 });
       const now = new Date();
       const until = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       const path = "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=" + encodeURIComponent(now.toISOString()) + "&timeMax=" + encodeURIComponent(until.toISOString());
@@ -110,7 +105,7 @@ export async function POST(request: NextRequest) {
             return "• " + String(event.summary || "Sem título").slice(0, 180) + " — " + start;
           }).join("\n")
         : "Não encontrei compromissos futuros nos próximos 7 dias.";
-      const response = orchestrateJson({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
       if (valid !== session) setSessionCookie(response, valid);
       return response;
     }
@@ -119,7 +114,7 @@ export async function POST(request: NextRequest) {
     if (conversationLimit) return conversationLimit;
 
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return orchestrateJson({ error: "A chave Gemini não está configurada no servidor." }, { status: 500 });
+    if (!apiKey) return NextResponse.json({ error: "A chave Gemini não está configurada no servidor." }, { status: 500 });
     const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -135,12 +130,12 @@ export async function POST(request: NextRequest) {
       cache: "no-store"
     });
     const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) return orchestrateJson({ error: data?.error?.message || "Erro ao contactar o Gemini." }, { status: upstream.status });
+    if (!upstream.ok) return NextResponse.json({ error: data?.error?.message || "Erro ao contactar o Gemini." }, { status: upstream.status });
     const reply = (data?.output_text || data?.steps?.filter((step: any) => step.type === "model_output").flatMap((step: any) => step.content || []).map((part: any) => part.text || "").join("") || "").trim();
-    if (!reply) return orchestrateJson({ error: "O Gemini não devolveu uma resposta." }, { status: 502 });
-    return orchestrateJson({ reply, agent: "Gemini", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+    if (!reply) return NextResponse.json({ error: "O Gemini não devolveu uma resposta." }, { status: 502 });
+    return NextResponse.json({ reply, agent: "Gemini", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    return orchestrateJson({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
+    return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }
 }
