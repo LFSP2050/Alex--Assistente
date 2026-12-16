@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSession, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
@@ -10,8 +10,10 @@ export async function GET(request: NextRequest) {
   const session = getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
-    const { data } = await todoistRequest(session, "/tasks?limit=100");
-    return NextResponse.json({ tasks: Array.isArray(data) ? data : data?.results || [] }, { headers: { "Cache-Control": "no-store" } });
+    const result = await todoistRequest(session, "/tasks?limit=100");
+    const response = NextResponse.json({ tasks: Array.isArray(result.data) ? result.data : result.data?.results || [] }, { headers: { "Cache-Control": "no-store" } });
+    if (result.session.refresh_token !== session.refresh_token) setTodoistSessionCookie(response, result.session);
+    return response;
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível carregar tarefas do Todoist." }, { status: 502 });
   }
@@ -40,8 +42,10 @@ export async function POST(request: NextRequest) {
     try { confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.create", confirmationPayload, session.owner_email.toLowerCase()); }
     catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
-    const { data } = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(payload) });
-    return NextResponse.json({ task: data }, { status: 201 });
+    const result = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(payload) });
+    const response = NextResponse.json({ task: result.data }, { status: 201 });
+    if (result.session.refresh_token !== session.refresh_token) setTodoistSessionCookie(response, result.session);
+    return response;
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível criar a tarefa no Todoist." }, { status: 502 });
   }

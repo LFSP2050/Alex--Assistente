@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
+import { decodePersistentSession } from "@/lib/persistent-session";
 
 export type GoogleSession = {
   access_token: string;
@@ -161,17 +162,21 @@ export async function savePersistentGoogleSession(session: GoogleSession): Promi
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return null;
-  try {
-    const result = await get(blobPath, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return null;
-    const raw = await new Response(result.stream).text();
-    const data = JSON.parse(raw);
-    const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
-    return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
-  } catch {
-    // Missing or unavailable private Blob fails closed: no cross-environment fallback.
-    return null;
-  }
+  const result = await get(blobPath, { access: "private", useCache: false });
+  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const raw = await new Response(result.stream).text();
+  return decodePersistentSession<GoogleSession>(
+    raw,
+    value => unseal<GoogleSession>(value),
+    (value): value is GoogleSession => Boolean(
+      value && typeof value === "object" &&
+      typeof (value as GoogleSession).access_token === "string" &&
+      typeof (value as GoogleSession).refresh_token === "string" &&
+      Number.isFinite((value as GoogleSession).expires_at) &&
+      isAllowedOwnerEmail((value as GoogleSession).email) &&
+      typeof (value as GoogleSession).sub === "string"
+    ),
+  );
 }
 
 export async function removePersistentGoogleSession() {

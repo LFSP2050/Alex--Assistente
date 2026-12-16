@@ -2,6 +2,7 @@ import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { sendDuePushReminders } from "@/lib/push-reminders";
+import { runOptionalProvider } from "@/lib/optional-provider";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,7 @@ async function loadEvents(initial: any) {
     pageToken = result.data?.nextPageToken || "";
     if (!pageToken) break;
   }
+  if (pageToken) throw new Error("ALEX reminders: Google Calendar pagination limit reached; refusing to process an incomplete event list.");
   return { session, events };
 }
 
@@ -36,6 +38,7 @@ async function loadTasks(initial: any) {
     cursor = result.data?.next_cursor || "";
     if (!cursor) break;
   }
+  if (cursor) throw new Error("ALEX reminders: Todoist pagination limit reached; refusing to process an incomplete task list.");
   return { session, tasks };
 }
 
@@ -48,12 +51,16 @@ export const POST = handleSchedule(async () => {
     }
     const calendar = await loadEvents(googleSession);
     googleSession = calendar.session;
-    let tasks: any[] = [];
-    const todoistSession = await getPersistentTodoistSession();
-    if (todoistSession) {
+    const tasks = await runOptionalProvider(async () => {
+      const todoistSession = await getPersistentTodoistSession();
+      if (!todoistSession) return [] as any[];
       const todoist = await loadTasks(todoistSession);
-      tasks = todoist.tasks;
-    }
+      return todoist.tasks;
+    }, [] as any[], error => {
+      // Todoist is optional. A stale/revoked Todoist connection must not
+      // suppress reminders for Google Calendar events.
+      console.warn("ALEX Todoist reminders skipped; Google Calendar reminders continue", error);
+    });
     const result = await sendDuePushReminders(calendar.events, tasks);
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX automatic push reminders completed", {

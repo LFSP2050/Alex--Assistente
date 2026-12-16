@@ -6,6 +6,7 @@ on:
       - feature/agent-registry
       - feature/alex-jarvis-interface
       - feature/jarvis-modern-interface
+      - feature/jarvis-model-router
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
@@ -13,6 +14,7 @@ on:
     branches:
       - main
       - feature/alex-jarvis-interface
+      - feature/jarvis-model-router
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
@@ -77,11 +79,31 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test persistent session decoding and owner validation
+        run: node --experimental-strip-types --test tests/persistent-session.test.mjs
+      - name: Test Todoist rotated refresh-token persistence
+        run: node --experimental-strip-types --test tests/todoist-token-refresh.test.mjs
+      - name: Test optional Todoist schedule isolation
+        run: node --experimental-strip-types --test tests/scheduled-optional-todoist.test.mjs
+      - name: Test automatic model routing without provider calls
+        run: node --experimental-strip-types --test tests/model-router.test.mjs
+      - name: Test Lisbon rescheduling window boundaries
+        run: node --experimental-strip-types --test tests/reschedule-time.test.mjs
       - name: Test confirmation token security and replay protection
         run: node --experimental-strip-types --test tests/action-confirmation.test.mjs
+      - name: Test Firecrawl per-task credit reservations
+        run: node --experimental-strip-types --test tests/firecrawl-budget.test.mjs
+      - name: Test atomic push reminder reservations
+        run: node --experimental-strip-types --test tests/push-reminder-idempotency.test.mjs
+      - name: Test concurrent push subscription updates
+        run: node --experimental-strip-types --test tests/push-subscription-store.test.mjs
+      - name: Test browser-bound push authentication
+        run: node --experimental-strip-types --test tests/push-authentication.test.mjs
       - name: Test Enable Banking security helpers and HTTP handlers
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Build application
         run: npm run build
       - name: Test orchestrator authentication and HTTP boundaries
         run: node --experimental-strip-types --test tests/orchestrate.integration.test.mjs
+      - name: Test main chat authentication and HTTP boundaries
+        run: node --experimental-strip-types --test tests/chat.integration.test.mjs

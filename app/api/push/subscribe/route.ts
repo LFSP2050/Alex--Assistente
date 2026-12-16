@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession } from "@/lib/google-auth";
-import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
 import { isValidPushSubscription, savePushSubscription } from "@/lib/push-notifications";
 
 export const runtime = "nodejs";
@@ -9,7 +9,8 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
   const limited = enforceRateLimit(request, "push-subscribe", 5, 60_000); if (limited) return limited;
-  if (!getGoogleSession(request) && !(await getTodoistSessionOrPersistent(request))) {
+  // Browser routes must never treat a server-side persistent session as browser authentication.
+  if (!getGoogleSession(request) && !getTodoistSession(request)) {
     return NextResponse.json({ error: "Liga primeiro uma conta ao ALEX." }, { status: 401 });
   }
   try {

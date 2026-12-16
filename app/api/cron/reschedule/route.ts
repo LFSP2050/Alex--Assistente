@@ -2,16 +2,14 @@ import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
+import { isWithinRescheduleWindow } from "@/lib/reschedule-time";
+import { runOptionalProvider } from "@/lib/optional-provider";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Europe/Lisbon";
 const STEP = 15 * 60 * 1000;
 
-function localParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
-  return { hour: Number(parts.find(p => p.type === "hour")?.value || 0), minute: Number(parts.find(p => p.type === "minute")?.value || 0) };
-}
 function localDateKey(date: Date) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
@@ -52,9 +50,7 @@ function nextFreeSlot(events: any[], duration: number, from: number) {
   let candidate = Math.ceil(from / STEP) * STEP;
   const limit = from + 30 * DAY;
   while (candidate + duration <= limit) {
-    const local = localParts(new Date(candidate));
-    const endLocal = localParts(new Date(candidate + duration));
-    const allowed = local.hour >= 8 && (endLocal.hour < 21 || (endLocal.hour === 21 && endLocal.minute === 0));
+    const allowed = isWithinRescheduleWindow(new Date(candidate), new Date(candidate + duration));
     if (allowed && !busy.some(slot => candidate < (slot.end as number) && candidate + duration > (slot.start as number))) return candidate;
     candidate += STEP;
   }
@@ -76,6 +72,7 @@ async function loadCalendarEvents(initial: any) {
     pageToken = result.data?.nextPageToken || "";
     if (!pageToken) break;
   }
+  if (pageToken) throw new Error("ALEX rescheduler: Google Calendar pagination limit reached; refusing to reschedule against an incomplete calendar.");
   return { session, events };
 }
 async function loadTodoistTasks(initial: any) {
@@ -90,15 +87,16 @@ async function loadTodoistTasks(initial: any) {
     cursor = result.data?.next_cursor || "";
     if (!cursor) break;
   }
+  if (cursor) throw new Error("ALEX rescheduler: Todoist pagination limit reached; refusing to reschedule an incomplete task list.");
   return { session, tasks };
 }
 
 export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
-    let todoistSession = await getPersistentTodoistSession();
-    if (!googleSession || !todoistSession) {
-      console.info("ALEX cross-app rescheduler skipped", { googleConnected: Boolean(googleSession), todoistConnected: Boolean(todoistSession) });
+    let todoistSession: Awaited<ReturnType<typeof getPersistentTodoistSession>> = null;
+    if (!googleSession) {
+      console.info("ALEX rescheduler skipped: Google Calendar is not connected.");
       return;
     }
 
@@ -106,7 +104,7 @@ export const POST = handleSchedule(async () => {
     const calendar = await loadCalendarEvents(googleSession);
     googleSession = calendar.session;
 
-    // Keep the original ALEX calendar-task rescheduler active for legacy reminder blocks.
+    // Legacy ALEX calendar tasks can be rescheduled with Google Calendar alone.
     const legacyOverdue = calendar.events.filter(event =>
       event.extendedProperties?.private?.alexTask === "true" &&
       event.extendedProperties?.private?.alexTaskStatus !== "completed" &&
@@ -141,10 +139,20 @@ export const POST = handleSchedule(async () => {
       legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
     }
 
-    const todoist = await loadTodoistTasks(todoistSession);
-    todoistSession = todoist.session;
+    // Todoist is optional: connection or token failures must not disable
+    // recovery of ALEX tasks stored in Google Calendar.
+    const todoistTasks = await runOptionalProvider(async () => {
+      const storedTodoistSession = await getPersistentTodoistSession();
+      if (!storedTodoistSession) return [] as any[];
+      const todoist = await loadTodoistTasks(storedTodoistSession);
+      todoistSession = todoist.session;
+      return todoist.tasks;
+    }, [] as any[], error => {
+      console.warn("ALEX Todoist rescheduling skipped; Google Calendar recovery continues", error);
+      todoistSession = null;
+    });
 
-    const overdue = todoist.tasks
+    const overdue = todoistTasks
       .filter(task => !task.checked && !task.is_deleted && !task.parent_id && taskDueTime(task) !== null && (taskDueTime(task) as number) < now)
       .sort((a, b) => Number(b.priority || 1) - Number(a.priority || 1));
     const moved: Array<{ id: string; title: string; newDue: string }> = [];
@@ -156,34 +164,50 @@ export const POST = handleSchedule(async () => {
       if (!slot) { skipped.push(task.id); continue; }
 
       const newDue = new Date(slot).toISOString();
-      const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
-        method: "POST",
-        body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
-      });
-      todoistSession = updated.session;
-      moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
-      calendar.events.push({
-        id: "alex-todoist-" + task.id,
-        start: { dateTime: newDue },
-        end: { dateTime: new Date(slot + duration).toISOString() },
-        status: "confirmed",
-      });
+      try {
+        const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
+          method: "POST",
+          body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
+        });
+        todoistSession = updated.session;
+        moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
+        calendar.events.push({
+          id: "alex-todoist-" + task.id,
+          start: { dateTime: newDue },
+          end: { dateTime: new Date(slot + duration).toISOString() },
+          status: "confirmed",
+        });
+      } catch (error) {
+        // Stop further Todoist writes for this run, but keep Google Calendar
+        // changes and session persistence independent of the optional provider.
+        console.warn("ALEX Todoist task rescheduling stopped; Google Calendar recovery continues", error);
+        todoistSession = null;
+        break;
+      }
     }
 
-    await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    if (todoistSession) {
+      try {
+        await saveNoSlotAlerts(todoistTasks, skipped, new Date(now));
+      } catch (error) {
+        console.warn("ALEX Todoist no-slot alerts skipped; Google Calendar recovery continues", error);
+      }
+    }
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
-    console.info("ALEX cross-app task rescheduler completed", {
+    console.info("ALEX task rescheduler completed", {
       calendarEvents: calendar.events.length,
+      googleCalendarConnected: true,
+      todoistConnected: Boolean(todoistSession),
       legacyCalendarOverdue: legacyOverdue.length,
       legacyCalendarRescheduled: legacyMoved,
       legacyCalendarNoSlot: legacySkipped.length,
-      todoistTasks: todoist.tasks.length,
+      todoistTasks: todoistTasks.length,
       overdue: overdue.length,
       rescheduled: moved,
       noSlot: skipped.length,
     });
   } catch (error) {
-    console.error("ALEX cross-app task rescheduler failed", error);
+    console.error("ALEX task rescheduler failed", error);
     throw error;
   }
 });

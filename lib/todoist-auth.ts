@@ -2,6 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
+import { decodePersistentSession } from "@/lib/persistent-session";
+import { persistTodoistRefresh } from "@/lib/todoist-token-refresh";
+
 
 export type TodoistSession = {
   access_token: string;
@@ -68,11 +71,19 @@ export async function getPersistentTodoistSession(): Promise<TodoistSession | nu
   if (process.env.VERCEL_ENV !== "production") return null;
   const result = await get(BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
-  try {
-    const data = JSON.parse(await new Response(result.stream).text());
-    const session = typeof data.sealed === "string" ? unseal<TodoistSession>(data.sealed) : null;
-    return session && isAllowedOwnerEmail(session.owner_email) ? session : null;
-  } catch { return null; }
+  const raw = await new Response(result.stream).text();
+  return decodePersistentSession<TodoistSession>(
+    raw,
+    value => unseal<TodoistSession>(value),
+    (value): value is TodoistSession => Boolean(
+      value && typeof value === "object" &&
+      typeof (value as TodoistSession).access_token === "string" &&
+      Number.isFinite((value as TodoistSession).expires_at) &&
+      typeof (value as TodoistSession).scope === "string" &&
+      isAllowedOwnerEmail((value as TodoistSession).owner_email) &&
+      ((value as TodoistSession).refresh_token === undefined || typeof (value as TodoistSession).refresh_token === "string")
+    ),
+  );
 }
 export async function removePersistentTodoistSession() {
   if (process.env.VERCEL_ENV !== "production") return;
@@ -92,15 +103,7 @@ async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSe
     const reason = typeof data.error === "string" ? data.error : "refresh_failed";
     throw new Error("A renovação da autorização Todoist falhou (" + reason + "). É necessário voltar a autorizar a conta.");
   }
-  const next: TodoistSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || session.refresh_token,
-    expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
-    scope: data.scope || session.scope,
-    owner_email: session.owner_email,
-  };
-  await savePersistentTodoistSession(next);
-  return next;
+  return persistTodoistRefresh(session, data, savePersistentTodoistSession);
 }
 
 export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
@@ -117,7 +120,15 @@ async function sendTodoistRequest(session: TodoistSession, path: string, init?: 
 }
 
 export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
-  let valid = await getValidTodoistSession(session);
+  // In Production, the private Blob is the canonical token store. Browser cookies
+  // may lag behind a background schedule that has already rotated the refresh token.
+  const persisted = process.env.VERCEL_ENV === "production"
+    ? await getPersistentTodoistSession()
+    : null;
+  const current = persisted && persisted.owner_email.toLowerCase() === session.owner_email.toLowerCase()
+    ? persisted
+    : session;
+  let valid = await getValidTodoistSession(current);
   let response = await sendTodoistRequest(valid, path, init);
   if (response.status === 401 && valid.refresh_token) {
     valid = await refreshTodoistSession(valid);
