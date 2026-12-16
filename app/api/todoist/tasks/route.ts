@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   const session = await getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
-    const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown };
+    const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown; confirmationToken?: unknown };
     const content = typeof body.content === "string" ? body.content.trim().slice(0, 500) : "";
     if (!content) return NextResponse.json({ error: "Escreve o nome da tarefa." }, { status: 400 });
     const payload: Record<string, unknown> = { content };
