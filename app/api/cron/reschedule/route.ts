@@ -2,6 +2,7 @@ import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
+import { isWithinRescheduleWindow } from "@/lib/reschedule-time";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,9 +53,7 @@ function nextFreeSlot(events: any[], duration: number, from: number) {
   let candidate = Math.ceil(from / STEP) * STEP;
   const limit = from + 30 * DAY;
   while (candidate + duration <= limit) {
-    const local = localParts(new Date(candidate));
-    const endLocal = localParts(new Date(candidate + duration));
-    const allowed = local.hour >= 8 && (endLocal.hour < 21 || (endLocal.hour === 21 && endLocal.minute === 0));
+    const allowed = isWithinRescheduleWindow(new Date(candidate), new Date(candidate + duration));
     if (allowed && !busy.some(slot => candidate < (slot.end as number) && candidate + duration > (slot.start as number))) return candidate;
     candidate += STEP;
   }
