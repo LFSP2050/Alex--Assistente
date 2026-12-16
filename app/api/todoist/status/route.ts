@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTodoistSession } from "@/lib/todoist-auth";
+import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "todoist-auth-status", 30, 60_000); if (limited) return limited;
   try {
     const session = getTodoistSession(request);
     if (!session) return NextResponse.json({ connected: false, persistent: false }, { status: 401, headers: { "Cache-Control": "no-store" } });
