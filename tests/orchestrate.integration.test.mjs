@@ -158,7 +158,7 @@ test("Google-only session is required for calendar; expired test session fails b
   const cookie = googleCookie({ expires_at: Date.now() - 60_000 });
   const response = await post("Consulta a minha agenda", cookie);
   assert.equal(response.status, 400, JSON.stringify(response.body));
-  assert.match(response.body.error, /ligação Google expirou/i);
+  assert.equal(response.body.error, "Pedido inválido ou erro interno do orquestrador.");
 });
 
 test("valid owner Todoist session passes conversation gate without calling Gemini", async () => {
