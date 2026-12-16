@@ -1,0 +1,42 @@
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "agents" | "status" | "help";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "agents.list" | "system.status" | "help.show";
+
+export type ExecutionPlan = {
+  intent: OrchestratorIntent;
+  capability: OrchestratorCapability;
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "ALEX Core";
+  authentication: "account_required" | "google_required" | "none";
+  metered: boolean;
+  policy: "read_only";
+};
+
+/**
+ * Deterministic, allow-listed command planner.
+ * It selects only capabilities that already have read-only handlers.
+ * Unknown requests are routed to model.chat; they never become tool calls.
+ */
+export function classifyIntent(text: string): OrchestratorIntent {
+  const value = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (/\bagenda\s+(uma\s+)?(reuniao|evento|consulta|compromisso)\b/.test(value)) return "conversation";
+  if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(value)) return "conversation";
+  if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
+  if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
+  if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
+  if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
+  if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
+  return "conversation";
+}
+
+const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
+  conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
+  research: { capability: "research.search", agent: "Firecrawl", authentication: "account_required", metered: true, policy: "read_only" },
+  calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
+  agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
+  status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
+  help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
+};
+
+export function createExecutionPlan(text: string): ExecutionPlan {
+  const intent = classifyIntent(text);
+  return { intent, ...PLANS[intent] };
+}
