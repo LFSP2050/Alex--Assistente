@@ -73,6 +73,8 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test confirmation token security and replay protection
+        run: node --experimental-strip-types --test tests/action-confirmation.test.mjs
       - name: Test Enable Banking security helpers and HTTP handlers
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Build application
