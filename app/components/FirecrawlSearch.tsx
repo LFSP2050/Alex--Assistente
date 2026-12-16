@@ -31,8 +31,8 @@ export default function FirecrawlSearch() {
 
   return <section className="calendar" id="firecrawl">
     <div className="eyebrow">PESQUISA WEB</div>
-    <div className="calendar-heading"><h2>Firecrawl</h2><span className="connected">● API configurada</span></div>
-    <p className="footnote">Pesquisa na web através do Firecrawl. Cada pesquisa devolve até 10 resultados e custa 2 créditos por cada 10 resultados. Cada tarefa executa uma única pesquisa, pelo que fica limitada a 2 créditos, abaixo do teto de 25. Não recolhe o conteúdo integral das páginas.</p>
+    <div className="calendar-heading"><h2>Firecrawl</h2><span className="connected">Estado da ligação não verificado</span></div>
+    <p className="footnote">Pesquisa na web através do Firecrawl. A chave de servidor está prevista na configuração, mas a validade e a conectividade só ficam confirmadas após um teste real. Cada pesquisa devolve até 10 resultados e custa 2 créditos por cada 10 resultados. Cada tarefa executa uma única pesquisa, pelo que fica limitada a 2 créditos, abaixo do teto de 25. Não recolhe o conteúdo integral das páginas.</p>
     <form className="event-form" onSubmit={search}>
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder="O que queres pesquisar na web?" aria-label="Pesquisa Firecrawl" minLength={3} maxLength={500} required />
       <button disabled={busy || query.trim().length < 3}>{busy ? "A pesquisar…" : "Pesquisar ↗"}</button>
