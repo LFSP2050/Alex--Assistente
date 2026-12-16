@@ -210,7 +210,7 @@ export default function Home(){
       )}
     </aside>
     <section className="content">
-      <header><span className="eyebrow">PAINEL PESSOAL</span><p className="online">● SISTEMA ONLINE</p></header>
+      <header className="classic-header"><span className="eyebrow">PAINEL PESSOAL</span><div className="classic-header-actions"><p className="online">● SISTEMA ONLINE</p><a className="jarvis-mode-link" href="/jarvis" aria-label="Abrir modo JARVIS">◉　Modo JARVIS ↗</a></div></header>
       <div className="hero">
         <span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
         <h1>Bom dia.</h1><p>O teu centro de controlo pessoal está pronto.</p>
