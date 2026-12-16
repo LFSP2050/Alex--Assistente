@@ -8,6 +8,7 @@ const BLOB_PATH = "alex/private/push-reminders-sent.json";
 const WINDOW_MS = 20 * 60 * 1000;
 
 async function readSent(): Promise<SentReminder[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
@@ -18,6 +19,7 @@ async function readSent(): Promise<SentReminder[]> {
 }
 
 async function writeSent(sent: SentReminder[]) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(BLOB_PATH, JSON.stringify({ sealed: seal(sent), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
@@ -95,6 +97,7 @@ function reminderCandidates(events: any[], tasks: any[], now: number) {
 }
 
 export async function sendDuePushReminders(events: any[], tasks: any[], now = Date.now()) {
+  if (process.env.VERCEL_ENV !== "production") return { considered: 0, delivered: 0 };
   const sent = await readSent();
   const sentKeys = new Set(sent.map(item => item.key));
   const candidates = reminderCandidates(events, tasks, now).filter(item => !sentKeys.has(item.key));
