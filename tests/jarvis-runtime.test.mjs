@@ -55,3 +55,31 @@ test("dispatcher fails closed for unknown IDs, invalid input and missing handler
   await assert.rejects(() => dispatchReadOnlyCapability("agents.list", { url: "https://example.com" }, { "agents.list": async () => "bad" }, context), /does not accept input/i);
   await assert.rejects(() => dispatchReadOnlyCapability("agents.list", {}, {}, context), /No server handler/i);
 });
+
+test("every registered read-only capability can dispatch only through its matching handler", async () => {
+  const cases = [
+    ["model.chat", { message: "hello" }],
+    ["research.search", { query: "solar energy" }],
+    ["calendar.read", { windowDays: 7 }],
+    ["agents.list", {}],
+    ["system.status", {}],
+    ["help.show", {}],
+  ];
+  for (const [capabilityId, input] of cases) {
+    let called = false;
+    const handlers = {
+      [capabilityId]: async () => {
+        called = true;
+        return capabilityId;
+      },
+    };
+    const result = await dispatchReadOnlyCapability(
+      capabilityId,
+      input,
+      handlers,
+      { ownerId: null, requestId: "coverage-test" }
+    );
+    assert.equal(called, true);
+    assert.equal(result, capabilityId);
+  }
+});
