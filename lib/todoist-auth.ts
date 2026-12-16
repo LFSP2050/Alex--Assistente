@@ -13,9 +13,22 @@ export type TodoistSession = {
 
 const COOKIE = "alex_todoist_oauth";
 const SESSION_COOKIE = "alex_todoist_session";
-const BLOB = "alex/private/todoist-session.json";
+const PRODUCTION_BLOB = "alex/private/todoist-session.json";
+const PREVIEW_BLOB = "alex/private/todoist-session-preview.json";
 export const TODOIST_CLIENT_ID = "https://alex-assistente.vercel.app/oauth/client-metadata.json";
-export const TODOIST_REDIRECT_URI = "https://alex-assistente.vercel.app/api/auth/callback/todoist";
+export const TODOIST_PRODUCTION_REDIRECT_URI = "https://alex-assistente.vercel.app/api/auth/callback/todoist";
+export const TODOIST_PREVIEW_REDIRECT_URI = "https://alex-assistente-git-feat-todoist-preview-oauth-pratasluis2001-6282.vercel.app/api/auth/callback/todoist";
+
+export function todoistRedirectUri() {
+  if (process.env.VERCEL_ENV === "preview") return TODOIST_PREVIEW_REDIRECT_URI;
+  return TODOIST_PRODUCTION_REDIRECT_URI;
+}
+
+function persistentTodoistBlobPath() {
+  if (process.env.VERCEL_ENV === "production") return PRODUCTION_BLOB;
+  if (process.env.VERCEL_ENV === "preview") return PREVIEW_BLOB;
+  return null;
+}
 
 export function createTodoistAuthorization() {
   const state = randomBytes(32).toString("base64url");
@@ -27,7 +40,7 @@ export function createTodoistAuthorization() {
     scope: "data:read_write",
     state,
     response_type: "code",
-    redirect_uri: TODOIST_REDIRECT_URI,
+    redirect_uri: todoistRedirectUri(),
     code_challenge: challenge,
     code_challenge_method: "S256"
   }).toString();
@@ -60,13 +73,18 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
   return getPersistentTodoistSession();
 }
 
-export async function savePersistentTodoistSession(session: TodoistSession) {
-  if (process.env.VERCEL_ENV !== "production") return;
-  await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
+export async function savePersistentTodoistSession(session: TodoistSession): Promise<boolean> {
+  const path = persistentTodoistBlobPath();
+  if (!path) return false;
+  await put(path, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
+    access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json"
+  });
+  return true;
 }
 export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
-  if (process.env.VERCEL_ENV !== "production") return null;
-  const result = await get(BLOB, { access: "private", useCache: false });
+  const path = persistentTodoistBlobPath();
+  if (!path) return null;
+  const result = await get(path, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   try {
     const data = JSON.parse(await new Response(result.stream).text());
@@ -75,8 +93,9 @@ export async function getPersistentTodoistSession(): Promise<TodoistSession | nu
   } catch { return null; }
 }
 export async function removePersistentTodoistSession() {
-  if (process.env.VERCEL_ENV !== "production") return;
-  await del(BLOB);
+  const path = persistentTodoistBlobPath();
+  if (!path) return;
+  await del(path);
 }
 
 async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
