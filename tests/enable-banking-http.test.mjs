@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server.js";
 import { createBankingHttpHandlers } from "../lib/banking-http.ts";
 
 const OWNER = { sub: "owner-sub-1", email: "owner@example.com" };
