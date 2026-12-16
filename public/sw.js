@@ -4,7 +4,7 @@ self.addEventListener("push", event => {
   const title = data.title || "ALEX";
   const options = {
     body: data.body || "Tens uma atualização.",
-    data: { url: data.url || "/" },
+    data: { url: typeof data.url === "string" && data.url.startsWith("/") && !data.url.startsWith("//") ? data.url : "/" },
     icon: "/icon.svg",
     badge: "/icon.svg",
     tag: data.tag || "alex-notification",
