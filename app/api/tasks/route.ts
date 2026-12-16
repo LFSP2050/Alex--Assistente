@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -18,6 +19,7 @@ function authError() {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "task-read", 30, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
     const { data, session: valid } = await googleCalendarRequest(session,
       "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=" + encodeURIComponent(from));
     const tasks = (data?.items || []).filter((event: any) => event.extendedProperties?.private?.alexTask === "true" && event.extendedProperties?.private?.alexTaskStatus !== "completed");
-    const response = NextResponse.json({ tasks });
+    const response = NextResponse.json({ tasks }, { headers: { "Cache-Control": "no-store" } });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
   } catch (error) {
@@ -34,10 +36,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  const limited = enforceRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 16_384) as Record<string, unknown>;
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
     const category = typeof body.category === "string" && reminderRules[body.category] ? body.category : "simple";
     const due = typeof body.due === "string" ? body.due : "";

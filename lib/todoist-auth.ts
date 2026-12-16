@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
-import { seal, unseal } from "@/lib/google-auth";
+import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 
 export type TodoistSession = {
   access_token: string;
   refresh_token?: string;
   expires_at: number;
   scope: string;
+  owner_email: string;
 };
 
 const COOKIE = "alex_todoist_oauth";
@@ -50,7 +51,8 @@ export function clearTodoistSessionCookie(response: NextResponse) {
 }
 export function getTodoistSession(request: NextRequest) {
   const value = request.cookies.get(SESSION_COOKIE)?.value;
-  return value ? unseal<TodoistSession>(value) : null;
+  const session = value ? unseal<TodoistSession>(value) : null;
+  return session && isAllowedOwnerEmail(session.owner_email) ? session : null;
 }
 export async function getTodoistSessionOrPersistent(request: NextRequest): Promise<TodoistSession | null> {
   const browserSession = getTodoistSession(request);
@@ -59,17 +61,23 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
 }
 
 export async function savePersistentTodoistSession(session: TodoistSession) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
 }
 export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
   const result = await get(BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   try {
     const data = JSON.parse(await new Response(result.stream).text());
-    return typeof data.sealed === "string" ? unseal<TodoistSession>(data.sealed) : null;
+    const session = typeof data.sealed === "string" ? unseal<TodoistSession>(data.sealed) : null;
+    return session && isAllowedOwnerEmail(session.owner_email) ? session : null;
   } catch { return null; }
 }
-export async function removePersistentTodoistSession() { await del(BLOB); }
+export async function removePersistentTodoistSession() {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await del(BLOB);
+}
 
 async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
   if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. É necessário voltar a autorizar a conta.");
@@ -88,7 +96,8 @@ async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSe
     access_token: data.access_token,
     refresh_token: data.refresh_token || session.refresh_token,
     expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
-    scope: data.scope || session.scope
+    scope: data.scope || session.scope,
+    owner_email: session.owner_email,
   };
   await savePersistentTodoistSession(next);
   return next;

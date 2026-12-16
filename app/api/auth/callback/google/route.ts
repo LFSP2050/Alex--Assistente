@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, seal, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { allowedOwnerEmail, clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, isAllowedOwnerEmail, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "google-oauth-callback", 10, 60_000); if (limited) return limited;
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -19,6 +21,7 @@ export async function GET(request: NextRequest) {
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
   if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
+  if (!allowedOwnerEmail()) return fail("A conta autorizada do ALEX não está configurada.");
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -32,10 +35,19 @@ export async function GET(request: NextRequest) {
   const tokens = await tokenResponse.json();
   if (!tokenResponse.ok || !tokens.access_token) return fail(tokens.error_description || "O Google não concluiu a autorização.");
   if (!tokens.refresh_token) return fail("O Google não devolveu autorização persistente. Revoga o acesso da aplicação e tenta ligar novamente.");
+  const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: "Bearer " + tokens.access_token }, cache: "no-store",
+  });
+  const identity = await identityResponse.json().catch(() => ({}));
+  if (!identityResponse.ok || identity.email_verified !== true || !isAllowedOwnerEmail(identity.email) || typeof identity.sub !== "string") {
+    return fail("Esta conta Google não está autorizada a utilizar o ALEX.");
+  }
   const session: GoogleSession = {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
     expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000,
+    email: identity.email,
+    sub: identity.sub,
   };
   try {
     await savePersistentGoogleSession(session);

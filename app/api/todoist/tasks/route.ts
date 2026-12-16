@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const session = await getTodoistSessionOrPersistent(request);
+  const limited = enforceRateLimit(request, "todoist-task-read", 30, 60_000); if (limited) return limited;
+  const session = getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const { data } = await todoistRequest(session, "/tasks?limit=100");
@@ -15,16 +17,18 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getTodoistSessionOrPersistent(request);
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  const limited = enforceRateLimit(request, "todoist-task-write", 10, 60_000); if (limited) return limited;
+  const session = await getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown };
     const content = typeof body.content === "string" ? body.content.trim().slice(0, 500) : "";
     if (!content) return NextResponse.json({ error: "Escreve o nome da tarefa." }, { status: 400 });
     const payload: Record<string, unknown> = { content };
     if (typeof body.projectId === "string" && body.projectId) payload.project_id = body.projectId;
     if (typeof body.dueString === "string" && body.dueString.trim()) payload.due_string = body.dueString.trim();
-    if (["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
+    if (typeof body.priority === "string" && ["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
     const { data } = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(payload) });
     return NextResponse.json({ task: data }, { status: 201 });
   } catch (error) {

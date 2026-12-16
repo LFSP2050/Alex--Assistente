@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, savePersistentGoogleSession } from "@/lib/google-auth";
+import { enforceRateLimit, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
+  const originError = requireSameOrigin(request); if (originError) return originError;
+  const limited = enforceRateLimit(request, "auth-persist", 5, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {

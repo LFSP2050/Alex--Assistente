@@ -1,5 +1,6 @@
 import { get, put } from "@vercel/blob";
 import { sendPushNotification } from "@/lib/push-notifications";
+import { seal, unseal } from "@/lib/google-auth";
 
 type SentReminder = { key: string; sentAt: string };
 const BLOB_PATH = "alex/private/push-reminders-sent.json";
@@ -7,16 +8,19 @@ const BLOB_PATH = "alex/private/push-reminders-sent.json";
 const WINDOW_MS = 20 * 60 * 1000;
 
 async function readSent(): Promise<SentReminder[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
     const data = JSON.parse(await new Response(result.stream).text());
-    return Array.isArray(data.sent) ? data.sent.filter((item: any) => typeof item?.key === "string" && typeof item?.sentAt === "string") : [];
+    const decoded = typeof data.sealed === "string" ? unseal<SentReminder[]>(data.sealed) : data.sent;
+    return Array.isArray(decoded) ? decoded.filter((item: any) => typeof item?.key === "string" && typeof item?.sentAt === "string") : [];
   } catch { return []; }
 }
 
 async function writeSent(sent: SentReminder[]) {
-  await put(BLOB_PATH, JSON.stringify({ sent, updatedAt: new Date().toISOString() }), {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await put(BLOB_PATH, JSON.stringify({ sealed: seal(sent), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
@@ -93,6 +97,7 @@ function reminderCandidates(events: any[], tasks: any[], now: number) {
 }
 
 export async function sendDuePushReminders(events: any[], tasks: any[], now = Date.now()) {
+  if (process.env.VERCEL_ENV !== "production") return { considered: 0, delivered: 0 };
   const sent = await readSent();
   const sentKeys = new Set(sent.map(item => item.key));
   const candidates = reminderCandidates(events, tasks, now).filter(item => !sentKeys.has(item.key));
