@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 
-type Intent = "conversation" | "research" | "calendar" | "agents" | "status" | "help";
+type Intent = "conversation" | "research" | "calendar" | "todoist" | "agents" | "status" | "help";
 
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -118,6 +118,21 @@ export async function POST(request: NextRequest) {
       const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
       if (valid !== session) setSessionCookie(response, valid);
       return response;
+    }
+
+    if (intent === "todoist") {
+      const session = getTodoistSession(request);
+      if (!session) return NextResponse.json({ error: "Para consultar as tarefas, liga o Todoist ao ALEX." }, { status: 401 });
+      const { data } = await todoistRequest(session, "/tasks?limit=50");
+      const tasks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+      const openTasks = tasks.filter((task: any) => !task.is_completed && !task.checked && !task.is_deleted);
+      const reply = openTasks.length
+        ? "Tarefas pendentes no Todoist (" + openTasks.length + "):\\n" + openTasks.slice(0, 25).map((task: any) => {
+            const due = task.due?.datetime || task.due?.date;
+            return "• " + String(task.content || "Tarefa sem título").slice(0, 180) + (due ? " — prazo: " + due : "");
+          }).join("\\n")
+        : "Não encontrei tarefas pendentes no Todoist.";
+      return NextResponse.json({ reply, agent: "Todoist", intent, resultCount: openTasks.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
     }
 
     const conversationLimit = enforceRateLimit(request, "orchestrate-gemini", 10, 60_000);
