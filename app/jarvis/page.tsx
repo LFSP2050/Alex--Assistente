@@ -117,7 +117,7 @@ export default function JarvisPage() {
     <main className="jarvis-shell">
       <header className="jarvis-topbar">
         <a className="jarvis-brand" href="/">ALEX <span>J.A.R.V.I.S. MODE</span></a>
-        <div className="jarvis-status"><i /> SISTEMA ONLINE</div>
+        <div className="jarvis-status"><i /> INTERFACE JARVIS</div>
       </header>
       <div className="jarvis-layout">
         <aside className="jarvis-side">
@@ -139,7 +139,7 @@ export default function JarvisPage() {
               <div className="reactor-ring ring-one" /><div className="reactor-ring ring-two" />
               <div className="reactor-center"><span>A</span><small>{listening ? "A OUVIR" : speaking ? "A RESPONDER" : busy ? "A PROCESSAR" : "ALEX"}</small></div>
             </div>
-            <div className="reactor-caption"><span className="pulse-dot" /> {listening ? "Microfone ativo" : speaking ? "Resposta de voz ativa" : busy ? "A processar pedido" : "Sistema pronto para receber comandos"}</div>
+            <div className="reactor-caption"><span className="pulse-dot" /> {listening ? "Microfone ativo" : speaking ? "Resposta de voz ativa" : busy ? "A processar pedido" : "Interface pronta · estado dos serviços não verificado"}</div>
           </section>
           <div className="jarvis-controls">
             <button type="button" className={listening ? "control-button active" : "control-button"} onClick={() => listening ? recognition.current?.stop() : startListening()} disabled={busy}>
