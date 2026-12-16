@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,11 @@ export async function POST(request: NextRequest) {
     if (!summary || !start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) {
       return NextResponse.json({ error: "Indica um título e horários válidos; o fim deve ser posterior ao início." }, { status: 400 });
     }
+    const payload = { summary, start, end };
+    let confirmed = false;
+    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "calendar.create", payload, session.sub); }
+    catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
+    if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events", {
       method: "POST",
       body: JSON.stringify({ summary, start: { dateTime: start }, end: { dateTime: end } }),
