@@ -9,14 +9,15 @@ export type ModelChoice = {
 };
 
 const has = (key: string) => Boolean(process.env[key]?.trim());
-const hasMuseKey = () => has("MODEL_API_KEY") || has("META_MODEL_API_KEY");
+const hasMuseKey = () => process.env.MUSE_ENABLED === "true" && has("MODEL_API_KEY");
+const hasClaudeKey = () => process.env.CLAUDE_ENABLED === "true" && has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
 
 export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
-    const configured = has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
+    const configured = hasClaudeKey();
     return { provider: configured ? "claude" : "gemini", task: "coding", reason: configured ? "Claude selecionado para programação." : "Claude ainda não configurado; Gemini mantém-se ativo.", configured };
   }
   if (reasoning) {
@@ -33,7 +34,7 @@ export async function callSelectedModel(input: {
 }): Promise<{ text: string; provider: ModelProvider }> {
   const timeout = AbortSignal.timeout(25_000);
   if (input.provider === "claude") {
-    const key = process.env.CLAUDE_API_KEY;
+    const key = hasClaudeKey() ? process.env.CLAUDE_API_KEY : undefined;
     const model = process.env.CLAUDE_MODEL;
     if (!key || !model) throw new Error("Claude não configurado.");
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -50,7 +51,7 @@ export async function callSelectedModel(input: {
     return { text, provider: "claude" };
   }
   if (input.provider === "muse") {
-    const key = process.env.MODEL_API_KEY || process.env.META_MODEL_API_KEY;
+    const key = hasMuseKey() ? process.env.MODEL_API_KEY : undefined;
     if (!key) throw new Error("Muse não configurado.");
     const response = await fetch("https://api.meta.ai/v1/chat/completions", {
       method: "POST",
