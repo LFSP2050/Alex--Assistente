@@ -2,6 +2,7 @@ import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { sendDuePushReminders } from "@/lib/push-reminders";
+import { runOptionalProvider } from "@/lib/optional-provider";
 
 export const runtime = "nodejs";
 
@@ -50,18 +51,16 @@ export const POST = handleSchedule(async () => {
     }
     const calendar = await loadEvents(googleSession);
     googleSession = calendar.session;
-    let tasks: any[] = [];
-    try {
+    const tasks = await runOptionalProvider(async () => {
       const todoistSession = await getPersistentTodoistSession();
-      if (todoistSession) {
-        const todoist = await loadTasks(todoistSession);
-        tasks = todoist.tasks;
-      }
-    } catch (error) {
+      if (!todoistSession) return [] as any[];
+      const todoist = await loadTasks(todoistSession);
+      return todoist.tasks;
+    }, [] as any[], error => {
       // Todoist is optional. A stale/revoked Todoist connection must not
       // suppress reminders for Google Calendar events.
       console.warn("ALEX Todoist reminders skipped; Google Calendar reminders continue", error);
-    }
+    });
     const result = await sendDuePushReminders(calendar.events, tasks);
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX automatic push reminders completed", {
