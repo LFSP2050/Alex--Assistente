@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const clientId = googleClientId();
-  if (!clientId || !process.env.GOOGLE_CLIENT_SECRET || !process.env.AUTH_SECRET) {
+  if (!clientId || !process.env.GOOGLE_CLIENT_SECRET || !process.env.AUTH_SECRET || !process.env.ALEX_ALLOWED_GOOGLE_EMAIL) {
     return NextResponse.json({ error: "As credenciais Google do ALEX não estão configuradas." }, { status: 500 });
   }
   const state = randomBytes(32).toString("base64url");
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     client_id: clientId,
     redirect_uri: googleRedirectUri(),
     response_type: "code",
-    scope: "https://www.googleapis.com/auth/calendar",
+    scope: "openid email https://www.googleapis.com/auth/calendar",
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
