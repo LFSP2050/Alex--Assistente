@@ -17,7 +17,7 @@ test("general requests use Gemini", () => {
   assert.equal(chooseModel("Olá, como estás?").provider, "gemini");
 });
 
-test("coding requests stay on Gemini when Claude is not configured", () => {
+test("coding requests use Gemini when no optional coding provider is configured", () => {
   for (const key of keys) delete process.env[key];
   const choice = chooseModel("Ajuda-me a corrigir este bug em TypeScript");
   assert.equal(choice.provider, "gemini");
