@@ -1,29 +1,17 @@
-import { createHash } from "node:crypto";
 import { put, get } from "@vercel/blob";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  BankingOAuthState,
+  bankingOwnerSessionPath,
+  bankingStateClaimPath,
+  isValidBankingOAuthState,
+} from "@/lib/banking-security";
 import { enableBankingFetch } from "@/lib/enable-banking";
 import { getGoogleSession, seal, unseal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
 const OAUTH_COOKIE = "alex_enable_banking_oauth";
-
-type BankingOAuthState = {
-  state: string;
-  createdAt: number;
-  ownerSub: string;
-  ownerEmail: string;
-};
-
-function ownerSessionPath(sub: string) {
-  const owner = createHash("sha256").update(sub).digest("hex");
-  return `alex/private/enable-banking/${owner}.json`;
-}
-
-function stateClaimPath(state: string) {
-  const digest = createHash("sha256").update(state).digest("hex");
-  return `alex/private/enable-banking-state/${digest}.json`;
-}
 
 export async function GET(request: NextRequest) {
   const clearCookie = (response: NextResponse) => {
@@ -50,27 +38,17 @@ export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.has("error")) {
     return redirect("/?banking_error=authorization_cancelled");
   }
-  if (
-    !code || code.length > 4096 ||
-    !state || state.length > 256 ||
-    !saved ||
-    state !== saved.state ||
-    typeof saved.createdAt !== "number" ||
-    saved.createdAt > Date.now() + 30_000 ||
-    Date.now() - saved.createdAt > 10 * 60 * 1000 ||
-    saved.ownerSub !== owner.sub ||
-    saved.ownerEmail !== owner.email
-  ) {
+  if (!isValidBankingOAuthState(saved, code, state, owner)) {
     return redirect("/?banking_error=invalid_or_expired_state");
   }
 
   try {
-    const sessionPath = ownerSessionPath(owner.sub);
+    const sessionPath = bankingOwnerSessionPath(owner.sub);
     const existing = await get(sessionPath, { access: "private", useCache: false });
     if (existing) return redirect("/?banking_error=bank_already_connected");
 
     // Create-only claim makes a callback state usable once, including across serverless instances.
-    await put(stateClaimPath(state), JSON.stringify({
+    await put(bankingStateClaimPath(state!), JSON.stringify({
       sealed: seal({ ownerSub: owner.sub, claimedAt: new Date().toISOString() }),
     }), {
       access: "private",
