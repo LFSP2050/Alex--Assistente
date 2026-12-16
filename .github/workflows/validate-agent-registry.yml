@@ -7,6 +7,7 @@ on:
       - feature/alex-jarvis-interface
       - feature/jarvis-modern-interface
       - feature/jarvis-model-router
+      - feature/jarvis-core-orchestrator
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
@@ -81,6 +82,8 @@ jobs:
           NODE
       - name: Test automatic model routing without provider calls
         run: node --experimental-strip-types --test tests/model-router.test.mjs
+      - name: Test JARVIS execution planner and read-only allow-list
+        run: node --experimental-strip-types --test tests/orchestrator-core.test.mjs
       - name: Test confirmation token security and replay protection
         run: node --experimental-strip-types --test tests/action-confirmation.test.mjs
       - name: Test Enable Banking security helpers and HTTP handlers
