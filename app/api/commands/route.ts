@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         status: "not_enabled",
         executed: false,
-        message: "Ainda não tenho um executor ativo para esse pedido. Nesta fase só posso apresentar ajuda, agentes e estado do catálogo. Nenhuma ação foi executada.",
+        message: "Ainda não tenho um executor ativo para esse pedido. Nesta fase só posso apresentar ajuda, agentes e estado de implementação do catálogo, sem testar ligações reais. Nenhuma ação foi executada.",
         availableCommands: ["ajuda", "agentes", "estado do sistema"],
         policy: "read_only"
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
@@ -71,7 +71,8 @@ export async function POST(request: NextRequest) {
       status: "completed",
       executed: true,
       command,
-      summary: { total: agents.length, active: active.length, partial: agents.length - active.length - planned.length, planned: planned.length },
+      summary: { total: agents.length, active: active.length, partial: agents.length - active.length - planned.length, planned: planned.length, connectivity: "not_checked" },
+      statusNote: "Os estados ativo/parcial/planeado descrevem apenas a implementação. A conectividade real das contas e serviços não foi testada.",
       agents,
       policy: "read_only"
     }, { headers: { "Cache-Control": "no-store" } });
