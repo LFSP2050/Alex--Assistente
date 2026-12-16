@@ -50,7 +50,8 @@ export async function GET(request: NextRequest) {
     sub: identity.sub,
   };
   try {
-    await savePersistentGoogleSession(session);
+    const persisted = await savePersistentGoogleSession(session);
+    if (!persisted) return fail("A ligação Google não foi guardada para utilização automática. Verifica o armazenamento privado e tenta novamente.");
   } catch {
     return fail("Não foi possível guardar a ligação segura para tarefas automáticas. Tenta novamente.");
   }
