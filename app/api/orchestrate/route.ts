@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest } from "@/lib/google-auth";
+import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
@@ -10,16 +10,16 @@ export const dynamic = "force-dynamic";
 type Intent = "conversation" | "research" | "calendar" | "agents" | "status" | "help";
 
 function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
 function classify(text: string): Intent {
   const value = normalize(text);
-  if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\\??$/.test(value)) return "agents";
-  if (/^(estado|estado do sistema|status|como esta o sistema)\\??$/.test(value)) return "status";
-  if (/^(ajuda|help|comandos|o que podes fazer)\\??$/.test(value)) return "help";
-  if (/\\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\\b/.test(value)) return "research";
-  if (/\\b(agenda|calendario|compromissos|eventos|reunioes)\\b/.test(value)) return "calendar";
+  if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
+  if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
+  if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
+  if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
+  if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
   return "conversation";
 }
 
@@ -27,20 +27,20 @@ function agentReply(intent: Intent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
     name + ": " + implementation + " · " + connection + " · " + permissions
   );
-  if (intent === "agents") return agents.join("\\n");
+  if (intent === "agents") return agents.join("\n");
   if (intent === "status") {
     const active = ALEX_AGENTS.filter((agent) => agent.implementation === "active").length;
     const partial = ALEX_AGENTS.filter((agent) => agent.implementation === "partial").length;
     const planned = ALEX_AGENTS.filter((agent) => agent.implementation === "planned").length;
-    return "Estado do catálogo: " + ALEX_AGENTS.length + " agentes; " + active + " ativos; " + partial + " parciais; " + planned + " planeados.\\n\\n" + agents.join("\\n");
+    return "Estado do catálogo: " + ALEX_AGENTS.length + " agentes; " + active + " ativos; " + partial + " parciais; " + planned + " planeados.\n\n" + agents.join("\n");
   }
   return "Posso conversar, consultar o catálogo de agentes e encaminhar pesquisas públicas ou consultas de leitura ao Google Calendar. Alterações a tarefas, eventos, finanças e dispositivos ainda não são executadas automaticamente.";
 }
 
 function researchQuery(text: string) {
-  return text.replace(/^\\s*(por favor[, ]*)?/i, "")
-    .replace(/\\b(pesquisa|pesquisar|procura|procurar|investiga|investigar)\\b/ig, "")
-    .replace(/\\b(na internet|na web|na net)\\b/ig, "")
+  return text.replace(/^\s*(por favor[, ]*)?/i, "")
+    .replace(/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar)\b/ig, "")
+    .replace(/\b(na internet|na web|na net)\b/ig, "")
     .replace(/[?!.]+$/g, "").trim();
 }
 
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
         description: typeof item.description === "string" ? item.description.slice(0, 600) : typeof item.snippet === "string" ? item.snippet.slice(0, 600) : ""
       })).filter((item: any) => item.url.startsWith("https://") || item.url.startsWith("http://"));
       const reply = results.length
-        ? "Encontrei estes resultados para: " + query + "\\n\\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\\n" + item.description + "\\n" + item.url).join("\\n\\n")
+        ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
         : "A pesquisa não devolveu resultados para: " + query;
       return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -107,13 +107,13 @@ export async function POST(request: NextRequest) {
       const { data, session: valid } = await googleCalendarRequest(session, path);
       const events = Array.isArray(data?.items) ? data.items : [];
       const reply = events.length
-        ? "Próximos compromissos (7 dias):\\n" + events.map((event: any) => {
+        ? "Próximos compromissos (7 dias):\n" + events.map((event: any) => {
             const start = event.start?.dateTime || event.start?.date || "Hora por confirmar";
             return "• " + String(event.summary || "Sem título").slice(0, 180) + " — " + start;
-          }).join("\\n")
+          }).join("\n")
         : "Não encontrei compromissos futuros nos próximos 7 dias.";
       const response = NextResponse.json({ reply, agent: "Google Calendar", intent, resultCount: events.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
-      if (valid !== session) response.cookies.set("alex_google_session", (await import("@/lib/google-auth")).seal(valid), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      if (valid !== session) setSessionCookie(response, valid);
       return response;
     }
 
