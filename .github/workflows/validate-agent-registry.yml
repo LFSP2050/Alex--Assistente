@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   build:
-    name: TypeScript, security tests and Next.js build
+    name: TypeScript and Next.js build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
