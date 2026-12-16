@@ -64,6 +64,19 @@ async function post(message, cookie) {
   return { status: response.status, body: await response.json() };
 }
 
+async function postCommand(command) {
+  const response = await fetch(baseUrl + "/api/commands", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: baseUrl,
+      "x-forwarded-for": "127.0.0.1",
+    },
+    body: JSON.stringify({ command }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
 before(async () => {
   server = spawn(process.execPath, [
     "node_modules/next/dist/bin/next",
@@ -142,6 +155,13 @@ test("system status remains available without an account", async () => {
   assert.equal(response.body.intent, "status");
   assert.match(response.body.reply, /conectividade real dos serviços não foi verificada/i);
   assert.match(response.body.reply, /não é um teste de ligação/i);
+});
+
+test("command status labels catalogue counts as implementation, not connectivity", async () => {
+  const response = await postCommand("estado do sistema");
+  assert.equal(response.status, 200);
+  assert.equal(response.body.summary.connectivity, "not_checked");
+  assert.match(response.body.statusNote, /conectividade real das contas e serviços não foi testada/i);
 });
 
 test("valid owner Google session passes the conversation gate without calling Gemini", async () => {
