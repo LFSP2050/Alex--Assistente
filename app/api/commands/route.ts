@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
 export const runtime = "nodejs";
@@ -26,9 +24,6 @@ export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
 
-  if (!getGoogleSession(request) && !getTodoistSession(request)) {
-    return NextResponse.json({ error: "Liga primeiro uma conta ao ALEX." }, { status: 401 });
-  }
 
   const limited = enforceRateLimit(request, "commands", 30, 60_000);
   if (limited) return limited;
