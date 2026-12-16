@@ -110,3 +110,12 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 4. Re-run GitHub Actions after every code change and create a fresh Preview only when necessary.
 5. Confirm owner approval of the release candidate, then merge through the agreed PR process.
 6. Verify Production health and the key user journeys after deployment. Keep rollback available.
+
+
+## JARVIS allow-listed execution planner — 16/12/2026
+
+- `lib/orchestrator-core.ts` defines a deterministic allow-list for `model.chat`, `research.search`, `calendar.read`, `agents.list`, `system.status` and `help.show`. All capabilities are explicitly `read_only`.
+- Unknown requests and verbs associated with writes, financial operations, messaging or device control remain ordinary model conversation; they do not dispatch tools or execute actions.
+- `/api/orchestrate` returns the selected capability for traceability. Metered chat/research still requires an authenticated ALEX account; calendar reads require the owner-bound browser Google cookie.
+- Firecrawl research retains the private, owner-scoped, create-only idempotency reservation and the 2-credit reservation against the 25-credit per-task ceiling. Do not remove this gate when changing the planner.
+- Runtime verification of the new planner on a Vercel Preview is still required. Unit and HTTP tests do not prove live provider, Blob, OAuth or schedule behavior.
