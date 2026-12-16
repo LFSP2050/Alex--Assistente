@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chooseModel } from "../lib/model-router.ts";
 
-const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY"];
+const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY", "CLAUDE_ENABLED", "MUSE_ENABLED"];
 const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
 test.after(() => {
@@ -29,6 +29,8 @@ test("coding requests select Claude only when both server settings exist", () =>
   for (const key of keys) delete process.env[key];
   process.env.CLAUDE_API_KEY = "test-only-not-a-real-key";
   process.env.CLAUDE_MODEL = "test-model";
+  assert.equal(chooseModel("Revê a arquitetura da API").provider, "gemini");
+  process.env.CLAUDE_ENABLED = "true";
   assert.equal(chooseModel("Revê a arquitetura da API").provider, "claude");
 });
 
@@ -36,5 +38,7 @@ test("complex reasoning selects Muse only when a server key exists", () => {
   for (const key of keys) delete process.env[key];
   assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "gemini");
   process.env.MODEL_API_KEY = "test-only-not-a-real-key";
+  assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "gemini");
+  process.env.MUSE_ENABLED = "true";
   assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "muse");
 });
