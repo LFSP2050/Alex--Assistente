@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
 export const runtime = "nodejs";
@@ -55,10 +54,6 @@ export async function POST(request: NextRequest) {
     if (typeof body?.message !== "string" || !body.message.trim() || body.message.length > 2_000) {
       return NextResponse.json({ error: "Envia uma mensagem válida (máximo 2.000 caracteres)." }, { status: 400 });
     }
-    if (!getGoogleSession(request) && !getTodoistSession(request)) {
-      return NextResponse.json({ error: "Liga primeiro uma conta ao ALEX para conversar." }, { status: 401 });
-    }
-
     const message = body.message.trim();
     const intent = classify(message);
 
@@ -67,9 +62,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (intent === "research") {
-      if (!getGoogleSession(request)) {
-        return NextResponse.json({ error: "Para pesquisar na Web, liga primeiro o Google ao ALEX." }, { status: 401 });
-      }
       const query = researchQuery(message);
       if (query.length < 3 || query.length > 500) {
         return NextResponse.json({ error: "Indica o tema que queres pesquisar (3 a 500 caracteres)." }, { status: 400 });
@@ -116,6 +108,9 @@ export async function POST(request: NextRequest) {
       if (valid !== session) setSessionCookie(response, valid);
       return response;
     }
+
+    const conversationLimit = enforceRateLimit(request, "orchestrate-gemini", 10, 60_000);
+    if (conversationLimit) return conversationLimit;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "A chave Gemini não está configurada no servidor." }, { status: 500 });
