@@ -101,7 +101,7 @@ export default function JarvisPage() {
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
       const response = await fetch("/api/orchestrate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ message: text, messages: next }),
       });
       const data = await response.json();
