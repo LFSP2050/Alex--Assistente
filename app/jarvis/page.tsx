@@ -190,7 +190,7 @@ export default function JarvisPage() {
             <button type="button" className="control-button secondary" onClick={() => runSafeCommand("estado do sistema")} disabled={busy}>Estado do sistema</button>
             <button type="button" className="control-button secondary" onClick={() => runSafeCommand("ajuda")} disabled={busy}>Ajuda</button>
           </div>
-          <p className="voice-notice" role="status">{voiceNotice}</p>
+          <p className="jarvis-voice-notice" role="status">{voiceNotice}</p>
           <section className="jarvis-chat">
             <div className="chat-heading"><div><div className="jarvis-kicker">CANAL SEGURO</div><h2>Conversa com ALEX</h2></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
             <div className="jarvis-messages" aria-live="polite">
