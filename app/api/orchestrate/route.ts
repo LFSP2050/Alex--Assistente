@@ -20,6 +20,7 @@ function classify(text: string): Intent {
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
   if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
+  if (/\b(tarefas|todoist|lista de tarefas|tarefas pendentes)\b/.test(value)) return "todoist";
   if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
   return "conversation";
 }
