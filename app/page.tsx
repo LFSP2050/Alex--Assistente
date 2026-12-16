@@ -7,6 +7,18 @@ import AgentRegistry from "./components/AgentRegistry";
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
 type RescheduleAlert={taskId:string;title:string;previousDue:string;firstDetectedAt:string;lastDetectedAt:string;};
+async function prepareConfirmedAction(action: string, payload: Record<string, unknown>): Promise<string | null> {
+  const response = await fetch("/api/actions/prepare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, payload }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação.");
+  if (!window.confirm(String(data.summary || "Confirmas esta ação?"))) return null;
+  return typeof data.confirmationToken === "string" ? data.confirmationToken : null;
+}
+
 
 const areas=[
   ["◷","Agenda","Compromissos e turnos","Google Calendar"],
@@ -127,13 +139,13 @@ export default function Home(){
   async function loadTasks(){try{const res=await fetch("/api/tasks",{cache:"no-store"});const data=await res.json();if(res.ok)setTasks(data.tasks||[]);}catch{}}
   async function loadTodoist(){try{const status=await fetch("/api/todoist/status",{cache:"no-store"});if(!status.ok){setTodoistConnected(false);setTodoistTasks([]);setRescheduleAlerts([]);return;}const data=await fetch("/api/todoist/tasks",{cache:"no-store"});const result=await data.json();if(data.ok){setTodoistConnected(true);setTodoistTasks(result.tasks||[]);const alerts=await fetch("/api/todoist/reschedule-alerts",{cache:"no-store"});const alertData=await alerts.json().catch(()=>({}));if(alerts.ok)setRescheduleAlerts(alertData.alerts||[]);}}catch{setTodoistConnected(false);}}
   useEffect(()=>{void loadCalendar();void loadTasks();void loadTodoist();},[]);
-  async function createTodoistTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTodoistBusy(true);setCalendarError("");try{const res=await fetch("/api/todoist/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:todoistTitle,dueString:todoistDue||undefined})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa no Todoist.");setTodoistTitle("");setTodoistDue("");await loadTodoist();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa no Todoist.");}finally{setTodoistBusy(false);}}
-  async function createTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTaskBusy(true);setCalendarError("");try{const res=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:taskTitle,category:taskCategory,due:new Date(taskDue).toISOString()})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa.");setTaskTitle("");setTaskDue("");await loadTasks();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa.");}finally{setTaskBusy(false);}}
+  async function createTodoistTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTodoistBusy(true);setCalendarError("");try{const payload={content:todoistTitle,...(todoistDue?{dueString:todoistDue}:{})};const confirmationToken=await prepareConfirmedAction("todoist.create",payload);if(!confirmationToken)return;const res=await fetch("/api/todoist/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa no Todoist.");setTodoistTitle("");setTodoistDue("");await loadTodoist();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa no Todoist.");}finally{setTodoistBusy(false);}}
+  async function createTask(e:FormEvent<HTMLFormElement>){e.preventDefault();setTaskBusy(true);setCalendarError("");try{const payload={title:taskTitle,category:taskCategory,due:new Date(taskDue).toISOString()};const confirmationToken=await prepareConfirmedAction("task.create",payload);if(!confirmationToken)return;const res=await fetch("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar a tarefa.");setTaskTitle("");setTaskDue("");await loadTasks();}catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar tarefa.");}finally{setTaskBusy(false);}}
 
   async function completeTask(taskId:string){
     setCalendarError("");
     try{
-      const res=await fetch("/api/tasks/"+encodeURIComponent(taskId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"completed"})});
+      const confirmationToken=await prepareConfirmedAction("task.complete",{taskId,status:"completed"});if(!confirmationToken)return;const res=await fetch("/api/tasks/"+encodeURIComponent(taskId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"completed",confirmationToken})});
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível concluir a tarefa.");
       await loadTasks();
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao concluir tarefa.");}
@@ -157,7 +169,7 @@ export default function Home(){
   async function createEvent(e:FormEvent<HTMLFormElement>){
     e.preventDefault();setCalendarError("");
     try{
-      const res=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({summary,start:new Date(start).toISOString(),end:new Date(end).toISOString()})});
+      const payload={summary,start:new Date(start).toISOString(),end:new Date(end).toISOString()};const confirmationToken=await prepareConfirmedAction("calendar.create",payload);if(!confirmationToken)return;const res=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível criar o evento.");
       setSummary("");setStart("");setEnd("");await loadCalendar();
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao criar evento.");}
@@ -171,7 +183,7 @@ export default function Home(){
   async function saveEdit(eventId:string){
     setCalendarError("");
     try{
-      const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({summary:editSummary,start:editStart?new Date(editStart).toISOString():undefined,end:editEnd?new Date(editEnd).toISOString():undefined})});
+      const payload={eventId,summary:editSummary,...(editStart?{start:new Date(editStart).toISOString()}:{}),...(editEnd?{end:new Date(editEnd).toISOString()}:{})};const confirmationToken=await prepareConfirmedAction("calendar.update",payload);if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível editar o evento.");
       setEditing(null);await loadCalendar();
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao editar evento.");}
@@ -179,7 +191,7 @@ export default function Home(){
   async function deleteEvent(eventId:string){
     setCalendarError("");
     try{
-      const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE"});
+      const confirmationToken=await prepareConfirmedAction("calendar.delete",{eventId});if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmationToken})});
       const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||"Não foi possível eliminar o evento.");
       setEvents(current=>current.filter(event=>event.id!==eventId));
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao eliminar evento.");}

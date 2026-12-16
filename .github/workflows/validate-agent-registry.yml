@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - feature/agent-registry
+      - feature/alex-jarvis-interface
+      - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
+      - security/enable-banking-owner-bound
   pull_request:
     branches:
       - main
+      - feature/alex-jarvis-interface
+      - fix/preview-google-session-persistence
+      - security/hardening-api-boundaries
+      - security/enable-banking-owner-bound
 permissions:
   contents: read
 jobs:
@@ -69,5 +76,11 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test confirmation token security and replay protection
+        run: node --experimental-strip-types --test tests/action-confirmation.test.mjs
+      - name: Test Enable Banking security helpers and HTTP handlers
+        run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Build application
         run: npm run build
+      - name: Test orchestrator authentication and HTTP boundaries
+        run: node --experimental-strip-types --test tests/orchestrate.integration.test.mjs

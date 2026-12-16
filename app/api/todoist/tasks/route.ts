@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
@@ -22,13 +23,23 @@ export async function POST(request: NextRequest) {
   const session = await getTodoistSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
-    const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown };
+    const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown; confirmationToken?: unknown };
     const content = typeof body.content === "string" ? body.content.trim().slice(0, 500) : "";
     if (!content) return NextResponse.json({ error: "Escreve o nome da tarefa." }, { status: 400 });
     const payload: Record<string, unknown> = { content };
-    if (typeof body.projectId === "string" && body.projectId) payload.project_id = body.projectId;
+    if (typeof body.projectId === "string" && body.projectId.trim()) payload.project_id = body.projectId.trim();
     if (typeof body.dueString === "string" && body.dueString.trim()) payload.due_string = body.dueString.trim();
     if (typeof body.priority === "string" && ["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
+    const confirmationPayload = {
+      content,
+      ...(typeof body.projectId === "string" && body.projectId.trim() ? { projectId: body.projectId.trim() } : {}),
+      ...(typeof body.dueString === "string" && body.dueString.trim() ? { dueString: body.dueString.trim() } : {}),
+      ...(typeof body.priority === "string" && ["p1", "p2", "p3", "p4"].includes(body.priority) ? { priority: body.priority } : {}),
+    };
+    let confirmed = false;
+    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.create", confirmationPayload, session.owner_email.toLowerCase()); }
+    catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
+    if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const { data } = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(payload) });
     return NextResponse.json({ task: data }, { status: 201 });
   } catch (error) {
