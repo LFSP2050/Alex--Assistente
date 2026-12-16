@@ -32,7 +32,7 @@ export default function FirecrawlSearch() {
   return <section className="calendar" id="firecrawl">
     <div className="eyebrow">PESQUISA WEB</div>
     <div className="calendar-heading"><h2>Firecrawl</h2><span className="connected">● API configurada</span></div>
-    <p className="footnote">Pesquisa na web através do Firecrawl. Cada pesquisa devolve até 10 resultados e custa aproximadamente 2 créditos. Não recolhe o conteúdo integral das páginas.</p>
+    <p className="footnote">Pesquisa na web através do Firecrawl. Cada pesquisa devolve até 10 resultados e custa 2 créditos por cada 10 resultados. Cada tarefa executa uma única pesquisa, pelo que fica limitada a 2 créditos, abaixo do teto de 25. Não recolhe o conteúdo integral das páginas.</p>
     <form className="event-form" onSubmit={search}>
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder="O que queres pesquisar na web?" aria-label="Pesquisa Firecrawl" minLength={3} maxLength={500} required />
       <button disabled={busy || query.trim().length < 3}>{busy ? "A pesquisar…" : "Pesquisar ↗"}</button>
@@ -42,6 +42,6 @@ export default function FirecrawlSearch() {
     {results.length > 0 && <div className="event-list">{results.map((result, index) => <article className="event" key={result.url + index}>
       <div><h3>{result.title}</h3>{result.description && <p>{result.description}</p>}<a className="connect" href={result.url} target="_blank" rel="noreferrer">Abrir fonte ↗</a></div>
     </article>)}</div>}
-    <p className="footnote">Limite de segurança: esta ação consome no máximo 2 créditos por pesquisa, abaixo do limite de 25 créditos por tarefa. Se uma tarefa futura exigir mais de 25 créditos, o ALEX deverá pedir autorização antes de continuar.</p>
+    <p className="footnote">Limite de segurança: cada tarefa de pesquisa executa uma única chamada, reservando 2 créditos antes de contactar o Firecrawl. O teto de 25 créditos por tarefa não pode ser atingido neste modo.</p>
   </section>;
 }
