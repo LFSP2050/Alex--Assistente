@@ -60,11 +60,12 @@ export function issueActionConfirmation(action: ConfirmableAction, payload: unkn
  * its nonce using a create-only private Blob write. If storage is unavailable,
  * the operation fails closed. A token can authorize at most one write attempt.
  */
-export async function consumeActionConfirmation(
+export async function consumeActionConfirmationWithStore(
   token: unknown,
   action: ConfirmableAction,
   payload: unknown,
   owner: string,
+  createOnly: (path: string, value: string) => Promise<void>,
 ): Promise<boolean> {
   if (typeof token !== "string" || token.length > 4096 || !owner) return false;
   const [encoded, suppliedSignature, extra] = token.split(".");
@@ -91,11 +92,22 @@ export async function consumeActionConfirmation(
   ) return false;
 
   const path = "alex/private/action-confirmations/used/" + claims.nonce + ".json";
-  await put(path, JSON.stringify({ usedAt: new Date().toISOString(), action }), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: false,
-    contentType: "application/json",
-  });
+  await createOnly(path, JSON.stringify({ usedAt: new Date().toISOString(), action }));
   return true;
+}
+
+export async function consumeActionConfirmation(
+  token: unknown,
+  action: ConfirmableAction,
+  payload: unknown,
+  owner: string,
+): Promise<boolean> {
+  return consumeActionConfirmationWithStore(token, action, payload, owner, async (path, value) => {
+    await put(path, value, {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      contentType: "application/json",
+    });
+  });
 }
