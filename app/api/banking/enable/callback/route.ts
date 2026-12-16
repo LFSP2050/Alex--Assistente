@@ -4,6 +4,7 @@ import type { BankingOAuthState } from "@/lib/banking-security";
 import {
   bankingOwnerSessionPath,
   bankingStateClaimPath,
+  completeBankingCallback,
   isValidBankingOAuthState,
 } from "@/lib/banking-security";
 import { enableBankingFetch } from "@/lib/enable-banking";
@@ -43,51 +44,65 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const sessionPath = bankingOwnerSessionPath(owner.sub);
-    const existing = await get(sessionPath, { access: "private", useCache: false });
-    if (existing) return redirect("/?banking_error=bank_already_connected");
-
-    // Create-only claim makes a callback state usable once, including across serverless instances.
-    await put(bankingStateClaimPath(state!), JSON.stringify({
-      sealed: seal({ ownerSub: owner.sub, claimedAt: new Date().toISOString() }),
-    }), {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: false,
-      contentType: "application/json",
+    const outcome = await completeBankingCallback(owner, state!, code!, {
+      hasOwnerSession: async (currentOwner) => {
+        const existing = await get(bankingOwnerSessionPath(currentOwner.sub), {
+          access: "private",
+          useCache: false,
+        });
+        return Boolean(existing);
+      },
+      claimState: async (currentState, currentOwner) => {
+        await put(
+          bankingStateClaimPath(currentState),
+          JSON.stringify({
+            sealed: seal({
+              ownerSub: currentOwner.sub,
+              claimedAt: new Date().toISOString(),
+            }),
+          }),
+          {
+            access: "private",
+            addRandomSuffix: false,
+            allowOverwrite: false,
+            contentType: "application/json",
+          },
+        );
+      },
+      exchangeCode: async (authorizationCode) =>
+        enableBankingFetch("/sessions", {
+          method: "POST",
+          body: JSON.stringify({ code: authorizationCode }),
+        }),
+      saveOwnerSession: async (currentOwner, session) => {
+        await put(
+          bankingOwnerSessionPath(currentOwner.sub),
+          JSON.stringify({
+            sealed: seal({
+              ownerSub: currentOwner.sub,
+              ownerEmail: currentOwner.email,
+              session_id: session.session_id,
+              accounts: session.accounts,
+              aspsp: session.aspsp,
+              savedAt: new Date().toISOString(),
+            }),
+          }),
+          {
+            access: "private",
+            addRandomSuffix: false,
+            allowOverwrite: false,
+            contentType: "application/json",
+          },
+        );
+      },
     });
 
-    const session = await enableBankingFetch("/sessions", {
-      method: "POST",
-      body: JSON.stringify({ code }),
-    });
-    if (
-      typeof session?.session_id !== "string" ||
-      session.session_id.length < 1 ||
-      session.session_id.length > 512 ||
-      !Array.isArray(session?.accounts) ||
-      session.accounts.length > 100
-    ) {
+    if (outcome === "already_connected") {
+      return redirect("/?banking_error=bank_already_connected");
+    }
+    if (outcome === "invalid_session") {
       return redirect("/?banking_error=invalid_bank_session");
     }
-
-    // The owner-scoped record is create-only: a second authorization cannot silently replace it.
-    await put(sessionPath, JSON.stringify({
-      sealed: seal({
-        ownerSub: owner.sub,
-        ownerEmail: owner.email,
-        session_id: session.session_id,
-        accounts: session.accounts,
-        aspsp: session.aspsp,
-        savedAt: new Date().toISOString(),
-      }),
-    }), {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: false,
-      contentType: "application/json",
-    });
-
     return redirect("/?banking=connected");
   } catch {
     return redirect("/?banking_error=secure_connection_failed");
