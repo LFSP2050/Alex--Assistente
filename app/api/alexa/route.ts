@@ -179,7 +179,7 @@ async function getNextEvent(session: NonNullable<Awaited<ReturnType<typeof getPe
   const start = eventStart(next), title = typeof next.summary === "string" && next.summary.trim() ? next.summary.trim() : "Compromisso sem título";
   if (!start) return "Não encontrei próximos compromissos no teu calendário para os próximos trinta dias.";
   if (!next.start?.dateTime) return "O teu próximo compromisso é " + title + ", durante todo o dia " + start + ".";
-  const date = new Intl.DateTimeFormat("pt-PT", { timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(start));
+  const date = new Intl.DateTimeFormat("pt-PT", { timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(String(start)));
   return "O teu próximo compromisso é " + title + ", " + date + " às " + spokenTime(start) + ".";
 }
 
