@@ -11,6 +11,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
 permissions:
