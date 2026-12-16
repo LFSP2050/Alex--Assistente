@@ -5,9 +5,11 @@ on:
     branches:
       - feature/agent-registry
       - security/hardening-api-boundaries
+      - security/enable-banking-owner-bound
   pull_request:
     branches:
       - main
+      - security/hardening-api-boundaries
 permissions:
   contents: read
 jobs:
