@@ -97,8 +97,8 @@ export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession = await getPersistentTodoistSession();
-    if (!googleSession || !todoistSession) {
-      console.info("ALEX cross-app rescheduler skipped", { googleConnected: Boolean(googleSession), todoistConnected: Boolean(todoistSession) });
+    if (!googleSession) {
+      console.info("ALEX rescheduler skipped: Google Calendar is not connected.");
       return;
     }
 
@@ -106,7 +106,7 @@ export const POST = handleSchedule(async () => {
     const calendar = await loadCalendarEvents(googleSession);
     googleSession = calendar.session;
 
-    // Keep the original ALEX calendar-task rescheduler active for legacy reminder blocks.
+    // Legacy ALEX calendar tasks can be rescheduled with Google Calendar alone.
     const legacyOverdue = calendar.events.filter(event =>
       event.extendedProperties?.private?.alexTask === "true" &&
       event.extendedProperties?.private?.alexTaskStatus !== "completed" &&
@@ -141,7 +141,10 @@ export const POST = handleSchedule(async () => {
       legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
     }
 
-    const todoist = await loadTodoistTasks(todoistSession);
+    // Todoist is optional: its absence must not disable Google Calendar task recovery.
+    const todoist = todoistSession
+      ? await loadTodoistTasks(todoistSession)
+      : { session: null, tasks: [] as any[] };
     todoistSession = todoist.session;
 
     const overdue = todoist.tasks
@@ -170,10 +173,12 @@ export const POST = handleSchedule(async () => {
       });
     }
 
-    await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    if (todoistSession) await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
-    console.info("ALEX cross-app task rescheduler completed", {
+    console.info("ALEX task rescheduler completed", {
       calendarEvents: calendar.events.length,
+      googleCalendarConnected: true,
+      todoistConnected: Boolean(todoistSession),
       legacyCalendarOverdue: legacyOverdue.length,
       legacyCalendarRescheduled: legacyMoved,
       legacyCalendarNoSlot: legacySkipped.length,
@@ -183,7 +188,7 @@ export const POST = handleSchedule(async () => {
       noSlot: skipped.length,
     });
   } catch (error) {
-    console.error("ALEX cross-app task rescheduler failed", error);
+    console.error("ALEX task rescheduler failed", error);
     throw error;
   }
 });
