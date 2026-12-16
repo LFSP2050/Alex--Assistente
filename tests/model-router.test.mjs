@@ -32,9 +32,9 @@ test("coding requests select Claude only when both server settings exist", () =>
   assert.equal(chooseModel("Revê a arquitetura da API").provider, "claude");
 });
 
-test("multimodal requests select Muse only when a server key exists", () => {
+test("complex reasoning selects Muse only when a server key exists", () => {
   for (const key of keys) delete process.env[key];
-  assert.equal(chooseModel("Analisa esta imagem").provider, "gemini");
+  assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "gemini");
   process.env.MODEL_API_KEY = "test-only-not-a-real-key";
   assert.equal(chooseModel("Analisa esta imagem").provider, "muse");
 });
