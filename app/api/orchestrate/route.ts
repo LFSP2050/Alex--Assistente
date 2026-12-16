@@ -4,6 +4,7 @@ import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, se
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
+import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,12 +66,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Metered upstream services must never be callable without an authenticated ALEX account.
+    let researchOwner: string | null = null;
     if (intent === "research" || intent === "conversation") {
       const googleSession = getGoogleSession(request);
       const todoistSession = getTodoistSession(request);
       if (!googleSession && !todoistSession) {
         return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist ao ALEX para utilizar a conversa e a pesquisa." }, { status: 401 });
       }
+      researchOwner = googleSession?.sub || todoistSession?.owner_email || null;
     }
 
     if (intent === "research") {
@@ -82,6 +85,12 @@ export async function POST(request: NextRequest) {
       if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
       const researchLimit = enforceRateLimit(request, "orchestrate-research", 5, 60_000);
       if (researchLimit) return researchLimit;
+      let reservation;
+      try {
+        reservation = await reserveFirecrawlSearch(researchOwner || "");
+      } catch {
+        return NextResponse.json({ error: "Não foi possível reservar o orçamento Firecrawl em armazenamento seguro. A pesquisa foi bloqueada sem contactar o fornecedor." }, { status: 503 });
+      }
       const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
@@ -99,7 +108,7 @@ export async function POST(request: NextRequest) {
       const reply = results.length
         ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
         : "A pesquisa não devolveu resultados para: " + query;
-      return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: 2, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: reservation.reservedCredits, taskCreditLimit: reservation.taskLimit, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (intent === "calendar") {
