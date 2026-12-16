@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowedOwnerEmail, clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, isAllowedOwnerEmail, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "google-oauth-callback", 10, 60_000); if (limited) return limited;
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
