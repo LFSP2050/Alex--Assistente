@@ -10,9 +10,12 @@ export async function POST(request: NextRequest) {
   const session = getGoogleSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {
-    await savePersistentGoogleSession(session);
+    const persistent = await savePersistentGoogleSession(session);
+    if (!persistent) {
+      return NextResponse.json({ error: "A persistência da ligação só está disponível nos ambientes Vercel Preview e Production.", persistent: false }, { status: 503 });
+    }
     return NextResponse.json({ ok: true, persistent: true });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível guardar a ligação segura." }, { status: 502 });
+  } catch {
+    return NextResponse.json({ error: "Não foi possível guardar a ligação segura no armazenamento privado.", persistent: false }, { status: 502 });
   }
 }
