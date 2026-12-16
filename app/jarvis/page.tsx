@@ -18,21 +18,40 @@ export default function JarvisPage() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [error, setError] = useState("");
+  const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
+  const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => {
-    recognition.current?.stop();
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  useEffect(() => {
+    const loadVoice = () => {
+      const voices = window.speechSynthesis?.getVoices() || [];
+      const preferred = voices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
+        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"));
+      setPortugueseVoice(preferred || null);
+    };
+    loadVoice();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
+    return () => {
+      recognition.current?.stop();
+      window.speechSynthesis?.cancel();
+      window.speechSynthesis?.removeEventListener?.("voiceschanged", loadVoice);
+    };
   }, []);
 
   function startListening() {
     const w = window as any;
     const Recognition = w.SpeechRecognition || w.webkitSpeechRecognition;
+    setError("");
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+
     if (!Recognition) {
-      setError("O reconhecimento de voz não está disponível neste navegador. Podes continuar por texto.");
+      setVoiceNotice("Ditado por voz: toca no campo de mensagem e usa o microfone do teclado do iPhone. Depois carrega em Enviar.");
+      inputRef.current?.focus();
       return;
     }
-    setError("");
+
     const instance: SpeechRecognitionLike = new Recognition();
     instance.lang = "pt-PT";
     instance.interimResults = false;
@@ -40,13 +59,26 @@ export default function JarvisPage() {
     instance.onresult = (event) => {
       const transcript = Array.from(event.results as ArrayLike<any>)
         .map((result: any) => result[0]?.transcript || "").join(" ").trim();
-      if (transcript) setInput((current) => current ? current + " " + transcript : transcript);
+      if (transcript) {
+        setInput((current) => current ? current + " " + transcript : transcript);
+        setVoiceNotice("Ditado captado · confirma o texto e carrega em Enviar.");
+      }
     };
-    instance.onerror = () => { setListening(false); setError("Não foi possível captar a voz. Verifica a permissão do microfone."); };
+    instance.onerror = () => {
+      setListening(false);
+      setVoiceNotice("Não foi possível captar diretamente. Usa o microfone do teclado do iPhone.");
+      setError("Verifica a permissão do microfone ou utiliza o ditado do teclado.");
+    };
     instance.onend = () => setListening(false);
     recognition.current = instance;
-    try { instance.start(); setListening(true); }
-    catch { setListening(false); setError("O microfone já está a ser utilizado. Tenta novamente."); }
+    try {
+      instance.start();
+      setListening(true);
+      setVoiceNotice("A ouvir em português de Portugal…");
+    } catch {
+      setListening(false);
+      setError("O microfone já está a ser utilizado. Tenta novamente.");
+    }
   }
 
   function speak(text: string) {
@@ -54,7 +86,9 @@ export default function JarvisPage() {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "pt-PT";
+    if (portugueseVoice) utterance.voice = portugueseVoice;
     utterance.rate = 1;
+    utterance.pitch = 1;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
@@ -79,9 +113,9 @@ export default function JarvisPage() {
           agent.name + ": implementação " + agent.implementation + " · ligação prevista: " + agent.connection + " · conectividade não verificada · permissões: " + agent.permissions
         ).join("\n");
       } else if (data.command === "status") {
-        reply = "Catálogo ALEX (estado de implementação, não de ligação): " + data.summary.total + " agentes; " + data.summary.active + " com implementação ativa; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\\n" +
-          String(data.statusNote || "A conectividade real dos serviços não foi verificada.") + "\\n\\n" +
-          (data.agents || []).map((agent: any) => agent.name + " — implementação " + agent.implementation + " · conectividade não verificada").join("\\n");
+        reply = "Catálogo ALEX (estado de implementação, não de ligação): " + data.summary.total + " agentes; " + data.summary.active + " com implementação ativa; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\n" +
+          String(data.statusNote || "A conectividade real dos serviços não foi verificada.") + "\n\n" +
+          (data.agents || []).map((agent: any) => agent.name + " — implementação " + agent.implementation + " · conectividade não verificada").join("\n");
       } else if (data.status === "not_enabled") {
         reply = data.message;
       }
@@ -131,7 +165,7 @@ export default function JarvisPage() {
         </aside>
         <section className="jarvis-main" id="console">
           <div className="jarvis-heading">
-            <div><div className="jarvis-kicker">INTERFACE DE COMANDO E CONTROLO</div><h1>À tua disposição.</h1><p>Conversação por voz e texto · Português (Portugal)</p></div>
+            <div><div className="jarvis-kicker">INTERFACE DE COMANDO E CONTROLO</div><h1>À tua disposição.</h1><p>Voz natural e texto · Português (Portugal)</p></div>
             <a className="back-link" href="/">Painel clássico ↗</a>
           </div>
           <section className="reactor-panel">
@@ -140,7 +174,7 @@ export default function JarvisPage() {
               <div className="reactor-ring ring-one" /><div className="reactor-ring ring-two" />
               <div className="reactor-center"><span>A</span><small>{listening ? "A OUVIR" : speaking ? "A RESPONDER" : busy ? "A PROCESSAR" : "ALEX"}</small></div>
             </div>
-            <div className="reactor-caption"><span className="pulse-dot" /> {listening ? "Microfone ativo" : speaking ? "Resposta de voz ativa" : busy ? "A processar pedido" : "Interface pronta · estado dos serviços não verificado"}</div>
+            <div className="reactor-caption"><span className="pulse-dot" /> {listening ? "Microfone ativo" : speaking ? "Resposta de voz ativa" : busy ? "A processar pedido" : "Interface pronta · conectividade dos serviços não verificada"}</div>
           </section>
           <div className="jarvis-controls">
             <button type="button" className={listening ? "control-button active" : "control-button"} onClick={() => listening ? recognition.current?.stop() : startListening()} disabled={busy}>
@@ -156,21 +190,22 @@ export default function JarvisPage() {
             <button type="button" className="control-button secondary" onClick={() => runSafeCommand("estado do sistema")} disabled={busy}>Estado do sistema</button>
             <button type="button" className="control-button secondary" onClick={() => runSafeCommand("ajuda")} disabled={busy}>Ajuda</button>
           </div>
+          <p className="voice-notice" role="status">{voiceNotice}</p>
           <section className="jarvis-chat">
-            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL SEGURO</div><h2>Conversa com ALEX</h2></div><span>ENCRIPTAÇÃO DA SESSÃO A CARGO DO SERVIDOR</span></div>
+            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL SEGURO</div><h2>Conversa com ALEX</h2></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
             <div className="jarvis-messages" aria-live="polite">
-              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve uma mensagem ou utiliza o microfone para começar.</p></div> : messages.map((message, index) => (
+              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Carrega no botão de voz ou escreve uma mensagem para começar.</p></div> : messages.map((message, index) => (
                 <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p></article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
             {error && <p className="jarvis-error" role="alert">{error}</p>}
             <form className="jarvis-composer" onSubmit={send}>
-              <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve um comando para o ALEX…" aria-label="Mensagem para o ALEX" />
+              <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve ou dita uma mensagem para o ALEX…" aria-label="Mensagem para o ALEX" />
               <button type="submit" disabled={busy || !input.trim()}>ENVIAR ↗</button>
             </form>
           </section>
-          <div className="jarvis-notice"><strong>Autonomia elevada, com limites de segurança.</strong> Esta versão permite conversar por voz e texto, pesquisar na Web e consultar a agenda. Ainda não executa alterações em tarefas ou eventos, ações financeiras nem comandos em dispositivos; essas capacidades serão ligadas gradualmente, com permissões específicas e confirmação para operações sensíveis.</div>
+          <div className="jarvis-notice"><strong>Voz com custos controlados.</strong> O áudio é captado pelo navegador quando a função está disponível; no Safari do iPhone, se o reconhecimento direto não estiver disponível, utiliza o microfone de ditado do teclado. As respostas são lidas pela voz do dispositivo. O texto segue pela sessão autenticada e pelas proteções já existentes do ALEX. Não é ativado nenhum serviço de voz pago.</div>
         </section>
       </div>
     </main>
