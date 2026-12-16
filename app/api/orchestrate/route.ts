@@ -4,13 +4,13 @@ import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, se
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
-import { createExecutionPlan } from "@/lib/orchestrator-core";
+import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 
-function agentReply(intent: Intent) {
+function agentReply(intent: OrchestratorIntent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
     name + ": " + implementation + " · " + connection + " · " + permissions
   );
