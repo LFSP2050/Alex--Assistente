@@ -4,6 +4,20 @@
       "invocationName": "assistente alex",
       "intents": [
         {
+          "name": "PairALEXIntent",
+          "slots": [
+            {
+              "name": "pairingCode",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "associa o alex com o meu código {pairingCode}",
+            "o meu código de associação é {pairingCode}",
+            "associa este echo ao alex com o código {pairingCode}"
+          ]
+        },
+        {
           "name": "GetTodayPlanIntent",
           "slots": [],
           "samples": [
