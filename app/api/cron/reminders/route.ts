@@ -21,6 +21,7 @@ async function loadEvents(initial: any) {
     pageToken = result.data?.nextPageToken || "";
     if (!pageToken) break;
   }
+  if (pageToken) throw new Error("ALEX reminders: Google Calendar pagination limit reached; refusing to process an incomplete event list.");
   return { session, events };
 }
 
@@ -36,6 +37,7 @@ async function loadTasks(initial: any) {
     cursor = result.data?.next_cursor || "";
     if (!cursor) break;
   }
+  if (cursor) throw new Error("ALEX reminders: Todoist pagination limit reached; refusing to process an incomplete task list.");
   return { session, tasks };
 }
 
