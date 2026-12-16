@@ -334,13 +334,13 @@ export default function Home(){
 
       <section className="chat" id="chat">
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
-        <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Gemini ligado</span></div>
+        <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Modelo selecionado automaticamente</span></div>
         <div className="conversation">
           {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p></div>)}
           {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
-        <p className="footnote">O ALEX utiliza Gemini. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
+        <p className="footnote">O ALEX seleciona automaticamente o modelo disponível. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
       </section>
     </section>
   </main>
