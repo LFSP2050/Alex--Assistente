@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chooseModel } from "../lib/model-router.ts";
+
+const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY"];
+const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+
+test.after(() => {
+  for (const key of keys) {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  }
+});
+
+test("general requests use Gemini", () => {
+  for (const key of keys) delete process.env[key];
+  assert.equal(chooseModel("Olá, como estás?").provider, "gemini");
+});
+
+test("coding requests stay on Gemini when Claude is not configured", () => {
+  for (const key of keys) delete process.env[key];
+  const choice = chooseModel("Ajuda-me a corrigir este bug em TypeScript");
+  assert.equal(choice.provider, "gemini");
+  assert.equal(choice.task, "coding");
+  assert.equal(choice.configured, false);
+});
+
+test("coding requests select Claude only when both server settings exist", () => {
+  for (const key of keys) delete process.env[key];
+  process.env.CLAUDE_API_KEY = "test-only-not-a-real-key";
+  process.env.CLAUDE_MODEL = "test-model";
+  assert.equal(chooseModel("Revê a arquitetura da API").provider, "claude");
+});
+
+test("multimodal requests select Muse only when a server key exists", () => {
+  for (const key of keys) delete process.env[key];
+  assert.equal(chooseModel("Analisa esta imagem").provider, "gemini");
+  process.env.MODEL_API_KEY = "test-only-not-a-real-key";
+  assert.equal(chooseModel("Analisa esta imagem").provider, "muse");
+});
