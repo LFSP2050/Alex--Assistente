@@ -1,5 +1,6 @@
 import { get, put } from "@vercel/blob";
 import { sendPushNotification } from "@/lib/push-notifications";
+import { seal, unseal } from "@/lib/google-auth";
 
 type SentReminder = { key: string; sentAt: string };
 const BLOB_PATH = "alex/private/push-reminders-sent.json";
@@ -11,12 +12,13 @@ async function readSent(): Promise<SentReminder[]> {
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
     const data = JSON.parse(await new Response(result.stream).text());
-    return Array.isArray(data.sent) ? data.sent.filter((item: any) => typeof item?.key === "string" && typeof item?.sentAt === "string") : [];
+    const decoded = typeof data.sealed === "string" ? unseal<SentReminder[]>(data.sealed) : data.sent;
+    return Array.isArray(decoded) ? decoded.filter((item: any) => typeof item?.key === "string" && typeof item?.sentAt === "string") : [];
   } catch { return []; }
 }
 
 async function writeSent(sent: SentReminder[]) {
-  await put(BLOB_PATH, JSON.stringify({ sent, updatedAt: new Date().toISOString() }), {
+  await put(BLOB_PATH, JSON.stringify({ sealed: seal(sent), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
