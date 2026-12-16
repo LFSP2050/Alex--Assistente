@@ -5,11 +5,13 @@ on:
     branches:
       - feature/agent-registry
       - feature/alex-jarvis-interface
+      - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
   pull_request:
     branches:
       - main
+      - feature/alex-jarvis-interface
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
