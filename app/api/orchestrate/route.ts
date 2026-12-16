@@ -19,8 +19,8 @@ function classify(text: string): Intent {
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
-  if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
   if (/\b(tarefas|todoist|lista de tarefas|tarefas pendentes)\b/.test(value)) return "todoist";
+  if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
   if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
   return "conversation";
 }
@@ -128,10 +128,10 @@ export async function POST(request: NextRequest) {
       const tasks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
       const openTasks = tasks.filter((task: any) => !task.is_completed && !task.checked && !task.is_deleted);
       const reply = openTasks.length
-        ? "Tarefas pendentes no Todoist (" + openTasks.length + "):\\n" + openTasks.slice(0, 25).map((task: any) => {
+        ? "Tarefas pendentes no Todoist (" + openTasks.length + "):\n" + openTasks.slice(0, 25).map((task: any) => {
             const due = task.due?.datetime || task.due?.date;
             return "• " + String(task.content || "Tarefa sem título").slice(0, 180) + (due ? " — prazo: " + due : "");
-          }).join("\\n")
+          }).join("\n")
         : "Não encontrei tarefas pendentes no Todoist.";
       const response = NextResponse.json({ reply, agent: "Todoist", intent, resultCount: openTasks.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
       if (valid !== session) setTodoistSessionCookie(response, valid);
