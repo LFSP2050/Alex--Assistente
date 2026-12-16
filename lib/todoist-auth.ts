@@ -37,7 +37,7 @@ export function createTodoistAuthorization() {
   const url = new URL("https://app.todoist.com/oauth/authorize");
   url.search = new URLSearchParams({
     client_id: TODOIST_CLIENT_ID,
-    scope: "data:read_write",
+    scope: "data:read",
     state,
     response_type: "code",
     redirect_uri: todoistRedirectUri(),
