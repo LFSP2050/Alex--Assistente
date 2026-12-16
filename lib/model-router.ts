@@ -68,7 +68,7 @@ export async function callSelectedModel(input: {
   }
 
   const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("Gemini não configurado.");
+  if (!key) throw new Error("A chave Gemini não está configurada no servidor.");
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },
