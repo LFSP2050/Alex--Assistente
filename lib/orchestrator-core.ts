@@ -17,6 +17,7 @@ export type ExecutionPlan = {
  */
 export function classifyIntent(text: string): OrchestratorIntent {
   const value = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (/\b(cria|criar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|marca|marcar|move|mover|reagenda|reagendar|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar)\b/.test(value)) return "conversation";
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
