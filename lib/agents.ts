@@ -31,7 +31,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["interpretar pedidos", "coordenar agentes", "responder ao utilizador"],
     permissions: "read",
     endpoint: "/api/chat",
-    notes: "O encaminhamento automático para agentes ainda não está ativo."
+    notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda; ações de escrita permanecem desativadas."
   },
   {
     id: "gemini",
@@ -54,7 +54,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "A pesquisa está disponível no painel; ainda não está encaminhada automaticamente pelo chat."
+    notes: "Encaminhado pelo orquestrador para pedidos explícitos de pesquisa pública; apenas leitura."
   },
   {
     id: "tinyfish",
