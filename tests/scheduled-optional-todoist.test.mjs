@@ -10,7 +10,7 @@ test("Todoist read failures do not suppress Google Calendar push reminders", asy
 
   assert.ok(skipped >= 0, "the optional Todoist failure must be logged");
   assert.ok(send > skipped, "Google Calendar push reminders must continue after a Todoist failure");
-  assert.match(source, /catch \(error\) \{[\s\S]*?ALEX Todoist reminders skipped/);
+  assert.match(source, /runOptionalProvider\([\s\S]*?ALEX Todoist reminders skipped/);
 });
 
 test("Todoist read failures do not prevent Google Calendar task recovery", async () => {
