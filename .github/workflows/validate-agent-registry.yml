@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   build:
-    name: TypeScript and Next.js build
+    name: TypeScript, security tests and Next.js build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -71,5 +71,7 @@ jobs:
             process.exit(1);
           }
           NODE
+      - name: Test Enable Banking security helpers
+        run: node --experimental-strip-types --test tests/enable-banking-security.test.mjs
       - name: Build application
         run: npm run build
