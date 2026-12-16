@@ -4,7 +4,7 @@ import { classifyIntent, createExecutionPlan } from "../lib/orchestrator-core.ts
 
 test("routes known read-only capabilities through the allow-list", () => {
   const cases = [
-    ["mostra os agentes", "agents", "agents.list", "none", false],
+    ["mostrar agentes", "agents", "agents.list", "none", false],
     ["estado do sistema", "status", "system.status", "none", false],
     ["ajuda", "help", "help.show", "none", false],
     ["consulta a minha agenda", "calendar", "calendar.read", "google_required", false],
