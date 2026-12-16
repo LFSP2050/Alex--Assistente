@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
-import { get, put } from "@vercel/blob";
+import { get, head, put } from "@vercel/blob";
 import webpush from "web-push";
 import { seal, unseal } from "@/lib/google-auth";
+import { mutatePushSubscriptionsWithStore, type PushSubscriptionSnapshot } from "@/lib/push-subscription-store";
 
 export type PushSubscriptionRecord = {
   id: string;
@@ -54,42 +55,66 @@ export function getPushPublicKey() {
   return process.env.VAPID_PUBLIC_KEY || "";
 }
 
-async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
-  const path = pushBlobPath();
-  if (!path) return [];
-  const result = await get(path, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return [];
-  try {
-    const data = JSON.parse(await new Response(result.stream).text());
-    const decoded = typeof data.sealed === "string" ? unseal<PushSubscriptionRecord[]>(data.sealed) : null;
-    return Array.isArray(decoded) ? decoded : [];
-  } catch { return []; }
-}
-
-async function writeSubscriptions(records: PushSubscriptionRecord[]) {
+async function readSubscriptionSnapshot(): Promise<PushSubscriptionSnapshot<PushSubscriptionRecord>> {
   const path = pushBlobPath();
   if (!path) throw new Error("Ambiente de armazenamento push não reconhecido.");
-  await put(path, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), {
-    access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
-  });
+
+  const metadata = await head(path, { access: "private" });
+  if (!metadata) return { records: [], etag: null };
+
+  const result = await get(path, { access: "private", useCache: false });
+  if (!result || result.statusCode !== 200 || !result.stream) {
+    throw new Error("Não foi possível ler o armazenamento de subscrições push.");
+  }
+
+  const data = JSON.parse(await new Response(result.stream).text());
+  const decoded = typeof data.sealed === "string" ? unseal<PushSubscriptionRecord[]>(data.sealed) : null;
+  if (!Array.isArray(decoded) || decoded.some(record =>
+    !record || typeof record.id !== "string" || !record.subscription ||
+    !isValidPushSubscription(record.subscription) || typeof record.createdAt !== "string"
+  )) {
+    throw new Error("O armazenamento de subscrições push está inválido; a escrita foi bloqueada para proteger os dispositivos existentes.");
+  }
+
+  return { records: decoded, etag: metadata.etag };
+}
+
+async function writeSubscriptionSnapshot(records: PushSubscriptionRecord[], etag: string | null) {
+  const path = pushBlobPath();
+  if (!path) throw new Error("Ambiente de armazenamento push não reconhecido.");
+
+  const options = {
+    access: "private" as const,
+    addRandomSuffix: false,
+    allowOverwrite: etag !== null,
+    contentType: "application/json" as const,
+    ...(etag ? { ifMatch: etag } : {}),
+  };
+  await put(path, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), options);
+}
+
+async function mutateSubscriptions(update: (records: PushSubscriptionRecord[]) => PushSubscriptionRecord[]) {
+  return mutatePushSubscriptionsWithStore(readSubscriptionSnapshot, writeSubscriptionSnapshot, update, 5);
 }
 
 export async function savePushSubscription(subscription: webpush.PushSubscription) {
   if (!pushBlobPath()) throw new Error("O armazenamento de notificações não está disponível neste ambiente.");
   if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
-  const records = await readSubscriptions();
-  const next = records.filter(record => record.id !== id);
-  if (next.length >= MAX_PUSH_SUBSCRIPTIONS) throw new Error("Foi atingido o limite de dispositivos com notificações.");
-  next.push({ id, subscription, createdAt: new Date().toISOString() });
-  await writeSubscriptions(next);
+
+  const next = await mutateSubscriptions(records => {
+    const filtered = records.filter(record => record.id !== id);
+    if (filtered.length >= MAX_PUSH_SUBSCRIPTIONS) throw new Error("Foi atingido o limite de dispositivos com notificações.");
+    filtered.push({ id, subscription, createdAt: new Date().toISOString() });
+    return filtered;
+  });
   return next.length;
 }
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
   if (!pushBlobPath()) return { sent: 0, removed: 0 };
   configurePush();
-  const records = await readSubscriptions();
+  const records = (await readSubscriptionSnapshot()).records;
   let sent = 0;
   const expired = new Set<string>();
   await Promise.all(records.map(async record => {
@@ -103,6 +128,9 @@ export async function sendPushNotification(payload: { title: string; body: strin
       else console.error("ALEX push delivery failed", error?.statusCode || error);
     }
   }));
-  if (expired.size) await writeSubscriptions(records.filter(record => !expired.has(record.id)));
+
+  if (expired.size) {
+    await mutateSubscriptions(current => current.filter(record => !expired.has(record.id)));
+  }
   return { sent, removed: expired.size };
 }
