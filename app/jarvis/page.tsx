@@ -76,7 +76,7 @@ export default function JarvisPage() {
       let reply = data.message || "";
       if (data.command === "agents") {
         reply = (data.agents || []).map((agent: any) =>
-          agent.name + ": " + agent.implementation + " · " + agent.connection + " · permissões: " + agent.permissions
+          agent.name + ": implementação " + agent.implementation + " · ligação prevista: " + agent.connection + " · conectividade não verificada · permissões: " + agent.permissions
         ).join("\n");
       } else if (data.command === "status") {
         reply = "Catálogo ALEX: " + data.summary.total + " agentes; " + data.summary.active + " ativos; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\n\n" +
