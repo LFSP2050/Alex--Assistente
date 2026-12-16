@@ -42,7 +42,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     connection: "server",
     capabilities: ["raciocínio", "análise", "programação"],
     permissions: "read",
-    notes: "Encaminhamento automático preparado; requer CLAUDE_API_KEY e CLAUDE_MODEL no servidor."
+    notes: "Encaminhamento automático preparado; requer CLAUDE_API_KEY, CLAUDE_MODEL e CLAUDE_ENABLED=true no servidor; desligado por omissão para evitar custos."
   },
   {
     id: "muse",
