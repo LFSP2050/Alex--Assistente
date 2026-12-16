@@ -14,6 +14,6 @@ export async function GET() {
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",
-    scope: "data:read_write"
+    scope: "data:read"
   }, { headers: { "Cache-Control": "public, max-age=300" } });
 }
