@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string };
 type SpeechRecognitionLike = {
