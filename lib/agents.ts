@@ -53,7 +53,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     connection: "server",
     capabilities: ["raciocínio avançado", "análise", "contexto extenso"],
     permissions: "read",
-    notes: "Encaminhamento automático preparado; requer MODEL_API_KEY no servidor."
+    notes: "Encaminhamento automático preparado; requer MODEL_API_KEY e MUSE_ENABLED=true no servidor; desligado por omissão para evitar custos."
   },
   {
     id: "gemini",
