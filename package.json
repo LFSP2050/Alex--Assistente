@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:alexa": "node --experimental-strip-types --test tests/alexa-security.test.mjs"
   },
   "dependencies": {
     "next": "15.5.29",

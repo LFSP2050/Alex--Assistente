@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - security/hardening-api-boundaries
+      - feature/alexa-echo-dot
   pull_request:
     branches:
       - main

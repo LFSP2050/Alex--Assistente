@@ -1,0 +1,68 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "assistente alex",
+      "intents": [
+        {
+          "name": "PairALEXIntent",
+          "slots": [
+            {
+              "name": "pairingCode",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "associa o alex com o meu código {pairingCode}",
+            "o meu código de associação é {pairingCode}",
+            "associa este echo ao alex com o código {pairingCode}"
+          ]
+        },
+        {
+          "name": "GetTodayPlanIntent",
+          "slots": [],
+          "samples": [
+            "qual é o meu plano para hoje",
+            "o que tenho para hoje",
+            "diz me a agenda de hoje",
+            "quais são os meus compromissos de hoje"
+          ]
+        },
+        {
+          "name": "GetNextEventIntent",
+          "slots": [],
+          "samples": [
+            "qual é o meu próximo compromisso",
+            "o que tenho a seguir",
+            "quando é o meu próximo evento"
+          ]
+        },
+        {
+          "name": "GetTasksIntent",
+          "slots": [],
+          "samples": [
+            "quais são as minhas tarefas",
+            "o que tenho pendente",
+            "lê as minhas tarefas",
+            "que tarefas tenho para fazer"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "slots": [],
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "slots": [],
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "slots": [],
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}
