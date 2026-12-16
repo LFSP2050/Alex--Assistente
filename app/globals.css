@@ -49,3 +49,6 @@
 .agent-capabilities span{font-size:11px;padding:6px 8px;border-radius:8px;background:#17212b;color:var(--text)}
 .agent-card>small{font-size:10px;color:var(--muted);line-height:1.5}
 @media(max-width:600px){.agent-grid{grid-template-columns:1fr}}
+
+/* Acesso direto ao modo JARVIS a partir do painel clássico */
+.classic-header{align-items:center;gap:16px}.classic-header-actions{display:flex;align-items:center;gap:16px}.classic-header-actions .online{margin:0}.jarvis-mode-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border:1px solid rgba(112,193,177,.55);border-radius:12px;background:linear-gradient(135deg,#193a35,#10231f);color:#a7eadc;text-decoration:none;font:700 12px "DM Mono",monospace;letter-spacing:.03em;white-space:nowrap;transition:background .2s,border-color .2s,transform .2s}.jarvis-mode-link:hover{background:#214b44;border-color:#70c1b1;transform:translateY(-1px)}.jarvis-mode-link:focus-visible{outline:2px solid #70c1b1;outline-offset:3px}@media(max-width:520px){.classic-header{align-items:flex-start;flex-direction:column}.classic-header-actions{width:100%;justify-content:space-between;gap:10px}.jarvis-mode-link{padding:10px 12px;font-size:11px}}
