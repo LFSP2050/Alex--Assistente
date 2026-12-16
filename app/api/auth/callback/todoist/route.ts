@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, TODOIST_CLIENT_ID, TODOIST_REDIRECT_URI, type TodoistSession } from "@/lib/todoist-auth";
+import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, TODOIST_CLIENT_ID, todoistRedirectUri, type TodoistSession } from "@/lib/todoist-auth";
 import { isAllowedOwnerEmail, unseal } from "@/lib/google-auth";
 import { enforceRateLimit } from "@/lib/api-security";
 
@@ -22,10 +22,10 @@ export async function GET(request: NextRequest) {
   const responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, code, grant_type: "authorization_code", redirect_uri: TODOIST_REDIRECT_URI, code_verifier: saved.verifier }),
+    body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, code, grant_type: "authorization_code", redirect_uri: todoistRedirectUri(), code_verifier: saved.verifier }),
     cache: "no-store"
   });
-  const tokens = await responseToken.json();
+  const tokens = await responseToken.json().catch(() => ({}));
   if (!responseToken.ok || !tokens.access_token) return fail("O Todoist não concluiu a autorização. Verifica a ligação e tenta novamente.");
   const session: TodoistSession = {
     access_token: tokens.access_token,
@@ -34,8 +34,12 @@ export async function GET(request: NextRequest) {
     scope: tokens.scope || "",
     owner_email: saved.ownerEmail,
   };
-  try { await savePersistentTodoistSession(session); }
-  catch { return fail("Não foi possível guardar a ligação segura ao Todoist. Tenta novamente."); }
+  try {
+    const persisted = await savePersistentTodoistSession(session);
+    if (!persisted) return fail("A ligação ao Todoist não foi guardada para utilização automática neste ambiente.");
+  } catch {
+    return fail("Não foi possível guardar a ligação segura ao Todoist. Tenta novamente.");
+  }
   const response = NextResponse.redirect(new URL("/?todoist=connected", request.url));
   setTodoistSessionCookie(response, session);
   clearTodoistOAuthCookie(response);

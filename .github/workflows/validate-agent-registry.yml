@@ -5,6 +5,7 @@ on:
     branches:
       - feature/agent-registry
       - feature/alex-jarvis-interface
+      - feat/todoist-preview-oauth
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
   pull_request:
