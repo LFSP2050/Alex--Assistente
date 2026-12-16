@@ -18,7 +18,6 @@ export default function JarvisPage() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [error, setError] = useState("");
-  const [apiDiagnostic, setApiDiagnostic] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
 
   useEffect(() => () => {
@@ -104,8 +103,6 @@ export default function JarvisPage() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, messages: next }),
       });
-      const diagnostic = response.headers.get("X-ALEX-Orchestrate");
-      setApiDiagnostic(diagnostic === "POST-RECEIVED-V1" ? "POST /api/orchestrate recebido pelo servidor" : "Marcador de diagnóstico não recebido");
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível contactar o ALEX.");
       const reply = String(data.reply || "Não recebi uma resposta válida.");
@@ -166,7 +163,6 @@ export default function JarvisPage() {
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
-            {apiDiagnostic && <p className="jarvis-error" role="status">{apiDiagnostic}</p>}
             {error && <p className="jarvis-error" role="alert">{error}</p>}
             <form className="jarvis-composer" onSubmit={send}>
               <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve um comando para o ALEX…" aria-label="Mensagem para o ALEX" />
