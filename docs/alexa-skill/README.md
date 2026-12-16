@@ -32,7 +32,7 @@ O emparelhamento e sessões persistentes só funcionam em `VERCEL_ENV=production
 - Help, Stop e Cancel.
 
 ## Deployment
-A branch `feature/alexa-echo-dot` parte de `security/hardening-api-boundaries`. PR #17 permanece draft. A Vercel recusou deployments Preview por limite diário; não fazer merge nem publicar em produção até CI e Preview/runtime tests concluídos.
+A branch `feature/alexa-echo-dot` parte de `security/hardening-api-boundaries`. PR #17 está aberta e pronta para revisão, ainda sem merge. A Preview Vercel do commit anterior está READY, mas protegida por autenticação; o runtime Alexa não foi validado. O commit atual tem build TypeScript/Next.js aprovado; CodeQL ainda está em execução. Não fazer merge nem publicar em produção até concluir a validação de segurança e o teste runtime autorizado.
 
 ## Referências Amazon
 - https://developer.amazon.com/docs/custom-skills/host-a-custom-skill-as-a-web-service.html
