@@ -99,14 +99,14 @@ export default function JarvisPage() {
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
-      const response = await fetch("/api/chat", {
+      const response = await fetch("/api/orchestrate", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next }),
+        body: JSON.stringify({ message: text, messages: next }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível contactar o ALEX.");
       const reply = String(data.reply || "Não recebi uma resposta válida.");
-      setMessages([...next, { role: "assistant", content: reply }]);
+      setMessages([...next, { role: "assistant", content: reply, agent: typeof data.agent === "string" ? data.agent : "ALEX" }]);
       speak(reply);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro de ligação.");
