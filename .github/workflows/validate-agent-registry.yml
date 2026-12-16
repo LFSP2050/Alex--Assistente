@@ -81,6 +81,8 @@ jobs:
           NODE
       - name: Test automatic model routing without provider calls
         run: node --experimental-strip-types --test tests/model-router.test.mjs
+      - name: Test Lisbon rescheduling window boundaries
+        run: node --experimental-strip-types --test tests/reschedule-time.test.mjs
       - name: Test confirmation token security and replay protection
         run: node --experimental-strip-types --test tests/action-confirmation.test.mjs
       - name: Test Firecrawl per-task credit reservations
