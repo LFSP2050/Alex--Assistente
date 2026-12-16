@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { get } from "@vercel/blob";
-import { bankingOwnerSessionPath } from "@/lib/banking-security";
+import { bankingOwnerSessionPath, safeBankingAuthorizationUrl } from "@/lib/banking-security";
 import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch, newBankingState } from "@/lib/enable-banking";
 import { getGoogleSession, seal } from "@/lib/google-auth";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
@@ -65,17 +65,12 @@ export async function POST(request: NextRequest) {
         language: "pt",
       }),
     });
-    let authorizationUrl: URL;
-    try {
-      authorizationUrl = new URL(data?.url);
-    } catch {
-      return NextResponse.json({ error: "O fornecedor não devolveu um endereço de autorização válido." }, { status: 502 });
-    }
-    if (authorizationUrl.protocol !== "https:" || authorizationUrl.username || authorizationUrl.password) {
+    const authorizationUrl = safeBankingAuthorizationUrl(data?.url);
+    if (!authorizationUrl) {
       return NextResponse.json({ error: "O fornecedor não devolveu um endereço HTTPS seguro." }, { status: 502 });
     }
 
-    const response = NextResponse.json({ url: authorizationUrl.toString() }, { headers: { "Cache-Control": "no-store" } });
+    const response = NextResponse.json({ url: authorizationUrl }, { headers: { "Cache-Control": "no-store" } });
     setOAuthCookie(response, seal({
       state,
       createdAt: Date.now(),
