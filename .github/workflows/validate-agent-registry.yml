@@ -71,7 +71,7 @@ jobs:
             process.exit(1);
           }
           NODE
-      - name: Test Enable Banking security helpers
-        run: node --experimental-strip-types --test tests/enable-banking-security.test.mjs
+      - name: Test Enable Banking security helpers and HTTP handlers
+        run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Build application
         run: npm run build
