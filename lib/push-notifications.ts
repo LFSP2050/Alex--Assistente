@@ -59,7 +59,8 @@ async function readSubscriptionSnapshot(): Promise<PushSubscriptionSnapshot<Push
   const path = pushBlobPath();
   if (!path) throw new Error("Ambiente de armazenamento push não reconhecido.");
 
-  const metadata = await head(path, { access: "private" });
+  // head() uses the connected private-store token; access is not a head() option.
+  const metadata = await head(path);
   if (!metadata) return { records: [], etag: null };
 
   const result = await get(path, { access: "private", useCache: false });
