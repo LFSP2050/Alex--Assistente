@@ -140,7 +140,8 @@ export async function POST(request: NextRequest) {
     } catch (providerError) {
       if (choice.provider === "gemini") {
         const errorMessage = providerError instanceof Error ? providerError.message : "Erro interno.";
-        return NextResponse.json({ error: errorMessage }, { status: 502 });
+        const status = errorMessage.includes("não configurado") ? 500 : 502;
+        return NextResponse.json({ error: errorMessage }, { status });
       }
       fallbackUsed = true;
       result = await callSelectedModel({ provider: "gemini", transcript, system });
