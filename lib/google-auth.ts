@@ -135,6 +135,7 @@ export { REDIRECT_URI };
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
 
 export async function savePersistentGoogleSession(session: GoogleSession) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(GOOGLE_SESSION_BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
     access: "private",
     addRandomSuffix: false,
@@ -144,6 +145,7 @@ export async function savePersistentGoogleSession(session: GoogleSession) {
 }
 
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
   const result = await get(GOOGLE_SESSION_BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
@@ -157,5 +159,6 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
 }
 
 export async function removePersistentGoogleSession() {
+  if (process.env.VERCEL_ENV !== "production") return;
   await del(GOOGLE_SESSION_BLOB);
 }
