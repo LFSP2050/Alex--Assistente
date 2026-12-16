@@ -61,6 +61,37 @@ export default function JarvisPage() {
     window.speechSynthesis.speak(utterance);
   }
 
+  async function runSafeCommand(command: string) {
+    if (busy) return;
+    const next = [...messages, { role: "user" as const, content: command }];
+    setMessages(next); setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/commands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível executar o comando.");
+      let reply = data.message || "";
+      if (data.command === "agents") {
+        reply = (data.agents || []).map((agent: any) =>
+          agent.name + ": " + agent.implementation + " · " + agent.connection + " · permissões: " + agent.permissions
+        ).join("\\n");
+      } else if (data.command === "status") {
+        reply = "Catálogo ALEX: " + data.summary.total + " agentes; " + data.summary.active + " ativos; " + data.summary.partial + " parciais; " + data.summary.planned + " planeados.\n\n" +
+          (data.agents || []).map((agent: any) => agent.name + " — " + agent.implementation).join("\\n");
+      } else if (data.status === "not_enabled") {
+        reply = data.message;
+      }
+      const result = reply || "Comando concluído.";
+      setMessages([...next, { role: "assistant", content: result }]);
+      speak(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro de ligação.");
+    } finally { setBusy(false); }
+  }
+
   async function send(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const text = input.trim();
@@ -120,6 +151,9 @@ export default function JarvisPage() {
             <button type="button" className="control-button secondary" onClick={() => { setMessages([]); setError(""); window.speechSynthesis?.cancel(); }}>
               <span>↺</span> Limpar conversa
             </button>
+            <button type="button" className="control-button secondary" onClick={() => runSafeCommand("agentes")} disabled={busy}>Agentes</button>
+            <button type="button" className="control-button secondary" onClick={() => runSafeCommand("estado do sistema")} disabled={busy}>Estado do sistema</button>
+            <button type="button" className="control-button secondary" onClick={() => runSafeCommand("ajuda")} disabled={busy}>Ajuda</button>
           </div>
           <section className="jarvis-chat">
             <div className="chat-heading"><div><div className="jarvis-kicker">CANAL SEGURO</div><h2>Conversa com ALEX</h2></div><span>ENCRIPTAÇÃO DA SESSÃO A CARGO DO SERVIDOR</span></div>
