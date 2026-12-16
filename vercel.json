@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "alex-task-rescheduler": {
-      "schedule": "*/15 * * * *",
+      "schedule": "*/30 * * * *",
       "function": "api/cron/reschedule",
       "timezone": "Europe/Lisbon"
     },
