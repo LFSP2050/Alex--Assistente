@@ -6,6 +6,8 @@ export type GoogleSession = {
   access_token: string;
   refresh_token: string;
   expires_at: number;
+  email: string;
+  sub: string;
 };
 
 const SESSION_COOKIE = "alex_google_session";
@@ -76,9 +78,19 @@ export function getOAuthCookie(request: NextRequest) {
   return request.cookies.get(OAUTH_COOKIE)?.value;
 }
 
+export function allowedOwnerEmail() {
+  return (process.env.ALEX_ALLOWED_GOOGLE_EMAIL || "").trim().toLowerCase();
+}
+
+export function isAllowedOwnerEmail(email: unknown) {
+  const allowed = allowedOwnerEmail();
+  return Boolean(allowed && typeof email === "string" && email.trim().toLowerCase() === allowed);
+}
+
 export function getGoogleSession(request: NextRequest) {
   const value = request.cookies.get(SESSION_COOKIE)?.value;
-  return value ? unseal<GoogleSession>(value) : null;
+  const session = value ? unseal<GoogleSession>(value) : null;
+  return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
 }
 
 export async function getValidGoogleSession(session: GoogleSession): Promise<GoogleSession> {
@@ -101,6 +113,8 @@ export async function getValidGoogleSession(session: GoogleSession): Promise<Goo
     access_token: data.access_token,
     refresh_token: data.refresh_token || session.refresh_token,
     expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    email: session.email,
+    sub: session.sub,
   };
 }
 
@@ -135,7 +149,8 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
   const raw = await new Response(result.stream).text();
   try {
     const data = JSON.parse(raw);
-    return typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
   } catch {
     return null;
   }
