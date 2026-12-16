@@ -51,10 +51,16 @@ export const POST = handleSchedule(async () => {
     const calendar = await loadEvents(googleSession);
     googleSession = calendar.session;
     let tasks: any[] = [];
-    const todoistSession = await getPersistentTodoistSession();
-    if (todoistSession) {
-      const todoist = await loadTasks(todoistSession);
-      tasks = todoist.tasks;
+    try {
+      const todoistSession = await getPersistentTodoistSession();
+      if (todoistSession) {
+        const todoist = await loadTasks(todoistSession);
+        tasks = todoist.tasks;
+      }
+    } catch (error) {
+      // Todoist is optional. A stale/revoked Todoist connection must not
+      // suppress reminders for Google Calendar events.
+      console.warn("ALEX Todoist reminders skipped; Google Calendar reminders continue", error);
     }
     const result = await sendDuePushReminders(calendar.events, tasks);
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
