@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { get } from "@vercel/blob";
-import { createHash } from "node:crypto";
+import { bankingOwnerSessionPath } from "@/lib/banking-security";
 import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch, newBankingState } from "@/lib/enable-banking";
 import { getGoogleSession, seal } from "@/lib/google-auth";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
@@ -8,11 +8,6 @@ import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-
 export const runtime = "nodejs";
 
 const OAUTH_COOKIE = "alex_enable_banking_oauth";
-
-function ownerSessionPath(sub: string) {
-  const owner = createHash("sha256").update(sub).digest("hex");
-  return `alex/private/enable-banking/${owner}.json`;
-}
 
 function setOAuthCookie(response: NextResponse, value: string) {
   response.cookies.set(OAUTH_COOKIE, value, {
@@ -53,7 +48,7 @@ export async function POST(request: NextRequest) {
     const name = typeof body?.aspsp_name === "string" ? body.aspsp_name.trim() : "";
     if (!name || name.length > 120) return NextResponse.json({ error: "Seleciona um banco válido." }, { status: 400 });
 
-    const existing = await get(ownerSessionPath(owner.sub), { access: "private", useCache: false });
+    const existing = await get(bankingOwnerSessionPath(owner.sub), { access: "private", useCache: false });
     if (existing) {
       return NextResponse.json({ error: "Já existe uma ligação bancária guardada. A reconexão ficará disponível quando existir um processo seguro de desligar e revogar." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
