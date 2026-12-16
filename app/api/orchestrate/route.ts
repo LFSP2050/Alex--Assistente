@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
 import { ALEX_AGENTS } from "@/lib/agents";
 
 export const runtime = "nodejs";
@@ -60,6 +61,15 @@ export async function POST(request: NextRequest) {
 
     if (intent === "agents" || intent === "status" || intent === "help") {
       return NextResponse.json({ reply: agentReply(intent), agent: "ALEX Core", intent, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // Metered upstream services must never be callable without an authenticated ALEX account.
+    if (intent === "research" || intent === "conversation") {
+      const googleSession = getGoogleSession(request);
+      const todoistSession = getTodoistSession(request);
+      if (!googleSession && !todoistSession) {
+        return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist ao ALEX para utilizar a conversa e a pesquisa." }, { status: 401 });
+      }
     }
 
     if (intent === "research") {
