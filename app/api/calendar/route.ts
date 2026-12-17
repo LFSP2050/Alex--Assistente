@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -29,7 +30,9 @@ export async function POST(request: NextRequest) {
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const body = parsedBody.data as any;
     const summary = typeof body.summary === "string" ? body.summary.trim().slice(0, 200) : "";
     const start = typeof body.start === "string" ? body.start : "";
     const end = typeof body.end === "string" ? body.end : "";
