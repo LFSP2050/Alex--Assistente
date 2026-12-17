@@ -7,10 +7,27 @@ import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
+import { appendJarvisRunEvent } from "@/lib/jarvis-run-blob";
+import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function dispatchWithAudit<T>(
+  owner: string | null,
+  capabilityId: string,
+  agent: string,
+  execute: () => Promise<T>,
+): Promise<T> {
+  if (!owner) return execute();
+  return executeTrackedReadOnlyRun({
+    owner,
+    capabilityId,
+    agent,
+    execute,
+    append: (runId, event) => appendJarvisRunEvent(owner, runId, event).then(() => undefined),
+  });
+}
 
 function agentReply(intent: OrchestratorIntent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
@@ -59,16 +76,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
     }
 
+    const googleSessionForOwner = getGoogleSession(request);
+    const todoistSessionForOwner = getTodoistSession(request);
+    const runOwner = googleSessionForOwner?.sub || todoistSessionForOwner?.owner_email || null;
+
     if (intent === "agents" || intent === "status" || intent === "help") {
-      const reply = await dispatchReadOnlyCapability(
-        plan.capability,
-        {},
-        {
-          "agents.list": async () => agentReply("agents"),
-          "system.status": async () => agentReply("status"),
-          "help.show": async () => agentReply("help"),
-        },
-        { ownerId: null, requestId: request.headers.get("x-request-id") }
+      const reply = await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          {},
+          {
+            "agents.list": async () => agentReply("agents"),
+            "system.status": async () => agentReply("status"),
+            "help.show": async () => agentReply("help"),
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
+        )
       );
       return NextResponse.json({ reply, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -76,16 +102,18 @@ export async function POST(request: NextRequest) {
     // Metered upstream services must never be callable without an authenticated ALEX account.
     let researchOwner: string | null = null;
     if (plan.authentication === "account_required" && plan.metered) {
-      const googleSession = getGoogleSession(request);
-      const todoistSession = getTodoistSession(request);
-      if (!googleSession && !todoistSession) {
+      if (!googleSessionForOwner && !todoistSessionForOwner) {
         return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist ao ALEX para utilizar a conversa e a pesquisa." }, { status: 401 });
       }
-      researchOwner = googleSession?.sub || todoistSession?.owner_email || null;
+      researchOwner = runOwner;
     }
 
     if (intent === "research") {
-      return await dispatchReadOnlyCapability(
+      return await dispatchWithAudit(
+      runOwner,
+      capabilityValidation.manifest.id,
+      capabilityValidation.manifest.agent,
+      () => dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
         {
@@ -123,11 +151,15 @@ export async function POST(request: NextRequest) {
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
-      );
-    }
+        )
+    );    }
 
     if (intent === "calendar") {
-      return await dispatchReadOnlyCapability(
+      return await dispatchWithAudit(
+      runOwner,
+      capabilityValidation.manifest.id,
+      capabilityValidation.manifest.agent,
+      () => dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
         {
@@ -155,10 +187,14 @@ export async function POST(request: NextRequest) {
           }
         },
         { ownerId: null, requestId: request.headers.get("x-request-id") }
-      );
-    }
+        )
+    );    }
 
-    return await dispatchReadOnlyCapability(
+    return await dispatchWithAudit(
+      runOwner,
+      capabilityValidation.manifest.id,
+      capabilityValidation.manifest.agent,
+      () => dispatchReadOnlyCapability(
       plan.capability,
       capabilityValidation.value,
       {
@@ -208,8 +244,8 @@ export async function POST(request: NextRequest) {
         }
       },
       { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
-    );
-  } catch (error) {
+      )
+    );  } catch (error) {
     const message = error instanceof Error ? error.message : "";
     return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }
