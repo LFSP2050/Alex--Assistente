@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { clearOAuthCookie, getOAuthCookie, getAlexOwnerEmail, googleClientId, googleClientSecret, googleRedirectUri, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -24,6 +24,8 @@ export async function GET(request: NextRequest) {
 
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
+  const ownerEmail = getAlexOwnerEmail();
+  if (!ownerEmail) return fail("A identidade do proprietário do ALEX ainda não está configurada.");
   if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
 
   let tokenResponse: Response;
@@ -46,10 +48,26 @@ export async function GET(request: NextRequest) {
   if (!tokenResponse.ok || !tokens.access_token) return fail(tokens.error_description || "O Google não concluiu a autorização.");
   if (!tokens.refresh_token) return fail("O Google não devolveu autorização persistente. Revoga o acesso da aplicação e tenta ligar novamente.");
 
+  let identityResponse: Response;
+  try {
+    identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: "Bearer " + tokens.access_token },
+      cache: "no-store",
+    });
+  } catch {
+    return fail("Não foi possível confirmar a identidade da conta Google.");
+  }
+  const identity = await identityResponse.json().catch(() => ({}));
+  const verifiedEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  if (!identityResponse.ok || identity.email_verified !== true || verifiedEmail !== ownerEmail) {
+    return fail("Esta conta Google não está autorizada como proprietária do ALEX.");
+  }
+
   const session: GoogleSession = {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
     expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000,
+    owner_email: verifiedEmail,
   };
   try {
     await savePersistentGoogleSession(session);
