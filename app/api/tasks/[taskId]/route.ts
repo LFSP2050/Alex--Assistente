@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ taskId: string }> };
 
 export async function PATCH(request: NextRequest, context: Context) {
+  const authError = await requireAlexRequest(request);
+  if (authError) return authError;
   const session = getGoogleSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {
