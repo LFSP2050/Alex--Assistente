@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     }
 
     const response = NextResponse.json({ url: authorizationUrl.toString() });
-    response.cookies.set("alex_enable_banking_oauth", seal({ state, createdAt: Date.now() }), {
+    response.cookies.set("alex_enable_banking_oauth", seal({ state, createdAt: Date.now(), validUntil: Date.now() + 90 * 24 * 60 * 60 * 1000 }), {
       httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
       path: "/api/banking/enable/callback", maxAge: 600,
     });
