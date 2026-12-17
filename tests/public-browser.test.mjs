@@ -9,7 +9,7 @@ test("allows globally routable IPv4 and IPv6 addresses", () => {
 });
 
 test("blocks private, loopback, link-local, reserved and documentation IPv4 ranges", () => {
-  for (const address of ["0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1", "172.16.0.1", "192.0.2.1", "192.168.1.1", "198.18.0.1", "203.0.113.1", "224.0.0.1", "255.255.255.255"]) {
+  for (const address of ["0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1", "172.16.0.1", "192.0.2.1", "192.88.99.1", "192.168.1.1", "198.18.0.1", "203.0.113.1", "224.0.0.1", "255.255.255.255"]) {
     assert.equal(isPublicIp(address), false, address);
   }
 });
