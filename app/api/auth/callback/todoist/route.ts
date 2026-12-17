@@ -11,14 +11,14 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const savedValue = getTodoistOAuthCookie(request);
-  const saved = savedValue ? unseal<{ state: string; verifier: string; ownerEmail: string }>(savedValue) : null;
+  const saved = savedValue ? unseal<{ state: string; verifier: string; ownerEmail: string; generation: number }>(savedValue) : null;
   const fail = (message: string) => {
     const response = NextResponse.redirect(new URL("/?todoist_error=" + encodeURIComponent(message), request.url));
     clearTodoistOAuthCookie(response);
     return response;
   };
   if (url.searchParams.get("error")) return fail("A autorização do Todoist foi cancelada.");
-  if (!code || !state || !saved || state !== saved.state || !isAllowedOwnerEmail(saved.ownerEmail)) return fail("Não foi possível validar a autorização do Todoist. Tenta novamente.");
+  if (!code || !state || !saved || state !== saved.state || !Number.isSafeInteger(saved.generation) || saved.generation < 0 || !isAllowedOwnerEmail(saved.ownerEmail)) return fail("Não foi possível validar a autorização do Todoist. Tenta novamente.");
   const responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     scope: tokens.scope || "",
     owner_email: saved.ownerEmail,
   };
-  try { await savePersistentTodoistSession(session); }
+  try { await savePersistentTodoistSession(session, saved.generation); }
   catch { return fail("Não foi possível guardar a ligação segura ao Todoist. Tenta novamente."); }
   const response = NextResponse.redirect(new URL("/?todoist=connected", request.url));
   setTodoistSessionCookie(response, session);
