@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret > /tmp/alex-cloudflare-preview.log 2>&1 &
+          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret --var ALEX_APP_URL:https://alex-smoke.example > /tmp/alex-cloudflare-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
@@ -82,3 +82,26 @@ jobs:
           STORAGE_STATUS=$(curl --silent --show-error -o /tmp/alex-storage.json -w "%{http_code}" -X POST http://127.0.0.1:8787/api/internal/cron -H "authorization: Bearer local-cloudflare-smoke-secret" -H "x-alex-cron: storage-smoke")
           if [ "$STORAGE_STATUS" != "200" ]; then cat /tmp/alex-storage.json; echo "D1 runtime smoke test returned HTTP $STORAGE_STATUS"; exit 1; fi
           node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/alex-storage.json","utf8")); if (!d.ok || !d.storage) process.exit(1); console.log("Cloudflare runtime D1 storage CRUD OK:", d.storage)'
+          check_post_status() {
+            local path="$1"
+            local expected="$2"
+            local auth_header="${3:-}"
+            local actual
+            if [ -n "$auth_header" ]; then
+              actual=$(curl --silent --show-error -o /tmp/alex-post-response.txt -w "%{http_code}" -X POST "http://127.0.0.1:8787$path" -H "$auth_header")
+            else
+              actual=$(curl --silent --show-error -o /tmp/alex-post-response.txt -w "%{http_code}" -X POST "http://127.0.0.1:8787$path")
+            fi
+            if [ "$actual" != "$expected" ]; then
+              echo "Expected POST $path HTTP $expected, got $actual"
+              cat /tmp/alex-post-response.txt
+              exit 1
+            fi
+            echo "Cloudflare runtime POST $path HTTP $actual OK"
+          }
+          check_post_status /api/cron/reminders 401
+          check_post_status /api/cron/reschedule 401
+          check_post_status /api/cron/reminders 200 "authorization: Bearer local-cloudflare-smoke-secret"
+          check_post_status /api/cron/reschedule 200 "authorization: Bearer local-cloudflare-smoke-secret"
+          curl --silent --show-error --fail http://127.0.0.1:8787/oauth/client-metadata.json -o /tmp/alex-todoist-metadata.json
+          node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/alex-todoist-metadata.json","utf8")); if (d.client_uri !== "https://alex-smoke.example" || d.client_id !== "https://alex-smoke.example/oauth/client-metadata.json" || d.redirect_uris[0] !== "https://alex-smoke.example/api/auth/callback/todoist") process.exit(1); console.log("Cloudflare runtime Todoist OAuth metadata URL configuration OK")'
