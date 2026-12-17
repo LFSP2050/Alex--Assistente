@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getGoogleSession } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { savePushSubscription } from "@/lib/push-notifications";
@@ -12,7 +13,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Liga primeiro uma conta ao ALEX." }, { status: 401 });
   }
   try {
-    const subscription = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const subscription = parsedBody.data as any;
     if (typeof subscription?.endpoint !== "string" || subscription.endpoint.length > 4096 || !subscription.endpoint.startsWith("https://") || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
       return NextResponse.json({ error: "Subscrição de notificações inválida." }, { status: 400 });
     }
