@@ -107,7 +107,10 @@ function requestPinned(url: URL, address: string): Promise<{ status: number; hea
       res.on("end", () => resolve({ status: res.statusCode || 0, headers: res.headers, body: Buffer.concat(chunks) }));
       res.on("error", reject);
     });
+    // Socket inactivity timeout plus an absolute deadline: a peer must not keep this request alive by dripping bytes.
+    const deadline = setTimeout(() => req.destroy(new Error("Tempo limite total de navegação excedido.")), REQUEST_TIMEOUT_MS);
     req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error("Tempo limite de navegação excedido.")));
+    req.once("close", () => clearTimeout(deadline));
     req.on("error", reject);
     req.end();
   });
