@@ -20,7 +20,7 @@
 ## Review Focus
 - Google-only cookie remains accepted when Blob is unavailable.
 - Todoist-only cookie remains accepted.
-- Persistent Todoist session is accepted without a cookie.
+- Persistent Google and Todoist sessions are accepted without cookies.
 - No provider session remains rejected.
 - Cross-origin and missing-origin requests remain rejected before session lookup.
 
