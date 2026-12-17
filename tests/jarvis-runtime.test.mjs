@@ -90,16 +90,21 @@ test("dispatcher aborts a capability when its deadline expires", async () => {
       context.signal?.addEventListener("abort", () => resolve("aborted"), { once: true });
     }),
   };
-  await assert.rejects(
-    () => dispatchReadOnlyCapability(
-      "agents.list",
-      {},
-      handlers,
-      { ownerId: null, requestId: "timeout-test" },
-      { timeoutMs: 5 }
-    ),
-    /Capability timed out/i
-  );
+  const keepAlive = setTimeout(() => {}, 50);
+  try {
+    await assert.rejects(
+      () => dispatchReadOnlyCapability(
+        "agents.list",
+        {},
+        handlers,
+        { ownerId: null, requestId: "timeout-test" },
+        { timeoutMs: 5 }
+      ),
+      /Capability timed out/i
+    );
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("dispatcher respects caller cancellation and rejects invalid timeout bounds", async () => {
