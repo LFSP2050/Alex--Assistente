@@ -28,3 +28,14 @@ jobs:
         run: npm test
       - name: Build application
         run: npm run build
+      - name: Smoke test production server
+        run: |
+          npm run start > /tmp/alex-next.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:3000/ > /dev/null
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/agents)" = "200"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/todoist/status)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:3000/api/chat)" = "401"
