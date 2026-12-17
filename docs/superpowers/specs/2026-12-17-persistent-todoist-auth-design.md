@@ -5,7 +5,7 @@ Allow ALEX's read-only orchestrator endpoints to authenticate users whose Todois
 
 ## Goals
 - Preserve the existing same-origin requirement.
-- Accept a valid Google session cookie or a valid Todoist session cookie/persistent session.
+- Accept a valid Google session cookie/persistent session or a valid Todoist session cookie/persistent session.
 - Keep provider tokens encrypted and never expose them to the client.
 - Preserve read-only execution and the existing write-confirmation boundary.
 - Add automated regression tests and run them in CI.
@@ -22,7 +22,7 @@ Allow ALEX's read-only orchestrator endpoints to authenticate users whose Todois
 3. Add a separate ALEX session system: broader scope and unnecessary for this defect.
 
 ## Design
-Make requireAlexRequest asynchronous. Check request origin first; then check the Google cookie and Todoist cookie. If neither exists, attempt to load the existing persistent Todoist session. A Blob lookup failure must not invalidate an otherwise valid Google session. Deny with 401 only when no valid provider session is available. Update every caller to await the guard. Extract a small pure session-policy helper so Node's built-in test runner can test the acceptance rules without network or secrets.
+Make requireAlexRequest asynchronous. Check request origin first; then check the Google cookie and Todoist cookie. If neither exists, attempt to load the existing persistent Google and Todoist sessions independently. A Blob lookup failure must not invalidate an otherwise valid Google session. Deny with 401 only when no valid provider session is available. Update every caller to await the guard. Extract a small pure session-policy helper so Node's built-in test runner can test the acceptance rules without network or secrets.
 
 ## Constraints
 - Use existing Next.js/TypeScript stack and Node.js built-in test runner.
