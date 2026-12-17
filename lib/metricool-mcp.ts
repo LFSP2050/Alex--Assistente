@@ -295,7 +295,13 @@ async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSe
     headers.Authorization = "Basic " + Buffer.from(current.clientId + ":" + current.clientSecret).toString("base64");
   }
   const response = await fetch(current.tokenEndpoint, { method: "POST", headers, body, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error("Não foi possível renovar a autorização Metricool (" + response.status + "). Volta a ligar a conta.");
+  if (!response.ok) {
+    // Another serverless instance may have rotated a one-time refresh token
+    // first. Prefer its newly persisted session instead of forcing relinking.
+    const latest = await readFreshSessionAfterConflict(current.owner);
+    if (latest && latest.accessToken !== current.accessToken) return latest;
+    throw new Error("Não foi possível renovar a autorização Metricool (" + response.status + "). Atualiza novamente; se persistir, será necessário voltar a ligar a conta.");
+  }
   const token = await readJson(response);
   if (typeof token.access_token !== "string") throw new Error("Metricool não devolveu um token renovado válido.");
   const next: MetricoolMcpSession = {
