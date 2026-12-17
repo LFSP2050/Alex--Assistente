@@ -29,11 +29,11 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
 test("Metricool publishing remains owner-confirmed, same-origin and restricted", async () => {
   const confirmation = await readFile(new URL("../lib/action-confirmation.ts", import.meta.url), "utf8");
   const prepare = await readFile(new URL("../app/api/actions/prepare/route.ts", import.meta.url), "utf8");
-  const route = await readFile(new URL("../app/api/metricool/posts/route.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/api/metricool/posts/route.ts", import.meta.url), "utf8");\n  const oauthStart = await readFile(new URL("../app/api/auth/metricool/route.ts", import.meta.url), "utf8");\n  const oauthCallback = await readFile(new URL("../app/api/auth/callback/metricool/route.ts", import.meta.url), "utf8");
   assert.match(confirmation, /"metricool\.post\.create"/);
   assert.match(prepare, /"metricool\.post\.create"/);
   assert.match(route, /consumeActionConfirmation\(body\.confirmationToken, "metricool\.post\.create"/);
   assert.match(route, /requireSameOrigin\(request\)/);
   assert.match(route, /allowedNetworks/);
-  assert.match(route, /parseMetricoolLocalDateTime/);
+  assert.match(route, /parseMetricoolLocalDateTime/);\n  assert.match(oauthStart, /beginMetricoolOAuth/);\n  assert.match(oauthCallback, /state !== start.state/);\n  assert.match(oauthCallback, /clearMetricoolOAuthCookie/);
 });
