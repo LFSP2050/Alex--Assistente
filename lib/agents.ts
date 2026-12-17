@@ -92,13 +92,14 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "alex-browser",
     name: "ALEX Browser",
-    description: "Agente de navegação controlada em páginas públicas.",
+    description: "Leitor seguro de páginas HTTPS públicas, sem sessão nem ações.",
     category: "browser",
-    implementation: "planned",
-    connection: "none",
-    capabilities: ["navegação em páginas públicas", "leitura de páginas", "extração limitada", "navegação multi-etapa read-only"],
-    permissions: "not_enabled",
-    notes: "Planeado. Não executar enquanto não existir worker privado autenticado, armazenamento privado de tarefas/resultados e proteção SSRF completa. Não usar GitHub Actions do repositório público para transportar dados de utilizador."
+    implementation: "active",
+    connection: "server",
+    capabilities: ["abrir páginas HTTPS públicas", "extrair texto de HTML estático", "seguir redirecionamentos públicos validados", "limites de tamanho e tempo", "proteção SSRF com validação DNS e IP fixado"],
+    permissions: "read",
+    endpoint: "/api/browser",
+    notes: "Leitura estática apenas; não executa JavaScript, não inicia sessão, não interage com formulários, não faz downloads e não altera estado. Exige sessão Google ou Todoist ligada ao ALEX. Bloqueia destinos privados e não públicos."
   },
   {
     id: "tinyfish",
