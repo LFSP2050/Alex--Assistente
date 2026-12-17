@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson } from "@/lib/bounded-json.mjs";
 import { createHash } from "node:crypto";
-import { put } from "@vercel/blob";
+import { insertPrivateRecordIfAbsent } from "@/lib/persistent-store";
 import { requireAlexRequest } from "@/lib/alex-auth";
 import { verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
 import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
@@ -107,17 +107,17 @@ export async function POST(request: NextRequest) {
     const taskKey = createHash("sha256").update(taskId).digest("hex");
     const markerPath = `alex/private/orchestrator/firecrawl/${taskKey}.json`;
     try {
-      await put(markerPath, JSON.stringify({
+      const reserved = await insertPrivateRecordIfAbsent(markerPath, JSON.stringify({
         agent: "firecrawl",
         estimatedCredits: FIRECRAWL_SEARCH_CREDITS,
         taskLimit: TASK_CREDIT_LIMIT,
         reservedAt: new Date().toISOString(),
-      }), {
-        access: "private",
-        addRandomSuffix: false,
-        allowOverwrite: false,
-        contentType: "application/json",
-      });
+      }));
+      if (!reserved) {
+        return NextResponse.json({
+          error: "Esta tarefa já consumiu a sua pesquisa Firecrawl. Cria uma nova tarefa para continuar.",
+        }, { status: 409 });
+      }
     } catch {
       return NextResponse.json({
         error: "Esta tarefa já consumiu a sua pesquisa Firecrawl ou não foi possível reservar o limite. Cria uma nova tarefa para continuar.",
