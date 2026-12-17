@@ -207,7 +207,7 @@ export default function MetricoolManager() {
         <div className="metricool-setup">
           <strong>Liga a tua conta Metricool ao website ALEX.</strong>
           <p>Autenticação oficial OAuth através do MCP Metricool. Não precisas de token API nem de mudar de plano.</p>
-          <p>Ao autorizar, o ALEX poderá consultar marcas, analíticas e o planeador, criar publicações e editar publicações agendadas, dentro dos limites da tua conta.</p>
+          <p>Ao autorizar, o ALEX poderá consultar as marcas e redes ligadas, listar publicações agendadas e criar novos agendamentos com confirmação. As métricas, edição e eliminação de publicações ainda não estão disponíveis neste painel.</p>
           <a className="connect" href="/api/auth/metricool">Ligar Metricool com segurança ↗</a>
         </div>
       ) : null}
