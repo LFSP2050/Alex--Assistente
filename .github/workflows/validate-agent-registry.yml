@@ -116,3 +116,5 @@ jobs:
         run: node --experimental-strip-types --test tests/orchestrate.integration.test.mjs
       - name: Test main chat authentication and HTTP boundaries
         run: node --experimental-strip-types --test tests/chat.integration.test.mjs
+      - name: Test Todoist disconnect authentication and cookie revocation
+        run: node --experimental-strip-types --test tests/todoist-disconnect.integration.test.mjs
