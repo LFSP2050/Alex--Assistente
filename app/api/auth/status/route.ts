@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
+import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -12,7 +12,8 @@ export async function GET(request: NextRequest) {
         headers: { "Cache-Control": "no-store" },
       });
     }
-    const persistent = Boolean(session.refresh_token);
+    const storedSession = await getPersistentGoogleSession();
+    const persistent = Boolean(session.refresh_token && storedSession?.refresh_token === session.refresh_token);
     return NextResponse.json({ persistent, expiresAt: session.expires_at ?? null }, {
       headers: { "Cache-Control": "no-store" },
     });
