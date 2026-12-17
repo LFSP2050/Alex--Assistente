@@ -7,7 +7,7 @@ const MCP_URL = "https://ai.metricool.com/mcp";
 const RESOURCE = "https://ai.metricool.com/mcp";
 const COOKIE = "alex_metricool_oauth";
 const TIMEOUT_MS = 15_000;
-const PROTOCOL_VERSION = "2025-03-26";
+const PROTOCOL_VERSION = "2025-11-25";
 
 type OAuthMetadata = {
   authorization_endpoint: string;
@@ -127,7 +127,7 @@ async function discoverAuthorizationServer(issuer: string): Promise<OAuthMetadat
   }
   throw new Error("O servidor de autorização Metricool não anunciou endpoints OAuth e registo dinâmico compatíveis.");
 }
-function setOAuthCookie(response: NextResponse, value: string) {
+function alexOAuthBaseUrl() {\n  if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";\n  if (process.env.VERCEL_ENV === "preview") {\n    const host = (process.env.VERCEL_URL || "").trim().toLowerCase();\n    if (!host || !/^[a-z0-9.-]+\\.vercel\\.app$/.test(host)) throw new Error("O domínio Preview do ALEX não está disponível para OAuth.");\n    return "https://" + host;\n  }\n  throw new Error("OAuth Metricool requer um domínio HTTPS publicado do ALEX.");\n}\nfunction setOAuthCookie(response: NextResponse, value: string) {
   response.cookies.set(COOKIE, value, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
     path: "/api/auth/callback/metricool", maxAge: 600,
