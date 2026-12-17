@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
+import BankingManager from "./components/BankingManager";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
