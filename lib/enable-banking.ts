@@ -7,7 +7,7 @@ const PRIVATE_KEY = process.env.ENABLE_BANKING_PRIVATE_KEY?.replace(/\\n/g, "\n"
 const LEGACY_APP_URL = "https://alex-assistente.vercel.app";
 export const ENABLE_BANKING_REDIRECT_URI =
   process.env.ENABLE_BANKING_REDIRECT_URI?.trim() ||
-  `${(process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "")}/api/banking/enable/callback`;
+  `${(process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\/+$/, "")}/api/banking/enable/callback`;
 
 export function enableBankingConfigured() {
   return Boolean(APP_ID && PRIVATE_KEY);
