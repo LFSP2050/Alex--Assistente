@@ -4,7 +4,7 @@ import {
   appendRunEventWithStore,
   executeTrackedReadOnlyRun,
   hashRunOwner,
-  listRecentRunsWithStore,
+  listRecentRunsWithStore,\n  reserveJarvisRunWithStore,
 } from "../lib/jarvis-run-store.ts";
 
 const runId = "550e8400-e29b-41d4-a716-446655440000";
@@ -107,4 +107,88 @@ test("history is owner-scoped, ordered and exposes only sanitized run summaries"
   assert.equal(result[0].durationMs, 12);
   assert.equal(result[0].httpStatus, 200);
   assert.equal("ownerHash" in result[0], false);
+});
+
+
+test("JARVIS idempotency reservations are owner-scoped and create-only", async () => {
+  const writes = [];
+  const existing = new Map();
+  const createOnly = async (pathname, value) => {
+    if (existing.has(pathname)) throw new Error("already exists");
+    existing.set(pathname, value);
+    writes.push(pathname);
+  };
+  const readExisting = async (pathname) => existing.get(pathname) || null;
+  const first = await reserveJarvisRunWithStore(
+    "owner@example.com",
+    "550e8400-e29b-41d4-a716-446655440123",
+    createOnly,
+    readExisting,
+    { environment: "preview", now: 1797465600000, runId }
+  );
+  assert.equal(first.duplicate, false);
+  assert.equal(first.reservation.runId, runId);
+  assert.match(writes[0], /preview/);
+  assert.doesNotMatch(writes[0], /owner@example\.com/);
+
+  const replay = await reserveJarvisRunWithStore(
+    "owner@example.com",
+    "550e8400-e29b-41d4-a716-446655440123",
+    createOnly,
+    readExisting,
+    { environment: "preview", now: 1797465605000 }
+  );
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.reservation.runId, runId);
+  assert.equal(writes.length, 1);
+
+  const otherOwner = await reserveJarvisRunWithStore(
+    "other@example.com",
+    "550e8400-e29b-41d4-a716-446655440123",
+    createOnly,
+    readExisting,
+    { environment: "preview" }
+  );
+  assert.equal(otherOwner.duplicate, false);
+  assert.equal(writes.length, 2);
+});
+
+test("JARVIS idempotency reservations fail closed when storage is unavailable or malformed", async () => {
+  await assert.rejects(
+    () => reserveJarvisRunWithStore("owner", "too-short", async () => {}, async () => null),
+    /idempotency key/i
+  );
+  await assert.rejects(
+    () => reserveJarvisRunWithStore("owner", "550e8400-e29b-41d4-a716-446655440123", async () => { throw new Error("storage down"); }, async () => null),
+    /storage down/i
+  );
+  await assert.rejects(
+    () => reserveJarvisRunWithStore("owner", "550e8400-e29b-41d4-a716-446655440123", async () => { throw new Error("collision"); }, async () => "{bad json"),
+    /reservation is invalid/i
+  );
+});
+
+test("duplicate idempotency reservation prevents tracked execution from being started", async () => {
+  const existing = new Map();
+  const key = "550e8400-e29b-41d4-a716-446655440124";
+  const createOnly = async (pathname, value) => {
+    if (existing.has(pathname)) throw new Error("already exists");
+    existing.set(pathname, value);
+  };
+  const readExisting = async (pathname) => existing.get(pathname) || null;
+  await reserveJarvisRunWithStore("owner", key, createOnly, readExisting, { runId });
+  const replay = await reserveJarvisRunWithStore("owner", key, createOnly, readExisting);
+  let executed = false;
+  if (!replay.duplicate) {
+    await executeTrackedReadOnlyRun({
+      owner: "owner",
+      capabilityId: "model.chat",
+      agent: "Gemini",
+      runId: replay.reservation.runId,
+      append: async () => {},
+      execute: async () => { executed = true; },
+    });
+  }
+  assert.equal(replay.duplicate, true);
+  assert.equal(executed, false);
 });
