@@ -42,6 +42,7 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   const client = await readFile(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
   assert.match(client, /https:\/\/ai\.metricool\.com\/mcp/);
   assert.match(client, /code_challenge_method: "S256"/);
+  assert.match(client, /scope: "mcp:read mcp:write"/);
   assert.match(client, /registration_endpoint/);
   assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /application_type: "web"/);
@@ -79,6 +80,9 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted t
   assert.match(route, /create_scheduled_post/);
   assert.match(route, /get_scheduled_posts/);
   assert.match(oauthStart, /beginMetricoolOAuth/);
+  const dashboard = await readFile(new URL("../app/components/MetricoolManager.tsx", import.meta.url), "utf8");
+  assert.match(dashboard, /acesso amplo à tua conta Metricool/);
+  assert.match(dashboard, /Inbox, comentários, Smartlinks/);
   assert.match(clientMetadata, /client_id:/);
   assert.match(clientMetadata, /redirect_uris:/);
   assert.match(oauthCallback, /state !== start.state/);
