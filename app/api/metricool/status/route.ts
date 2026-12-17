@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   }
   try {
     const config = getMetricoolConfig()!;
-    const profiles = normalizeMetricoolProfiles(await metricoolRequest("/admin/simpleProfiles", { query: { blogId: "" } }));
+    const profiles = normalizeMetricoolProfiles(await metricoolRequest("/admin/simpleProfiles"));
     const profile = profiles.find(item => String(item.id ?? item.blogId) === config.brandId);
     if (!profile) return NextResponse.json({ connected: false, configured: true, error: "A marca configurada não foi encontrada nesta conta Metricool." }, { status: 502 });
     return NextResponse.json({
