@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
@@ -20,6 +20,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     const { data, session: valid } = await googleCalendarRequest(first, "/calendars/primary/events/" + encodeURIComponent(taskId), {
       method: "PATCH", body: JSON.stringify({ extendedProperties: { private: privateProps }, summary: "Concluída: " + (privateProps.originalTitle || current.summary || "Tarefa") }),
     });
+    if (valid !== session) await savePersistentGoogleSession(valid);
     const response = NextResponse.json({ task: data });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
