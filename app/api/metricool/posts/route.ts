@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     const uniqueProviders = [...new Set(providers as MetricoolNetwork[])];
     if (uniqueProviders.length !== providers.length) return NextResponse.json({ error: "Não repitas a mesma rede na publicação." }, { status: 400 });
     if (uniqueProviders.some(network => network === "instagram" || network === "tiktok" || network === "youtube") && media.length === 0) {
-      return NextResponse.json({ error: "Instagram e TikTok exigem pelo menos uma imagem ou vídeo." }, { status: 400 });
+      return NextResponse.json({ error: "Instagram, TikTok e YouTube exigem pelo menos um ficheiro multimédia." }, { status: 400 });
     }
     if (uniqueProviders.includes("youtube") && (typeof body.youtubeMadeForKids !== "boolean" || !youtubeTitle || youtubeTitle.length > 100 || !media.some(value => /\.(mp4|mov)(\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige uma escolha explícita de público, título e URL HTTPS de vídeo (MP4 ou MOV)." }, { status: 400 });
     if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
