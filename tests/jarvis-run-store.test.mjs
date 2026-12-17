@@ -87,10 +87,12 @@ test("history is owner-scoped, ordered and exposes only sanitized run summaries"
   const blobs = [
     { pathname: "event-start", uploadedAt: "2026-12-17T00:00:00.000Z" },
     { pathname: "event-finish", uploadedAt: "2026-12-17T00:00:01.000Z" },
+    { pathname: "event-other-owner", uploadedAt: "2026-12-17T00:00:02.000Z" },
   ];
   const records = {
     "event-start": { schemaVersion: 1, runId, ownerHash, eventType: "run.started", capabilityId: "agents.list", agent: "ALEX Core", occurredAt: "2026-12-17T00:00:00.000Z" },
     "event-finish": { schemaVersion: 1, runId, ownerHash, eventType: "run.completed", capabilityId: "agents.list", agent: "ALEX Core", occurredAt: "2026-12-17T00:00:01.000Z", durationMs: 12, httpStatus: 200 },
+    "event-other-owner": { schemaVersion: 1, runId: "550e8400-e29b-41d4-a716-446655440099", ownerHash: "another-owner", eventType: "run.completed", capabilityId: "agents.list", agent: "ALEX Core", occurredAt: "2026-12-17T00:00:02.000Z" },
   };
   let requestedPrefix = "";
   const result = await listRecentRunsWithStore(
