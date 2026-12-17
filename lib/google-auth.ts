@@ -12,7 +12,7 @@ export type GoogleSession = {
 
 const SESSION_COOKIE = "alex_google_session";
 const OAUTH_COOKIE = "alex_google_oauth";
-const REDIRECT_URI = "https://alex-assistente.vercel.app/api/auth/callback/google";
+const LEGACY_APP_URL = "https://alex-assistente.vercel.app";
 
 function encryptionKey() {
   const secret = process.env.AUTH_SECRET;
@@ -41,7 +41,9 @@ export function unseal<T>(value: string): T | null {
 }
 
 export function googleRedirectUri() {
-  return process.env.GOOGLE_REDIRECT_URI || REDIRECT_URI;
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  const appUrl = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "");
+  return configured || `${appUrl}/api/auth/callback/google`;
 }
 
 export function googleClientId() {
@@ -125,7 +127,7 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
   return { data, session: valid };
 }
 
-export { REDIRECT_URI };
+export const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI?.trim() || `${(process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "")}/api/auth/callback/google`;
 
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
 
