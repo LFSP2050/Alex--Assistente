@@ -136,7 +136,6 @@ export default function MetricoolManager() {
 
   async function schedulePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setError("");
     setMessage("");
     const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
