@@ -50,8 +50,10 @@ export function isPublicIp(address: string): boolean {
     const groups = ipv6Groups(address);
     if (!groups) return false;
     const globalUnicast = groups[0] >= 0x2000 && groups[0] <= 0x3fff; // 2000::/3
+    const specialPurpose = groups[0] === 0x2001 && groups[1] <= 0x01ff;
     const documentation = groups[0] === 0x2001 && groups[1] === 0x0db8;
-    return globalUnicast && !documentation;
+    const sixToFour = groups[0] === 0x2002;
+    return globalUnicast && !specialPurpose && !documentation && !sixToFour;
   }
   return false;
 }
