@@ -33,6 +33,11 @@ export default function FirecrawlSearch() {
         throw new Error(plan?.reason || "O ALEX não selecionou o agente Firecrawl para este pedido.");
       }
 
+      if (!window.confirm("Esta pesquisa será feita pelo Firecrawl e pode consumir cerca de 2 créditos. Queres autorizar a execução agora?")) {
+        setError("Pesquisa cancelada. Não foi feita qualquer chamada ao Firecrawl.");
+        return;
+      }
+
       const executeResponse = await fetch("/api/orchestrator/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
