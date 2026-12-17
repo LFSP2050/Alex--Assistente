@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 const secret = "todoist-disconnect-integration-secret-32-bytes";
 const ownerEmail = "alex-owner@example.test";
 const otherEmail = "other@example.test";
-const port = 4100 + (process.pid % 1000);
+const port = 5100 + (process.pid % 1000);
 const baseUrl = `http://localhost:${port}`;
 let server;
 
