@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch } from "@/lib/enable-banking";
-import { unseal, seal } from "@/lib/google-auth";
+import { getGoogleSession, unseal, seal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
