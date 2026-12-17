@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
           { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
       );
+      if (reply instanceof NextResponse) return reply;
       return NextResponse.json({ reply, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
     }
 
