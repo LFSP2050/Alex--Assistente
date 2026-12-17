@@ -103,3 +103,23 @@ test("production Todoist requests reject stale browser cookies after durable rev
   assert.match(source, /saveRefreshedTodoistSession\(value as TodoistSession, snapshot\)/);
   assert.match(source, /current\.etag !== expected\.etag/);
 });
+
+
+test("Todoist OAuth callbacks are bound to the generation observed when authorization started", async () => {
+  const auth = await readFile(new URL("../lib/todoist-auth.ts", import.meta.url), "utf8");
+  const start = await readFile(new URL("../app/api/auth/todoist/route.ts", import.meta.url), "utf8");
+  const callback = await readFile(new URL("../app/api/auth/callback/todoist/route.ts", import.meta.url), "utf8");
+  assert.match(auth, /expectedGeneration !== undefined && generation !== expectedGeneration/);
+  assert.match(auth, /getPersistentTodoistGeneration/);
+  assert.match(start, /generation = await getPersistentTodoistGeneration\(\)/);
+  assert.match(start, /ownerEmail: owner\.email, generation/);
+  assert.match(callback, /generation: number/);
+  assert.match(callback, /savePersistentTodoistSession\(session, saved\.generation\)/);
+});
+
+test("production session validation always prefers the canonical persistent token", async () => {
+  const auth = await readFile(new URL("../lib/todoist-auth.ts", import.meta.url), "utf8");
+  assert.match(auth, /const snapshot = process\.env\.VERCEL_ENV === "production" \? await readPersistentState\(\) : undefined/);
+  assert.match(auth, /current = persisted/);
+  assert.match(auth, /if \(current\.expires_at > Date\.now\(\) \+ 60_000\) return current/);
+});
