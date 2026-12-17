@@ -6,10 +6,12 @@ on:
       - security/hardening-api-boundaries
       - feature/jarvis-model-router
       - feature/jarvis-core-orchestrator
+      - security/csp-report-only-hardening
   pull_request:
     branches:
       - main
       - feature/jarvis-model-router
+      - feature/jarvis-readonly-runtime
   schedule:
     - cron: "23 4 * * 1"
 permissions:
@@ -23,14 +25,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           languages: javascript-typescript
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+        uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           category: "/language:javascript-typescript"
