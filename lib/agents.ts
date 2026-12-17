@@ -129,11 +129,12 @@ export const ALEX_AGENTS: AlexAgent[] = [
     name: "Metricool",
     description: "Analítica e gestão de conteúdos das redes sociais.",
     category: "social",
-    implementation: "planned",
-    connection: "external",
-    capabilities: ["consultar métricas", "preparar relatórios", "preparar e agendar publicações"],
-    permissions: "not_enabled",
-    notes: "A ligação disponível no ChatGPT não é partilhada com o site ALEX. A API oficial exige plano Advanced ou Custom; integração direta pendente de um fluxo MCP OAuth suportado e validado, sem custos adicionais."
+    implementation: "partial",
+    connection: "oauth",
+    capabilities: ["consultar marcas e redes ligadas", "consultar analíticas", "consultar publicações agendadas", "criar e editar publicações agendadas com confirmação"],
+    permissions: "write_with_confirmation_and_scheduled",
+    endpoint: "/api/metricool/status",
+    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados em Vercel Blob privado, separados entre Preview e Production. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
   },
   {
     id: "home-assistant",

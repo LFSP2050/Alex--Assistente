@@ -99,7 +99,7 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - Runtime verification of real Blob, OAuth, Gemini, Firecrawl, push and scheduled jobs is outstanding.
 - Push reminder claims are at-most-once: a delivery failure after the claim will not be automatically retried. This prevents duplicate attempts but can miss an individual notification.
 - The JARVIS interface is not a universal autonomous agent executor. The current orchestration route supports conversation, read-only research, read-only calendar queries, and informational agent/status commands. Write actions are handled by separate endpoints and require server-side confirmation.
-- Home Assistant, TinyFish and Metricool are not integrated into the ALEX web application yet. Do not label them operational.
+- Home Assistant and TinyFish are not integrated into the ALEX web application yet. Metricool OAuth/MCP is implemented on `feature/metricool-mcp-oauth` (PR #32), but remains unverified in website runtime until a Preview for the exact head and a real OAuth/MCP test are completed. Do not label any of these agents operational before their own runtime checks.
 - No banking transfers, purchases, social posts or device-control actions should be enabled by default.
 
 ## Release sequence
@@ -179,3 +179,68 @@ Build an agent execution runtime that dispatches only the current read-only allo
 - Vercel produced a READY Preview for commit `07627a544be6d5e6e4a2b8f408dad19054881eff`; later commits have queued Preview deployments and require final READY confirmation. READY proves build completion only, not browser/runtime integration tests.
 - TinyFish wallet was checked and is negative (-$0.084268 USD); no paid browser automation was started. Live browser checks therefore remain pending until an available no-cost route or funded test path exists.
 - No merge, production deployment, OAuth credential changes, banking actions, or external write operations were performed.
+
+
+## Metricool social management — initial implementation — 2026-12-17
+
+- Added a server-side Metricool integration foundation in `lib/metricool.ts` and protected routes `/api/metricool/status` and `/api/metricool/posts`.
+- The ALEX dashboard now includes a Metricool panel for brand/network status, scheduled posts for a 30-day window, and a post composer with destination selection and media URLs.
+- Writes require the existing owner-bound, five-minute, single-use confirmation token flow (`metricool.post.create`); POST is same-origin protected, rate-limited, and restricted to a provider allow-list. The server verifies that each selected network is connected to the configured brand before consuming the confirmation and scheduling.
+- Publication times are interpreted in `Europe/Lisbon`, including daylight-saving offset validation. Instagram and TikTok require at least one HTTPS media URL. The first composer supports Facebook, Instagram, TikTok, LinkedIn, X, Threads and Bluesky. YouTube, Pinterest and Google Business Profile require extra network-specific metadata and are intentionally not offered in this first composer.
+- Known Metricool brand from the connected Metricool connector: brand `Luis2050`, blogId `8979655`, userId `7150222`, timezone `Europe/Lisbon`. Connected networks observed: Facebook, TikTok and YouTube. This is connector evidence, not proof that the ALEX website is authenticated.
+- Required Vercel environment variables for the direct API adapter: `METRICOOL_API_TOKEN` (secret), `METRICOOL_USER_ID=7150222`, `METRICOOL_BRAND_ID=8979655`. Never place the API token in Git, chat, browser code or logs.
+- Important plan limitation: Metricool's direct HTTP API is available only on Advanced and Custom plans. Free and Starter plans cannot use this API adapter. The official Metricool MCP at `https://ai.metricool.com/mcp` supports OAuth and works on all Metricool plans, including Free; integrating its OAuth client into ALEX is a separate follow-up and is preferable if the account is not Advanced/Custom. The existing ChatGPT connector is not automatically shared with the ALEX website.
+- Runtime status: no Metricool API token has been added to Vercel; no real API call, schedule creation or social publication has been performed by ALEX. The panel will show configuration missing until the variables are supplied. Do not mark the agent fully operational yet.
+- Analytics dashboards, comments/inbox, replies, post editing/deletion and network-specific advanced publishing options are not yet implemented in the website panel. The Metricool MCP connector in ChatGPT can already be used separately for analytics, scheduling and editing within its plan limits.
+- Tests added: profile normalization, Lisbon timezone/DST conversion, confirmation gating, same-origin protection, server-only token handling and provider allow-list. CI must pass on the final branch head; Preview/runtime integration remains pending.
+
+
+## Metricool official MCP OAuth integration — 2026-12-17
+
+- Replaced the previous Advanced/Custom-only HTTP API adapter with the official Metricool MCP endpoint `https://ai.metricool.com/mcp`, using OAuth authorization-code + PKCE and dynamic client registration discovered from OAuth protected-resource / authorization-server metadata.
+- Added `lib/metricool-mcp.ts`: OAuth metadata discovery restricted to HTTPS Metricool domains; PKCE/state; private encrypted Vercel Blob session storage using the existing `AUTH_SECRET` seal/unseal helpers; owner-bound session lookup; access-token refresh with ETag/If-Match; Streamable HTTP MCP initialize, tools/list and tools/call; tool argument mapping based on the discovered MCP input schemas.
+- Added ALEX routes `/api/auth/metricool`, `/api/auth/callback/metricool`, `/api/metricool/disconnect`, MCP-backed `/api/metricool/status` and `/api/metricool/posts`. OAuth start and callback require the existing Google owner session; state cookie is HttpOnly, SameSite=Lax, Secure in production and expires after 10 minutes. Tokens are never sent to the browser or exposed by API responses.
+- Metricool dashboard now offers an OAuth connect action and disconnect action. The direct API token variables are no longer required. The initial website scope is brand/network discovery, scheduled-post list, and scheduling posts with an owner-bound single-use confirmation. It is not yet a full social inbox or community manager.
+- Publishing remains same-origin protected, rate-limited, owner-confirmed, allow-listed to Facebook, Instagram, TikTok, LinkedIn, X, Threads and Bluesky, validates public HTTPS media URLs and Lisbon timezone/DST, enforces Instagram/TikTok media requirements and Bluesky 300-character limit. The Metricool MCP enforces the actual plan/network limits.
+- Metricool Free plan is supported by MCP; limits remain 20 scheduled posts/month and 30 days analytics history. LinkedIn and X are not available on Free. The MCP does not currently expose Inbox messages, post comments, Google Business Profile reviews, Smartlinks management, autolists, Canva/Drive files or Ads campaign management. Analytics of connected ad accounts and Smartlinks may be available. Source: official Metricool MCP limits guide.
+- Current account evidence from the connected Metricool tool: brand `Luis2050`, blogId `8979655`, userId `7150222`, timezone `Europe/Lisbon`, networks Facebook, TikTok and YouTube. This confirms the connector account, not the new ALEX website OAuth session.
+- Important unverified runtime dependency: the OAuth authorization server must expose protected-resource metadata, authorization-server metadata and dynamic client registration compatible with the MCP authorization spec. This flow has not yet been executed against Metricool because the website callback requires user authorization. If Metricool's OAuth metadata does not expose DCR, stop and use the documented official MCP-supported client rather than inventing endpoints or switching to the paid API.
+- No OAuth tokens are configured yet; no real Metricool MCP request or post was executed by the ALEX website. The user must sign in to Metricool and explicitly authorize the ALEX app after the current Preview is available.
+- CI tests cover OAuth/PKCE code path presence, encrypted private storage, no API-key use, Lisbon timezone/DST, same-origin and confirmation safeguards. CI and Preview for this MCP branch are pending.
+- No merge, Production deployment, social publication or modification of connected social accounts was performed.
+
+
+## Metricool MCP OAuth — revisão e estado de lançamento — 2026-12-17
+
+- Correção do estado descrito na secção inicial: a integração Metricool deixou de ser apenas catálogo/API planeada e passou a estar implementada na branch `feature/metricool-mcp-oauth`, PR #32. A ligação do website ALEX continua por validar em runtime.
+- Head revisto antes desta atualização: `13a807b2fc464e2edcb9f5703ff8c1adb182a146`. GitHub Actions Validate ALEX #626 e CodeQL #119 concluídos com sucesso.
+- Não existe deployment Vercel Preview para o SHA revisto. O deployment READY mais recente encontrado pertence ao SHA anterior `113e86fb4aa8b1ce28cdca0fc6199deec74e35f4`; não é prova de funcionamento do head.
+- A revisão estática confirmou que OAuth depende da descoberta real dos metadados Protected Resource e Authorization Server e de CIMD ou DCR anunciados pelo servidor. Ainda não foram confirmados os metadados efetivos da Metricool nem executados OAuth, MCP initialize/tools/list ou chamadas de ferramentas pelo website.
+- A sessão OAuth fica cifrada em Blob privado e associada à identidade Google proprietária. A UI atual suporta descoberta da marca/redes, lista de publicações e agendamento com confirmação single-use; não é uma gestão social completa. A UI não inclui YouTube, Pinterest nem Google Business Profile no composer.
+- Foi encontrada redundância no workflow: dois steps executavam exatamente o mesmo ficheiro de testes Metricool. Removido o step duplicado e consolidado o nome num único step. A alteração está na branch e aguarda nova execução CI.
+- Riscos operacionais conhecidos a validar: rate limiting atualmente em memória por instância (não constitui quota global distribuída); sessão Blob e renovação OAuth ainda sem teste concorrente real; URLs de media devem ser verificadas contra os requisitos e comportamento do provider; a interface deve ser testada em Safari/iPhone.
+- Sem tokens Metricool guardados, sem publicações criadas, sem merge e sem alteração de Produção.
+- Critério para concluir: Preview do SHA exato; OAuth real autorizado; MCP initialize e tools/list aprovados; leitura de marca/publicações; teste controlado de agendamento com confirmação e verificação no planeador; CI/CodeQL aprovados após a alteração; Safari/iPhone e checklist global de lançamento concluídos.
+
+
+## Metricool OAuth — revisão adicional e correções de validação — 2026-12-17
+
+- Head anterior à revisão: `8b2f96b0eb20476362b6c336c84778fcf41c4892`. A PR #32 continua Draft e sem merge.
+- Corrigido o parser de horas locais: agora calcula todos os offsets possíveis ao redor da hora local e só aceita quando existe exatamente um instante correspondente. Horas inexistentes na mudança para horário de verão e horas duplicadas na mudança para horário de inverno são rejeitadas.
+- Adicionada validação sintática das URLs de media: exige HTTPS, hostname, sem credenciais, sem porta personalizada, e rejeita IPs literais e nomes locais comuns. Limitação explícita: isto não resolve DNS nem valida destinos após redirects; não é uma garantia completa contra DNS rebinding/SSRF no fetch do provider. Manter a utilização de URLs apenas de alojamentos públicos e confiáveis; uma futura versão deve usar um fluxo de media proxy/allow-list ou uma confirmação do provider de que aplica proteção equivalente.
+- Corrigida uma falha de autorização: antes de consumir o token de confirmação e agendar, o endpoint volta a consultar as marcas Metricool, confirma que o `brandId` pertence à conta OAuth e confirma no servidor que todas as redes escolhidas estão ligadas à marca. A seleção enviada pelo browser deixou de ser tratada como prova de ligação.
+- Corrigida a descrição do cartão de ligação: já não promete analíticas nem edição de publicações que não existem no painel. O escopo apresentado é descoberta de marca/redes, leitura de publicações agendadas e criação de novos agendamentos com confirmação.
+- Testes adicionados para hora DST ambígua, data inválida, URLs locais/credenciais/portas e verificação de redes ligadas à marca. A execução CI para os novos commits ainda tem de concluir.
+- Sem deployment, sem OAuth real, sem criação de publicações, sem merge e sem alteração de Produção.
+
+
+## Metricool OAuth permission disclosure — 2026-12-17
+
+- Live public OAuth metadata confirms resource server `https://ai.metricool.com/mcp`, authorization server `https://ai.metricool.com`, authorization endpoint `https://app.metricool.com/oauth/authorize`, token endpoint `https://app.metricool.com/oauth/token`, and Dynamic Client Registration endpoint `https://app.metricool.com/oauth/register`.
+- Supported scopes are `mcp:read` and `mcp:write`; authorization-code and refresh-token grants are advertised, as are public-client token authentication (`none`) and PKCE S256.
+- The ALEX authorization request now explicitly asks for `mcp:read mcp:write`, matching the current read + scheduling feature set.
+- Official Metricool documentation says MCP authorization grants broad account permissions, including brand/network management, metrics/reports, posts, Smartlinks, Inbox/comments, Google Business Profile reviews, connected Ads campaigns, autolists and linked Canva/Drive files. The ALEX panel currently implements only brand/network discovery, scheduled-post reading and confirmed post creation. The connection UI now discloses this broader permission scope before authorization.
+- Source: [Metricool — How to connect Metricool's MCP](https://help.metricool.com/en/article/how-to-connect-metricools-mcp-1364s63/).
+
+
+- Correction: official Metricool MCP includes broader tools and account permissions than the current ALEX panel. The ALEX panel scope remains brand/network discovery, scheduled-post reading and confirmed post creation; see the OAuth permission disclosure section below.

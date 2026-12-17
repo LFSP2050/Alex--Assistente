@@ -89,3 +89,26 @@ button:hover:not(:disabled),.connect:hover{filter:brightness(1.12);transform:tra
 @keyframes alex-orbit{to{transform:rotate(360deg)}}
 @media(max-width:600px){.classic-topbar{align-items:flex-start;flex-direction:column}.classic-topbar-title{width:100%;justify-content:space-between}.mode-switch{width:100%;justify-content:center}.hero{padding:27px 22px;min-height:245px}.hero-orbit{flex-basis:108px;width:108px;height:108px}.hero-orbit span{font-size:43px}.hero-orbit:before{inset:9px}.hero-orbit:after{inset:-7px}.hero h1{font-size:34px}.hero p{font-size:13px}}
 @media(max-width:380px){.hero-orbit{display:none}.classic-topbar-title{align-items:flex-start;flex-direction:column;gap:7px}}
+
+.metricool-panel{scroll-margin-top:24px}
+.metricool-brand{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:18px 0}
+.metricool-brand>div:first-child{display:grid;gap:5px}
+.metricool-brand strong{font:700 15px Manrope}
+.metricool-brand small{color:var(--muted);font:10px 'DM Mono'}
+.metricool-networks,.metricool-post-networks{display:flex;gap:7px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+.metricool-networks span{border:1px solid var(--line);border-radius:99px;padding:6px 9px}
+.metricool-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:18px 0}
+.metricool-form>label{display:grid;gap:7px;color:var(--muted);font-size:12px}
+.metricool-form>label:first-child,.metricool-form>label:nth-child(4){grid-column:1/-1}
+.metricool-form input:not([type=checkbox]),.metricool-form textarea{width:100%;background:#090d12;border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--text);font:14px 'DM Sans',sans-serif;min-width:0}
+.metricool-form textarea{resize:vertical;line-height:1.5}
+.metricool-network-picker{grid-column:1/-1;display:grid;gap:10px}
+.metricool-network-picker>strong{font-size:12px;color:var(--muted)}
+.metricool-network-picker>div{display:flex;gap:10px;flex-wrap:wrap}
+.metricool-network-picker label{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--text);font-size:12px}
+.metricool-network-picker input{accent-color:var(--accent)}
+.metricool-network-picker small{color:var(--muted)}
+.metricool-form>button{grid-column:1/-1}
+.metricool-setup{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:18px 0}
+.metricool-setup p{color:var(--muted);font-size:13px;line-height:1.6}
+@media(max-width:600px){.metricool-form{grid-template-columns:1fr}.metricool-form>label,.metricool-network-picker,.metricool-form>button{grid-column:1}.metricool-brand{align-items:flex-start;flex-direction:column}.metricool-brand button{width:100%}}
