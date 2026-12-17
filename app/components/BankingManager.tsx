@@ -20,11 +20,23 @@ export default function BankingManager() {
   const [error, setError] = useState("");
 
   async function loadAccounts() {
-    const response = await fetch("/api/banking/enable/accounts", { cache: "no-store" });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { setConnected(false); setAccounts([]); return; }
-    setConnected(true);
-    setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+    try {
+      const response = await fetch("/api/banking/enable/accounts", { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setConnected(false);
+        setAccounts([]);
+        if (response.status !== 401) setError(data.error || "Não foi possível carregar as contas bancárias.");
+        return;
+      }
+      setConnected(true);
+      setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+      setError("");
+    } catch {
+      setConnected(false);
+      setAccounts([]);
+      setError("Não foi possível contactar o ALEX para carregar as contas bancárias.");
+    }
   }
 
   useEffect(() => { void loadAccounts(); }, []);
