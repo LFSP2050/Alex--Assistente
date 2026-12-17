@@ -9,6 +9,7 @@ on:
       - security/csp-report-only-hardening
       - feature/metricool-integration
       - feature/metricool-mcp-oauth
+      - fix/google-preview-oauth-host
   pull_request:
     branches:
       - main
