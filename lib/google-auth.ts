@@ -144,7 +144,9 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
   const raw = await new Response(result.stream).text();
   try {
     const data = JSON.parse(raw);
-    return typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    // Scheduled jobs must enforce the same verified owner identity as browser requests.
+    return hasAlexOwnerSession({ googleSession: session, ownerEmail: getAlexOwnerEmail() }) ? session : null;
   } catch {
     return null;
   }
