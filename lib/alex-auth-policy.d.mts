@@ -6,3 +6,10 @@ export type AlexAuthSessions = {
 };
 
 export function hasAlexProviderSession(sessions?: AlexAuthSessions): boolean;
+
+export function resolveAlexProviderSessions(options?: {
+  googleSession?: unknown;
+  todoistSession?: unknown;
+  loadPersistentGoogleSession?: () => Promise<unknown>;
+  loadPersistentTodoistSession?: () => Promise<unknown>;
+}): Promise<AlexAuthSessions>;
