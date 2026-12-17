@@ -1,4 +1,4 @@
-import { get, put } from "@vercel/blob";
+import { readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 
 export type RescheduleAlert = {
   taskId: string;
@@ -32,20 +32,15 @@ export async function saveNoSlotAlerts(
     });
   }
 
-  await put(BLOB_PATH, JSON.stringify({ alerts: next, updatedAt: now.toISOString() }), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  await writePrivateRecord(BLOB_PATH, JSON.stringify({ alerts: next, updatedAt: now.toISOString() }));
   return next;
 }
 
 export async function getNoSlotAlerts(): Promise<RescheduleAlert[]> {
-  const result = await get(BLOB_PATH, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return [];
+  const raw = await readPrivateRecord(BLOB_PATH);
+  if (!raw) return [];
   try {
-    const data = JSON.parse(await new Response(result.stream).text());
+    const data = JSON.parse(raw);
     return Array.isArray(data.alerts) ? data.alerts.filter((item: any) =>
       typeof item?.taskId === "string" && typeof item?.title === "string"
     ) : [];
