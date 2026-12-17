@@ -108,6 +108,8 @@ export async function getValidGoogleSession(session: GoogleSession): Promise<Goo
     access_token: data.access_token,
     refresh_token: data.refresh_token || session.refresh_token,
     expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    // Preserve the verified owner identity when rotating access tokens.
+    owner_email: session.owner_email,
   };
 }
 
