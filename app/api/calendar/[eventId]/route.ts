@@ -11,8 +11,8 @@ function authError() {
 }
 
 export async function PATCH(request: NextRequest, context: Context) {
-  const authError = await requireAlexRequest(request);
-  if (authError) return authError;
+  const requestAuthError = await requireAlexRequest(request);
+  if (requestAuthError) return requestAuthError;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
@@ -34,8 +34,8 @@ export async function PATCH(request: NextRequest, context: Context) {
 }
 
 export async function DELETE(request: NextRequest, context: Context) {
-  const authError = await requireAlexRequest(request);
-  if (authError) return authError;
+  const requestAuthError = await requireAlexRequest(request);
+  if (requestAuthError) return requestAuthError;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
