@@ -36,3 +36,15 @@ A suite dedicada valida classificação de IPs públicos/privados, IPv4/IPv6, UR
 - Manter limites de execução e autenticação.
 - Nunca ativar capacidades de escrita no Browser.
 - Produção só após CI e validação runtime autorizada.
+
+
+## Cloudflare Browser Run — worker isolado (17/12/2026)
+
+- Foi criado um Worker Cloudflare independente chamado `alex-browser`, com binding Browser Run `MYBROWSER` e segredo `ALEX_BROWSER_TOKEN` no ambiente Production. O endpoint público responde HTTP 405 a pedidos GET, como previsto; isto confirma o método HTTP, mas não valida ainda a sessão Chromium.
+- O código fonte do Worker está versionado em `cloudflare/alex-browser/worker.js`, com configuração `wrangler.jsonc`. Não contém tokens nem outros segredos.
+- O Worker exige `POST`, bearer token, JSON pequeno e URL HTTPS com hostname (sem IP literal, credenciais ou porta alternativa). Cada sessão usa Browser Run guardrails com o hostname exato e o conjunto comum de CDNs; a sessão é fechada em `finally`.
+- Esta versão só navega e extrai título/texto renderizado. Não aceita scripts, seletores, cliques, formulários, downloads, uploads, logins nem comandos arbitrários enviados pelo cliente.
+- O código está preparado no branch `feature/alex-cloudflare-browser-bridge`; ainda não foi integrado no ALEX web app nem ligado ao Vercel. O Worker publicado manualmente no Dashboard ainda não foi testado com POST autenticado. O HTTP 405 ao GET não constitui teste funcional do Chromium.
+- Antes de ligar a aplicação ALEX, é necessário validar o código do Worker com um POST autenticado e depois configurar, de forma independente e sem partilhar o segredo no chat, os valores de `ALEX_BROWSER_URL` e `ALEX_BROWSER_TOKEN` no ambiente Preview da Vercel. Não colocar segredos no GitHub, Notion, screenshots ou mensagens.
+- O binding Browser Run e as guardrails estão documentados oficialmente pela Cloudflare: `acquire()`, `connectSession()`, `closeSession()`, `allowedDomains` e `allowedDomainSets`.
+- Não há autorização para publicar esta integração na Vercel Production. Manter a implementação em Preview/branch até CI, teste autenticado e validação runtime completos.
