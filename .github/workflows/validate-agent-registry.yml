@@ -118,6 +118,8 @@ jobs:
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Test Metricool integration safeguards and Lisbon scheduling
         run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
+      - name: Test Metricool OAuth MCP and publishing safeguards
+        run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
       - name: Build application
         run: npm run build
       - name: Test orchestrator authentication and HTTP boundaries
