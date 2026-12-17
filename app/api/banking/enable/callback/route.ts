@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch } from "@/lib/enable-banking";
 import { unseal, seal } from "@/lib/google-auth";
-import { cookies } from "next/headers";
 
 export const runtime = "nodejs";
 
@@ -28,8 +27,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
-  const cookieStore = await cookies();
-  const pendingValue = cookieStore.get(PENDING_COOKIE)?.value;
+  const pendingValue = request.cookies.get(PENDING_COOKIE)?.value;
   const pending = pendingValue ? unseal<PendingAuthorization>(pendingValue) : null;
 
   const fail = (message: string) => {
@@ -75,13 +73,6 @@ export async function GET(request: NextRequest) {
       maxAge: Math.max(0, Math.min(90 * 24 * 60 * 60, Math.floor((validUntil - Date.now()) / 1000))),
     });
     clearPending(response);
-    const browserSession = cookieStore.get("alex_browser_session");
-    if (browserSession) {
-      response.cookies.set("alex_browser_session", browserSession.value, {
-        httpOnly: true, secure: process.env.NODE_ENV === "production",
-        sameSite: "lax", path: "/", maxAge: 90 * 24 * 60 * 60,
-      });
-    }
     return response;
   } catch {
     return fail("Não foi possível concluir a ligação bancária. Tenta novamente.");
