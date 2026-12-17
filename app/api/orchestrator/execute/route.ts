@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
 import { verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
-import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
-import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
+import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
+import { getTodoistSession, getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body?.agentId === "google-calendar") {
-      const session = getGoogleSession(request) || await getPersistentGoogleSession();
+      const session = getGoogleSession(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
       const now = new Date();
       const timeMin = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body?.agentId === "todoist") {
+      if (!getTodoistSession(request)) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX neste navegador." }, { status: 401 });
       const session = await getTodoistSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
       const { data } = await todoistRequest(session, "/tasks?limit=100", { method: "GET" });
