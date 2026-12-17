@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, TODOIST_CLIENT_ID, TODOIST_REDIRECT_URI, type TodoistSession } from "@/lib/todoist-auth";
-import { unseal } from "@/lib/google-auth";
+import { getGoogleSession, unseal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   };
 
   if (url.searchParams.get("error")) return fail("A autorização do Todoist foi cancelada.");
+  if (!getGoogleSession(request)) return fail("Liga primeiro a conta Google proprietária do ALEX neste navegador.");
   if (!code || code.length > 4096 || !state || !saved || state !== saved.state ||
       !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 10 * 60 * 1000 ||
       saved.createdAt > Date.now() + 30_000) {
