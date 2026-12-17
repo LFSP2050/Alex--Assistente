@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readBoundedJson } from "@/lib/bounded-json";
+import { readBoundedJson } from "@/lib/bounded-json.mjs";
 import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
