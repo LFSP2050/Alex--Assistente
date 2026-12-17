@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { hasAlexOwnerSession } from "@/lib/alex-auth-policy.mjs";
-import { del, get, put } from "@vercel/blob";
+import { deletePrivateRecord, readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 import type { NextRequest, NextResponse } from "next/server";
 
 export type GoogleSession = {
@@ -130,18 +130,12 @@ export { REDIRECT_URI };
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
 
 export async function savePersistentGoogleSession(session: GoogleSession) {
-  await put(GOOGLE_SESSION_BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  await writePrivateRecord(GOOGLE_SESSION_BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }));
 }
 
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
-  const result = await get(GOOGLE_SESSION_BLOB, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const raw = await new Response(result.stream).text();
+  const raw = await readPrivateRecord(GOOGLE_SESSION_BLOB);
+  if (!raw) return null;
   try {
     const data = JSON.parse(raw);
     const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
@@ -153,5 +147,5 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
 }
 
 export async function removePersistentGoogleSession() {
-  await del(GOOGLE_SESSION_BLOB);
+  await deletePrivateRecord(GOOGLE_SESSION_BLOB);
 }
