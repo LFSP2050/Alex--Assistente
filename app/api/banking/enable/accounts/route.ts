@@ -12,11 +12,11 @@ type BankingSession = {
 export async function GET(request: NextRequest) {
   const value = request.cookies.get("alex_enable_banking_session")?.value;
   const session = value ? unseal<BankingSession>(value) : null;
-  if (!session || !session.sessionId || !Array.isArray(session.accounts) || session.validUntil <= Date.now()) {
+  if (!session || typeof session.sessionId !== "string" || !Array.isArray(session.accounts) || !Number.isFinite(session.validUntil) || session.validUntil <= Date.now()) {
     const response = NextResponse.json({ error: "Liga primeiro a conta bancária ao ALEX." }, { status: 401 });
     response.cookies.set("alex_enable_banking_session", "", {
       httpOnly: true, secure: process.env.NODE_ENV === "production",
-      sameSite: "lax", path: "/api/banking/enable", maxAge: 0,
+      sameSite: "lax", path: "/api/banking/enable/accounts", maxAge: 0,
     });
     return response;
   }
