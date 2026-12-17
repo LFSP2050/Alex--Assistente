@@ -124,6 +124,8 @@ jobs:
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Test Metricool OAuth, publishing safeguards and Lisbon scheduling
         run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
+      - name: Test Cloudflare Browser Worker authentication and URL boundaries
+        run: node --test tests/cloudflare-browser-worker.test.mjs
       - name: Build application
         run: npm run build
       - name: Test orchestrator authentication and HTTP boundaries
