@@ -34,8 +34,11 @@ export async function callSelectedModel(input: {
   provider: ModelProvider;
   transcript: string;
   system: string;
+  signal?: AbortSignal;
 }): Promise<{ text: string; provider: ModelProvider }> {
-  const timeout = AbortSignal.timeout(25_000);
+  const timeout = input.signal
+    ? AbortSignal.any([AbortSignal.timeout(25_000), input.signal])
+    : AbortSignal.timeout(25_000);
   if (input.provider === "groq") {
     const key = hasGroqKey() ? process.env.GROQ_API_KEY : undefined;
     if (!key) throw new Error("Groq não configurado.");
