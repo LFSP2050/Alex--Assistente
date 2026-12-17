@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enableBankingFetch } from "@/lib/enable-banking";
+import { ENABLE_BANKING_REDIRECT_URI, enableBankingFetch } from "@/lib/enable-banking";
 import { unseal, seal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
   const pending = pendingValue ? unseal<PendingAuthorization>(pendingValue) : null;
 
   const fail = (message: string) => {
-    const response = NextResponse.redirect(new URL("/?banking_error=" + encodeURIComponent(message), request.url));
+    const response = NextResponse.redirect(new URL("/?banking_error=" + encodeURIComponent(message), ENABLE_BANKING_REDIRECT_URI));
     clearPending(response);
     return response;
   };
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       method: "POST",
       body: JSON.stringify({ code }),
     });
-    if (typeof data?.session_id !== "string" || !Array.isArray(data.accounts)) {
+    if (typeof data?.session_id !== "string" || data.session_id.length > 200 || !Array.isArray(data.accounts)) {
       return fail("O banco não devolveu uma sessão válida.");
     }
 
@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
     const accessUntil = Date.parse(data?.access?.valid_until || "");
     const validUntil = Number.isFinite(accessUntil) ? accessUntil : Date.now() + 90 * 24 * 60 * 60 * 1000;
     const session: BankingSession = { sessionId: data.session_id, accounts, validUntil };
-    const response = NextResponse.redirect(new URL("/?banking=connected", request.url));
+    const response = NextResponse.redirect(new URL("/?banking=connected", ENABLE_BANKING_REDIRECT_URI));
     response.cookies.set(SESSION_COOKIE, seal(session), {
       httpOnly: true, secure: process.env.NODE_ENV === "production",
       sameSite: "lax", path: SESSION_PATH,
