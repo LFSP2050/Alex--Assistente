@@ -41,7 +41,7 @@ export default function FirecrawlSearch() {
       const executeResponse = await fetch("/api/orchestrator/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: "firecrawl", taskId: plan.taskId, taskToken: plan.taskToken, query: query.trim() }),
+        body: JSON.stringify({ agentId: "firecrawl", operation: "read", taskId: plan.taskId, taskToken: plan.taskToken, query: query.trim() }),
       });
       const executeData = await executeResponse.json();
       if (!executeResponse.ok) throw new Error(executeData.error || "Não foi possível executar a pesquisa.");
