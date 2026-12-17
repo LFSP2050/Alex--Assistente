@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     if (!/^[A-Z]{2}$/.test(country)) {
       return NextResponse.json({ error: "Código de país inválido." }, { status: 400 });
     }
-    const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country));
+    const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country) + "&psu_type=personal&service=AIS");
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível obter os bancos." }, { status: 503 });
