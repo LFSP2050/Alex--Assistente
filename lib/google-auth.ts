@@ -42,7 +42,7 @@ export function unseal<T>(value: string): T | null {
 
 export function googleRedirectUri() {
   const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
-  const appUrl = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "");
+  const appUrl = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\/+$/, "");
   return configured || `${appUrl}/api/auth/callback/google`;
 }
 
@@ -127,7 +127,7 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
   return { data, session: valid };
 }
 
-export const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI?.trim() || `${(process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "")}/api/auth/callback/google`;
+export const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI?.trim() || `${(process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\/+$/, "")}/api/auth/callback/google`;
 
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
 
