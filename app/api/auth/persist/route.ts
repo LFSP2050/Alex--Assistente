@@ -4,6 +4,8 @@ import { getGoogleSession, savePersistentGoogleSession } from "@/lib/google-auth
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(request.url).origin) return NextResponse.json({ error: "Origem não autorizada." }, { status: 403 });
   const session = getGoogleSession(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {
