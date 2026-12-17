@@ -13,6 +13,7 @@ type OAuthMetadata = {
   authorization_endpoint: string;
   token_endpoint: string;
   registration_endpoint?: string;
+  client_id_metadata_document_supported?: boolean;
   issuer: string;
 };
 type OAuthStart = {
@@ -113,11 +114,12 @@ async function discoverAuthorizationServer(issuer: string): Promise<OAuthMetadat
       if (!response.ok) continue;
       const data = await readJson(response);
       if (safeHttpsUrl(data.authorization_endpoint) && safeHttpsUrl(data.token_endpoint) &&
-          safeHttpsUrl(data.registration_endpoint) && typeof data.issuer === "string") {
+          typeof data.issuer === "string") {
         return {
           authorization_endpoint: data.authorization_endpoint,
           token_endpoint: data.token_endpoint,
-          registration_endpoint: data.registration_endpoint,
+          ...(safeHttpsUrl(data.registration_endpoint) ? { registration_endpoint: data.registration_endpoint } : {}),
+          client_id_metadata_document_supported: data.client_id_metadata_document_supported === true,
           issuer: data.issuer,
         };
       }
@@ -141,13 +143,13 @@ export function getMetricoolOAuthCookie(request: NextRequest) {
 export async function beginMetricoolOAuth(request: NextRequest, response: NextResponse) {
   const { issuer } = await discoverResourceMetadata();
   const metadata = await discoverAuthorizationServer(issuer);
-  if (!metadata.registration_endpoint) throw new Error("O servidor Metricool não suporta registo dinâmico OAuth para esta ligação.");
+  if (!metadata.registration_endpoint) {\n    const method = metadata.client_id_metadata_document_supported ? "Client ID Metadata Documents (CIMD)" : "credenciais OAuth pré-registadas";\n    throw new Error("O servidor OAuth Metricool não anuncia Dynamic Client Registration. O ALEX precisa de implementar " + method + " antes de iniciar a autorização; não foi usado nenhum endpoint inventado.");\n  }
   const redirectUri = new URL("/api/auth/callback/metricool", request.nextUrl.origin).toString();
   const registrationResponse = await fetch(metadata.registration_endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
     body: JSON.stringify({
-      client_name: "ALEX — Assistente pessoal",
+      client_name: "ALEX — Assistente pessoal",\n      application_type: "web",
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
