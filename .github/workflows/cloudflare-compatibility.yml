@@ -1,0 +1,33 @@
+name: Cloudflare compatibility prototype
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cloudflare/opennext-prototype
+
+permissions:
+  contents: read
+
+jobs:
+  opennext-build:
+    name: OpenNext Cloudflare adapter build (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install application dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Cloudflare adapter in runner only
+        run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@latest wrangler@latest
+      - name: Build Next.js application
+        run: npm run build
+      - name: Adapt application for Cloudflare Workers
+        run: npx opennextjs-cloudflare build
+      - name: Verify generated Worker entrypoint
+        run: test -s .open-next/worker.js
+      - name: Report generated output size
+        run: du -h .open-next/worker.js
