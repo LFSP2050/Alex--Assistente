@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
@@ -12,7 +13,9 @@ export async function PATCH(request: NextRequest, context: Context) {
   if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
   try {
     const { taskId } = await context.params;
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const body = parsedBody.data as any;
     if (body.status !== "completed") return NextResponse.json({ error: "Estado de tarefa inválido." }, { status: 400 });
     const { data: current, session: first } = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(taskId));
     if (current?.extendedProperties?.private?.alexTask !== "true") return NextResponse.json({ error: "Esta tarefa não pertence ao ALEX." }, { status: 404 });
