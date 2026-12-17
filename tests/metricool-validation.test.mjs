@@ -20,7 +20,10 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   const client = await readFile(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
   assert.match(client, /https:\/\/ai\.metricool\.com\/mcp/);
   assert.match(client, /code_challenge_method: "S256"/);
-  assert.match(client, /registration_endpoint/);\n  assert.match(client, /tools\\/list/);\n  assert.match(client, /tools\\/call/);\n  assert.match(client, /MCP-Protocol-Version/);
+  assert.match(client, /registration_endpoint/);
+  assert.match(client, /tools\\/list/);
+  assert.match(client, /tools\\/call/);
+  assert.match(client, /MCP-Protocol-Version/);
   assert.match(client, /access: "private"/);
   assert.match(client, /seal\(session\)/);
   assert.doesNotMatch(client, /METRICOOL_API_TOKEN|X-Mc-Auth/);
