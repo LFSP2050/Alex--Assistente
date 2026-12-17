@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret --var ALEX_APP_URL:https://alex-smoke.example > /tmp/alex-cloudflare-preview.log 2>&1 &
+          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret --var ALEX_APP_URL:https://alex-smoke.example --var GOOGLE_CLIENT_ID:alex-smoke-client --var GOOGLE_CLIENT_SECRET:local-smoke-secret --var AUTH_SECRET:local-smoke-auth-secret-at-least-32-chars --var ALEX_OWNER_EMAIL:owner@example.test > /tmp/alex-cloudflare-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
@@ -105,3 +105,6 @@ jobs:
           check_post_status /api/cron/reschedule 200 "authorization: Bearer local-cloudflare-smoke-secret"
           curl --silent --show-error --fail http://127.0.0.1:8787/oauth/client-metadata.json -o /tmp/alex-todoist-metadata.json
           node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/alex-todoist-metadata.json","utf8")); if (d.client_uri !== "https://alex-smoke.example" || d.client_id !== "https://alex-smoke.example/oauth/client-metadata.json" || d.redirect_uris[0] !== "https://alex-smoke.example/api/auth/callback/todoist") process.exit(1); console.log("Cloudflare runtime Todoist OAuth metadata URL configuration OK")'
+          GOOGLE_STATUS=$(curl --silent --show-error -o /tmp/alex-google-oauth-redirect.txt -w "%{http_code}" http://127.0.0.1:8787/api/auth/google)
+          if [ "$GOOGLE_STATUS" != "307" ]; then cat /tmp/alex-google-oauth-redirect.txt; echo "Google OAuth start expected HTTP 307, got $GOOGLE_STATUS"; exit 1; fi
+          node -e 'const fs=require("fs"); const raw=fs.readFileSync("/tmp/alex-google-oauth-redirect.txt","utf8"); const u=new URL(raw.trim()); if (u.origin !== "https://accounts.google.com" || u.searchParams.get("redirect_uri") !== "https://alex-smoke.example/api/auth/callback/google" || u.searchParams.get("client_id") !== "alex-smoke-client") process.exit(1); console.log("Cloudflare runtime Google OAuth redirect URL configuration OK")'
