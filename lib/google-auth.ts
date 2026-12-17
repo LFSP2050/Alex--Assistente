@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { hasAlexOwnerSession } from "@/lib/alex-auth-policy.mjs";
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -6,6 +7,7 @@ export type GoogleSession = {
   access_token: string;
   refresh_token: string;
   expires_at: number;
+  owner_email?: string;
 };
 
 const SESSION_COOKIE = "alex_google_session";
@@ -76,9 +78,14 @@ export function getOAuthCookie(request: NextRequest) {
   return request.cookies.get(OAUTH_COOKIE)?.value;
 }
 
+export function getAlexOwnerEmail() {
+  return process.env.ALEX_OWNER_EMAIL?.trim().toLowerCase() || "";
+}
+
 export function getGoogleSession(request: NextRequest) {
   const value = request.cookies.get(SESSION_COOKIE)?.value;
-  return value ? unseal<GoogleSession>(value) : null;
+  const session = value ? unseal<GoogleSession>(value) : null;
+  return hasAlexOwnerSession({ googleSession: session, ownerEmail: getAlexOwnerEmail() }) ? session : null;
 }
 
 export async function getValidGoogleSession(session: GoogleSession): Promise<GoogleSession> {
