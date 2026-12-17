@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
   try {
     const session = await getMetricoolMcpSession(google.sub);
-    if (!session) return NextResponse.json({ connected: false, configured: true, brand: null }, { headers: { "Cache-Control": "no-store" } });
+    if (!session) return NextResponse.json({ connected: false, configured: false, brand: null }, { headers: { "Cache-Control": "no-store" } });
     const { result } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
     const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(result));
     const brand = brands.find(item => String(item.id ?? item.blogId ?? item.brandId) === "8979655") ?? brands[0];
