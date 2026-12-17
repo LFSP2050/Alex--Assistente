@@ -10,6 +10,10 @@ test("accepts a valid Todoist cookie session", () => {
   assert.equal(hasAlexProviderSession({ todoistSession: { access_token: "todoist" } }), true);
 });
 
+test("accepts a persistent Google session without a browser cookie", () => {
+  assert.equal(hasAlexProviderSession({ persistentGoogleSession: { access_token: "stored-google" } }), true);
+});
+
 test("accepts a persistent Todoist session without a browser cookie", () => {
   assert.equal(hasAlexProviderSession({ persistentTodoistSession: { access_token: "stored" } }), true);
 });
