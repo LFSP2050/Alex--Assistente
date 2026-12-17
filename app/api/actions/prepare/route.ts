@@ -81,7 +81,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
-    case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\\nRedes: " + (payload.providers as string[]).join(", ") + "\\nData: " + payload.dateTime + "\\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\\n\\nA publicação será agendada para publicação automática nas redes selecionadas.";
+    case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
 
