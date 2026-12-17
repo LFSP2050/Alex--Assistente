@@ -167,3 +167,15 @@ Build an agent execution runtime that dispatches only the current read-only allo
 - The Vercel Preview currently available is READY for `78e6b370d1106d814c2aacf4f93816ddb8af3daf`, which is four commits behind PR #27 head and therefore is not a release candidate.
 - Vercel checks on the current PR heads still report `build-rate-limit`; no current-head Preview/runtime verification has been established.
 - Production remains unchanged. PRs remain draft and unmerged.
+
+
+## Security hardening candidate — 2026-12-17
+
+- CSP Report-Only is configured in `next.config.ts`; it does not enforce blocking. It includes Google Fonts origins used by `app/globals.css`, denies objects, restricts base/frame/form destinations, and allows same-origin app scripts/styles. It has not yet been validated through an iPhone Safari session or a live browser CSP report review.
+- GitHub Actions `Validate ALEX` has been updated to include the release/security branches and uses full commit SHAs for `actions/checkout` and `actions/setup-node`.
+- CodeQL now includes this security branch and the JARVIS read-only runtime target branch; checkout and CodeQL actions are pinned to full commit SHAs sourced from the official action repositories.
+- A Dependency Review workflow was trialled with a full-SHA-pinned official action. GitHub returned HTTP 403 Forbidden from the Dependency Graph review endpoint despite read-only contents and pull-request permissions. The workflow was removed to avoid leaving a guaranteed failing gate. Revisit only after confirming the repository's Dependency Graph / GitHub Advanced Security entitlement and permissions. Existing `npm audit` remains in the main validation workflow and passed on the preceding candidate SHA.
+- Latest completed validation at the time of this note: Validate ALEX run #578 completed all 24 test/build steps successfully on commit `f0d59af26e8a046669e11760942a0e3454e7754b`; CodeQL run #68 was still analysing at last check. This SHA predates the subsequent removal of the failing Dependency Review workflow; rerun validation on the final candidate SHA before release.
+- Vercel produced a READY Preview for commit `07627a544be6d5e6e4a2b8f408dad19054881eff`; later commits have queued Preview deployments and require final READY confirmation. READY proves build completion only, not browser/runtime integration tests.
+- TinyFish wallet was checked and is negative (-$0.084268 USD); no paid browser automation was started. Live browser checks therefore remain pending until an available no-cost route or funded test path exists.
+- No merge, production deployment, OAuth credential changes, banking actions, or external write operations were performed.
