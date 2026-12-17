@@ -350,3 +350,51 @@ export function extractMetricoolToolContent(result: Record<string, unknown>): un
 export function makeOAuthStart() {
   return { state: randomBytes(32).toString("base64url"), verifier: randomBytes(48).toString("base64url") };
 }
+
+export async function callMetricoolToolByAliases(
+  owner: string,
+  candidates: string[],
+  values: Record<string, unknown> = {},
+) {
+  const session = await getValidSession(owner);
+  const connection = await openMcpSession(session);
+  const listed = await rpc(MCP_URL, session.accessToken, "tools/list", {}, 2, connection.sessionId, connection.protocolVersion);
+  if (listed.body.error) throw new Error(listed.body.error.message || "Não foi possível listar ferramentas Metricool.");
+  const tools = Array.isArray(listed.body.result?.tools) ? listed.body.result!.tools as Array<Record<string, unknown>> : [];
+  const tool = tools.find(item => typeof item.name === "string" && candidates.includes(item.name));
+  if (!tool || typeof tool.name !== "string") throw new Error("Nenhuma das ferramentas Metricool necessárias está disponível: " + candidates.join(", ") + ".");
+  const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema as Record<string, unknown> : {};
+  const properties = schema.properties && typeof schema.properties === "object" ? schema.properties as Record<string, unknown> : {};
+  const aliases: Record<string, string[]> = {
+    blogid: ["brandId", "brand_id", "blogId", "blog_id"],
+    brandid: ["brandId", "brand_id", "blogId", "blog_id"],
+    fromdate: ["from", "fromDate", "from_date"],
+    todate: ["to", "toDate", "to_date"],
+    timezone: ["timezone"],
+    extendedrange: ["extendedRange", "extended_range"],
+    date: ["date"],
+    info: ["info"],
+    text: ["text"],
+    media: ["media"],
+    providers: ["providers"],
+  };
+  const args: Record<string, unknown> = {};
+  for (const key of Object.keys(properties)) {
+    const normalized = key.toLowerCase().replace(/[_-]/g, "");
+    const choices = aliases[normalized] ?? [key];
+    const source = choices.find(candidate => Object.prototype.hasOwnProperty.call(values, candidate));
+    if (source) args[key] = values[source];
+  }
+  const required = Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [];
+  const missing = required.filter(key => !Object.prototype.hasOwnProperty.call(args, key));
+  if (missing.length) throw new Error("Não foi possível preencher os campos obrigatórios da ferramenta Metricool: " + missing.join(", ") + ".");
+  const called = await rpc(MCP_URL, session.accessToken, "tools/call", { name: tool.name, arguments: args }, 3, connection.sessionId, connection.protocolVersion);
+  if (called.body.error) throw new Error(called.body.error.message || "A ferramenta Metricool falhou.");
+  const result = called.body.result ?? {};
+  if (result.isError === true) {
+    const content = Array.isArray(result.content) ? result.content : [];
+    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("\\n");
+    throw new Error(message.slice(0, 500) || "Metricool devolveu um erro na ferramenta.");
+  }
+  return { result, tool, toolName: tool.name };
+}
