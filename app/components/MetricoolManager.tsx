@@ -80,7 +80,11 @@ export default function MetricoolManager() {
         if (first) setSelected(current => current.length ? current : [first]);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Erro ao consultar Metricool.");
+      const message = reason instanceof Error ? reason.message : "Erro ao consultar Metricool.";
+      // Keep the reconnect path visible when an existing token can no longer be refreshed.
+      // A failed status request must not leave the user without a way to re-authorize.
+      setStatus({ connected: false, configured: true, error: message });
+      setError("");
     } finally {
       setLoading(false);
     }
