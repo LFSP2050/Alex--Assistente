@@ -61,6 +61,8 @@ test("Metricool token refresh coalesces concurrent requests and recovers Blob wr
   assert.match(client, /refreshesInFlight\.get\(owner\)/);
   assert.match(client, /readFreshSessionAfterConflict/);
   assert.match(client, /\[0, 100, 250, 500, 900\]/);
+  assert.match(client, /latest\.accessToken !== current\.accessToken/);
+  assert.match(client, /Another serverless instance may have rotated/);
   assert.match(client, /não é necessário desligar a conta/);
 });
 
