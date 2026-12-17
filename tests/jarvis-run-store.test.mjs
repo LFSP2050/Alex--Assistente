@@ -211,3 +211,15 @@ test("concurrent JARVIS requests with the same idempotency key admit only one wi
   assert.equal(results[0].reservation.runId, results[1].reservation.runId);
   assert.equal(existing.size, 1);
 });
+
+test("JARVIS reservations are isolated between Preview and Production", async () => {
+  const paths = [];
+  const createOnly = async (pathname) => { paths.push(pathname); };
+  const readExisting = async () => null;
+  const key = "550e8400-e29b-41d4-a716-446655440126";
+  await reserveJarvisRunWithStore("owner", key, createOnly, readExisting, { environment: "preview" });
+  await reserveJarvisRunWithStore("owner", key, createOnly, readExisting, { environment: "production" });
+  assert.match(paths[0], /\/preview\//);
+  assert.match(paths[1], /\/production\//);
+  assert.notEqual(paths[0], paths[1]);
+});
