@@ -38,7 +38,7 @@ async function loadTasks(initial: any) {
   return { session, tasks };
 }
 
-export async function runReminders() {
+async function runReminders() {
   try {
     let googleSession = await getPersistentGoogleSession();
     if (!googleSession) {
