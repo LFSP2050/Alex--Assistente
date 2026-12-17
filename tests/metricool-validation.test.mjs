@@ -23,6 +23,8 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.match(client, /registration_endpoint/);
   assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /application_type: "web"/);
+  assert.match(client, /client_id_metadata_document_supported/);
+  assert.match(client, /client-metadata/);
   assert.match(client, /tools\/list/);
   assert.match(client, /tools\/call/);
   assert.match(client, /MCP-Protocol-Version/);
@@ -37,6 +39,7 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted",
   const route = await readFile(new URL("../app/api/metricool/posts/route.ts", import.meta.url), "utf8");
   const oauthStart = await readFile(new URL("../app/api/auth/metricool/route.ts", import.meta.url), "utf8");
   const oauthCallback = await readFile(new URL("../app/api/auth/callback/metricool/route.ts", import.meta.url), "utf8");
+  const clientMetadata = await readFile(new URL("../app/api/oauth/metricool/client-metadata/route.ts", import.meta.url), "utf8");
   assert.match(confirmation, /"metricool\.post\.create"/);
   assert.match(prepare, /"metricool\.post\.create"/);
   assert.match(route, /consumeActionConfirmation\(body\.confirmationToken, "metricool\.post\.create"/);
@@ -46,6 +49,8 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted",
   assert.match(route, /create_scheduled_post/);
   assert.match(route, /get_scheduled_posts/);
   assert.match(oauthStart, /beginMetricoolOAuth/);
+  assert.match(clientMetadata, /client_id:/);
+  assert.match(clientMetadata, /redirect_uris:/);
   assert.match(oauthCallback, /state !== start.state/);
   assert.match(oauthCallback, /clearMetricoolOAuthCookie/);
 });
