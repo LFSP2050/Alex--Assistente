@@ -8,18 +8,18 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const oauthCookie = getOAuthCookie(request);
-  const saved = oauthCookie ? unseal<{ state: string; verifier: string }>(oauthCookie) : null;
+  const saved = oauthCookie ? unseal<{ state: string; verifier: string; createdAt: number }>(oauthCookie) : null;
   const fail = (message: string) => {
     const response = NextResponse.redirect(new URL("/?calendar_error=" + encodeURIComponent(message), request.url));
     clearOAuthCookie(response);
     return response;
   };
   if (url.searchParams.get("error")) return fail("A autorização Google foi cancelada.");
-  if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização Google. Tenta novamente.");
+  if (!code || code.length > 4096 || !state || !saved || state !== saved.state || !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 10 * 60 * 1000 || saved.createdAt > Date.now() + 30_000) return fail("Não foi possível validar a autorização Google. Inicia novamente a ligação.");
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
   if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+  let tokenResponse: Response;\n  try { tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
