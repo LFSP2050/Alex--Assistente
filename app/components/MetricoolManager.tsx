@@ -206,7 +206,8 @@ export default function MetricoolManager() {
       {!loading && status && !status.connected ? (
         <div className="metricool-setup">
           <strong>Liga a tua conta Metricool ao website ALEX.</strong>
-          <p>Autenticação oficial OAuth através do MCP Metricool. Não precisas de token API nem de mudar de plano.</p>
+          <p>Ligação OAuth oficial. A autorização concede ao ALEX acesso amplo à tua conta Metricool: marcas, métricas, publicações, Inbox, comentários, Smartlinks, avaliações Google, anúncios, autolistas e ficheiros Canva/Drive ligados, conforme as permissões do serviço. Autoriza apenas se confiares nesta aplicação.</p>
+          <p>Este painel ALEX utiliza atualmente apenas a consulta de marcas/redes, leitura de publicações agendadas e criação de novos agendamentos com confirmação. As restantes áreas ainda não estão integradas no painel.</p>
           <p>Ao autorizar, o ALEX poderá consultar as marcas e redes ligadas, listar publicações agendadas e criar novos agendamentos com confirmação. As métricas, edição e eliminação de publicações ainda não estão disponíveis neste painel.</p>
           <a className="connect" href="/api/auth/metricool">Ligar Metricool com segurança ↗</a>
         </div>
@@ -214,7 +215,7 @@ export default function MetricoolManager() {
       {!loading && status?.configured && !status.connected && status.error ? <p className="error">{status.error}</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {message ? <p className="connected" role="status">{message}</p> : null}
-      <p className="footnote">O MCP permite consultar métricas e gerir o planeador, mas não inclui Inbox, comentários, avaliações Google, Smartlinks nem gestão de campanhas de anúncios. Os limites de publicação e histórico do teu plano Metricool continuam em vigor.</p>
+      <p className="footnote">O MCP oficial disponibiliza ferramentas adicionais, mas este painel ALEX ainda não integra Inbox, comentários, avaliações Google, Smartlinks, campanhas de anúncios, autolistas ou ficheiros Canva/Drive. Os limites do teu plano Metricool continuam em vigor.</p>
     </section>
   );
 }
