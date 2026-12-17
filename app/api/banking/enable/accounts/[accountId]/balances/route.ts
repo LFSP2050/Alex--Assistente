@@ -16,7 +16,7 @@ export async function GET(
 ) {
   const value = request.cookies.get("alex_enable_banking_session")?.value;
   const session = value ? unseal<BankingSession>(value) : null;
-  if (!session || session.validUntil <= Date.now()) {
+  if (!session || typeof session.sessionId !== "string" || !Array.isArray(session.accounts) || !Number.isFinite(session.validUntil) || session.validUntil <= Date.now()) {
     return NextResponse.json({ error: "A ligação bancária expirou. Liga novamente o banco." }, { status: 401 });
   }
   const { accountId } = await context.params;
