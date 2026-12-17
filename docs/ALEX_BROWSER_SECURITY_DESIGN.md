@@ -14,7 +14,7 @@ Disponibilizar no ALEX um leitor seguro de páginas HTTPS públicas, sem serviç
 - Resolve DNS, rejeita o pedido se qualquer endereço resolvido não for público e fixa o IP validado na ligação TLS.
 - Revalida cada redirecionamento e volta a resolver/pinar o destino.
 - Bloqueia IPv4 privado, loopback, link-local, CGNAT, reservado, documentação e multicast; em IPv6 só aceita global unicast e rejeita documentação, link-local, ULA e endereços mapeados.
-- Máximo de 3 redirecionamentos, 1 MB por resposta, 10 segundos por pedido, 20.000 caracteres extraídos e 5 pedidos por minuto por IP.
+- Máximo de 3 redirecionamentos, 1 MB por resposta, 10 segundos de prazo absoluto por pedido HTTP (além do timeout de inatividade), 20.000 caracteres extraídos e 5 pedidos por minuto por IP no limitador local da função.
 - Apenas GET e tipos de conteúdo HTML/texto.
 - Remove scripts, estilos, formulários, navegação e elementos não textuais antes de devolver texto.
 - Não guarda páginas, cookies, sessões do browser, credenciais, screenshots ou resultados em storage.
