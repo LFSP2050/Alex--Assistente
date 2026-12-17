@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          CRON_SECRET=local-cloudflare-smoke-secret npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 > /tmp/alex-cloudflare-preview.log 2>&1 &
+          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret > /tmp/alex-cloudflare-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
