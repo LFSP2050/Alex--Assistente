@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { del, get, put } from "@vercel/blob";
+import { deletePrivateRecord, readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 import type { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, seal, unseal } from "@/lib/google-auth";
 
@@ -65,17 +65,17 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
 }
 
 export async function savePersistentTodoistSession(session: TodoistSession) {
-  await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
+  await writePrivateRecord(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }));
 }
 export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
-  const result = await get(BLOB, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const raw = await readPrivateRecord(BLOB);
+  if (!raw) return null;
   try {
-    const data = JSON.parse(await new Response(result.stream).text());
+    const data = JSON.parse(raw);
     return typeof data.sealed === "string" ? unseal<TodoistSession>(data.sealed) : null;
   } catch { return null; }
 }
-export async function removePersistentTodoistSession() { await del(BLOB); }
+export async function removePersistentTodoistSession() { await deletePrivateRecord(BLOB); }
 
 async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
   if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. É necessário voltar a autorizar a conta.");
