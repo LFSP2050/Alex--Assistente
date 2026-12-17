@@ -6,7 +6,7 @@ type Run = {
   runId: string;
   capabilityId: string;
   agent: string;
-  status: "running" | "completed" | "failed" | "interrupted";
+  status: "running" | "completed" | "failed" | "interrupted" | "reserved" | "reservation_uncertain";
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -18,6 +18,8 @@ const statusLabel = {
   completed: "Concluída",
   failed: "Falhou",
   interrupted: "Interrompida",
+  reserved: "A aguardar início",
+  reservation_uncertain: "Reserva sem início confirmado",
 };
 
 export default function RunHistory() {
@@ -71,9 +73,11 @@ export default function RunHistory() {
                 <h3>{run.capabilityId}</h3>
                 <p>{run.agent} · {new Date(run.startedAt).toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: "short" })}</p>
                 {run.durationMs !== undefined ? <small>{run.durationMs} ms · HTTP {run.httpStatus ?? "—"}</small> : null}
-                {run.status === "interrupted" ? <small>Resultado incerto. Não foi repetida automaticamente para evitar duplicados.</small> : null}
+                {run.status === "interrupted" ? <small>Execução iniciada sem resultado final. Confirma o serviço antes de repetir.</small> : null}
+                {run.status === "reserved" ? <small>Reserva criada; ainda não há evento de início visível.</small> : null}
+                {run.status === "reservation_uncertain" ? <small>Reserva antiga sem evento de início visível. O resultado é incerto; confirma antes de repetir.</small> : null}
               </div>
-              <span className={"agent-state " + (run.status === "completed" ? "active" : run.status === "failed" || run.status === "interrupted" ? "planned" : "partial")}>
+              <span className={"agent-state " + (run.status === "completed" ? "active" : run.status === "failed" || run.status === "interrupted" || run.status === "reservation_uncertain" ? "planned" : "partial")}>
                 {statusLabel[run.status]}
               </span>
             </article>
