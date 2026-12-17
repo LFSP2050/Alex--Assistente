@@ -53,9 +53,11 @@ export function getTodoistSession(request: NextRequest) {
   return value ? unseal<TodoistSession>(value) : null;
 }
 export async function getTodoistSessionOrPersistent(request: NextRequest): Promise<TodoistSession | null> {
-  const browserSession = getTodoistSession(request);
-  if (browserSession) return browserSession;
-  return getPersistentTodoistSession();
+  // The persistent record is updated whenever a rotating refresh token is exchanged.
+  // Prefer it over the browser cookie so a consumed refresh token is never reused.
+  const persistentSession = await getPersistentTodoistSession();
+  if (persistentSession) return persistentSession;
+  return getTodoistSession(request);
 }
 
 export async function savePersistentTodoistSession(session: TodoistSession) {
