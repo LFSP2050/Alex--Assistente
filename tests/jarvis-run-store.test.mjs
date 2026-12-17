@@ -245,3 +245,73 @@ test("run history distinguishes recent active runs from stale interrupted runs",
   assert.equal(result.find((run) => run.runId === recentId).status, "running");
   assert.equal(result.find((run) => run.runId === staleId).status, "interrupted");
 });
+
+
+test("JARVIS history reconciles orphaned reservations without claiming they were never executed", async () => {
+  const owner = "owner@example.com";
+  const ownerHash = hashRunOwner(owner);
+  const now = 1797465600000;
+  const reservations = {
+    recent: {
+      schemaVersion: 1, runId: "550e8400-e29b-41d4-a716-446655440201",
+      ownerHash, idempotencyHash: "a".repeat(64), createdAt: new Date(now - 60_000).toISOString(),
+      capabilityId: "calendar.read", agent: "Google Calendar",
+    },
+    stale: {
+      schemaVersion: 1, runId: "550e8400-e29b-41d4-a716-446655440202",
+      ownerHash, idempotencyHash: "b".repeat(64), createdAt: new Date(now - 6 * 60_000).toISOString(),
+      capabilityId: "research.search", agent: "Firecrawl",
+    },
+    old: {
+      schemaVersion: 1, runId: "550e8400-e29b-41d4-a716-446655440203",
+      ownerHash, idempotencyHash: "c".repeat(64), createdAt: new Date(now - 8 * 24 * 60 * 60_000).toISOString(),
+      capabilityId: "model.chat", agent: "Gemini",
+    },
+    otherOwner: {
+      schemaVersion: 1, runId: "550e8400-e29b-41d4-a716-446655440204",
+      ownerHash: "different-owner", idempotencyHash: "d".repeat(64), createdAt: new Date(now - 60_000).toISOString(),
+      capabilityId: "model.chat", agent: "Gemini",
+    },
+  };
+  const result = await listRecentRunsWithStore(
+    owner,
+    10,
+    async () => [],
+    async () => { throw new Error("no event expected"); },
+    async () => Object.keys(reservations).map((pathname) => ({ pathname, uploadedAt: new Date(now) })),
+    async (pathname) => JSON.stringify(reservations[pathname]),
+    { now },
+  );
+  assert.equal(result.length, 2);
+  assert.equal(result.find((run) => run.runId === reservations.recent.runId).status, "reserved");
+  assert.equal(result.find((run) => run.runId === reservations.stale.runId).status, "reservation_uncertain");
+  assert.equal(result.some((run) => run.runId === reservations.old.runId), false);
+  assert.equal(result.some((run) => run.runId === reservations.otherOwner.runId), false);
+});
+
+test("JARVIS reservation reconciliation does not duplicate runs that already have audit events", async () => {
+  const owner = "owner@example.com";
+  const ownerHash = hashRunOwner(owner);
+  const runId = "550e8400-e29b-41d4-a716-446655440205";
+  const now = 1797465600000;
+  const event = {
+    schemaVersion: 1, runId, ownerHash, eventType: "run.started",
+    capabilityId: "calendar.read", agent: "Google Calendar",
+    occurredAt: new Date(now - 6 * 60_000).toISOString(),
+  };
+  const reservation = {
+    schemaVersion: 1, runId, ownerHash, idempotencyHash: "e".repeat(64),
+    createdAt: new Date(now - 6 * 60_000).toISOString(),
+    capabilityId: "calendar.read", agent: "Google Calendar",
+  };
+  const result = await listRecentRunsWithStore(
+    owner, 10,
+    async () => [{ pathname: "event", uploadedAt: new Date(now - 6 * 60_000) }],
+    async () => JSON.stringify(event),
+    async () => [{ pathname: "reservation", uploadedAt: new Date(now - 6 * 60_000) }],
+    async () => JSON.stringify(reservation),
+    { now },
+  );
+  assert.equal(result.length, 1);
+  assert.equal(result[0].status, "interrupted");
+});
