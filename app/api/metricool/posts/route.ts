@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const from = request.nextUrl.searchParams.get("from");
   const to = request.nextUrl.searchParams.get("to");
   const brandId = request.nextUrl.searchParams.get("brandId") || "8979655";
-  if (!from || !to || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) || Date.parse(to) <= Date.parse(from) || Date.parse(to) - Date.parse(from) > 93 * 24 * 60 * 60 * 1000 || !/^\d+$/.test(brandId)) {
+  if (!from || !to || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) || Date.parse(to) <= Date.parse(from) || Date.parse(to) - Date.parse(from) > 93 * 24 * 60 * 60 * 1000 || !/^\\d+$/.test(brandId)) {
     return NextResponse.json({ error: "Indica um intervalo válido até 93 dias e uma marca Metricool válida." }, { status: 400 });
   }
   try {
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     const brandId = typeof body.brandId === "string" ? body.brandId : "8979655";
     const timestamp = parseMetricoolLocalDateTime(dateTime);
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
-      !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
+      !/^\\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowedNetworks.has(value as MetricoolNetwork)) ||
       media.length > 10 || !media.every(isAllowedMetricoolMediaUrl)) {
       return NextResponse.json({ error: "Publicação inválida. Indica texto, data futura não ambígua em hora de Lisboa, redes suportadas e URLs HTTPS públicas válidas." }, { status: 400 });
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (uniqueProviders.some(network => network === "instagram" || network === "tiktok" || network === "youtube") && media.length === 0) {
       return NextResponse.json({ error: "Instagram e TikTok exigem pelo menos uma imagem ou vídeo." }, { status: 400 });
     }
-    if (uniqueProviders.includes("youtube") && (!youtubeTitle || youtubeTitle.length > 100 || !media.some(value => /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige título e URL HTTPS de vídeo (MP4, MOV, M4V ou WebM)." }, { status: 400 });
+    if (uniqueProviders.includes("youtube") && (typeof body.youtubeMadeForKids !== "boolean" || !youtubeTitle || youtubeTitle.length > 100 || !media.some(value => /\\.(mp4|mov|m4v|webm)(\\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige uma escolha explícita de público, título e URL HTTPS de vídeo (MP4, MOV, M4V ou WebM)." }, { status: 400 });
     if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
 
     // Re-check the brand and connected networks against Metricool at write time.
