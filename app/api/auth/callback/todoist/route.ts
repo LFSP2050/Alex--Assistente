@@ -9,15 +9,15 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const savedValue = getTodoistOAuthCookie(request);
-  const saved = savedValue ? unseal<{ state: string; verifier: string }>(savedValue) : null;
+  const saved = savedValue ? unseal<{ state: string; verifier: string; createdAt: number }>(savedValue) : null;
   const fail = (message: string) => {
     const response = NextResponse.redirect(new URL("/?todoist_error=" + encodeURIComponent(message), request.url));
     clearTodoistOAuthCookie(response);
     return response;
   };
   if (url.searchParams.get("error")) return fail("A autorização do Todoist foi cancelada.");
-  if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização do Todoist. Tenta novamente.");
-  const responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
+  if (!code || code.length > 4096 || !state || !saved || state !== saved.state || !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 10 * 60 * 1000 || saved.createdAt > Date.now() + 30_000) return fail("Não foi possível validar a autorização do Todoist. Inicia novamente a ligação.");
+  let responseToken: Response;\n  try { responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, code, grant_type: "authorization_code", redirect_uri: TODOIST_REDIRECT_URI, code_verifier: saved.verifier }),
