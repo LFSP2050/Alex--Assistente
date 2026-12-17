@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 > /tmp/alex-cloudflare-preview.log 2>&1 &
+          CRON_SECRET=local-cloudflare-smoke-secret npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 > /tmp/alex-cloudflare-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
@@ -79,3 +79,6 @@ jobs:
           check_status /api/auth/status 401
           check_status /api/todoist/status 401
           check_status /api/banking/enable/accounts 401
+          STORAGE_STATUS=$(curl --silent --show-error -o /tmp/alex-storage.json -w "%{http_code}" -X POST http://127.0.0.1:8787/api/internal/cron -H "authorization: Bearer local-cloudflare-smoke-secret" -H "x-alex-cron: storage-smoke")
+          if [ "$STORAGE_STATUS" != "200" ]; then cat /tmp/alex-storage.json; echo "D1 runtime smoke test returned HTTP $STORAGE_STATUS"; exit 1; fi
+          node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/alex-storage.json","utf8")); if (!d.ok || !d.storage) process.exit(1); console.log("Cloudflare runtime D1 storage CRUD OK:", d.storage)'
