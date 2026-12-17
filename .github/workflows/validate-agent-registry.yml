@@ -12,6 +12,8 @@ on:
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
+      - security/csp-report-only-hardening
+      - feature/metricool-mcp-oauth
   pull_request:
     branches:
       - main
@@ -22,6 +24,7 @@ on:
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
       - feature/jarvis-readonly-runtime
+      - security/csp-report-only-hardening
 permissions:
   contents: read
 jobs:
