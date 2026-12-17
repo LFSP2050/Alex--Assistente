@@ -15,10 +15,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const allowedNetworks = new Set<MetricoolNetwork>([
-  "facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky",
+  "facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "threads", "bluesky",
 ]);
 const networkSlugByLabel: Record<string, MetricoolNetwork> = {
-  Facebook: "facebook", Instagram: "instagram", TikTok: "tiktok", LinkedIn: "linkedin",
+  Facebook: "facebook", Instagram: "instagram", TikTok: "tiktok", YouTube: "youtube", LinkedIn: "linkedin",
   X: "twitter", Threads: "threads", Bluesky: "bluesky",
 };
 
@@ -58,6 +58,9 @@ export async function POST(request: NextRequest) {
     const dateTime = typeof body.dateTime === "string" ? body.dateTime : "";
     const providers = Array.isArray(body.providers) ? body.providers : [];
     const media = Array.isArray(body.media) ? body.media : [];
+    const youtubeTitle = typeof body.youtubeTitle === "string" ? body.youtubeTitle.trim() : "";
+    const youtubeType = body.youtubeType === "short" ? "short" : "video";
+    const youtubeMadeForKids = body.youtubeMadeForKids === true;
     const brandId = typeof body.brandId === "string" ? body.brandId : "8979655";
     const timestamp = parseMetricoolLocalDateTime(dateTime);
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
@@ -68,9 +71,10 @@ export async function POST(request: NextRequest) {
     }
     const uniqueProviders = [...new Set(providers as MetricoolNetwork[])];
     if (uniqueProviders.length !== providers.length) return NextResponse.json({ error: "Não repitas a mesma rede na publicação." }, { status: 400 });
-    if (uniqueProviders.some(network => network === "instagram" || network === "tiktok") && media.length === 0) {
+    if (uniqueProviders.some(network => network === "instagram" || network === "tiktok" || network === "youtube") && media.length === 0) {
       return NextResponse.json({ error: "Instagram e TikTok exigem pelo menos uma imagem ou vídeo." }, { status: 400 });
     }
+    if (uniqueProviders.includes("youtube") && (!youtubeTitle || youtubeTitle.length > 100 || !media.some(value => /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige título e URL HTTPS de vídeo (MP4, MOV, M4V ou WebM)." }, { status: 400 });
     if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
 
     // Re-check the brand and connected networks against Metricool at write time.
@@ -88,7 +92,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Uma ou mais redes selecionadas não estão ligadas à marca Metricool escolhida. Atualiza o estado da marca e tenta novamente." }, { status: 400 });
     }
 
-    const payload = { text, dateTime, providers: uniqueProviders, media: media as string[], brandId };
+    const payload = { text, dateTime, providers: uniqueProviders, media: media as string[], brandId, ...(uniqueProviders.includes("youtube") ? { youtubeTitle, youtubeType, youtubeMadeForKids } : {}) };
     let confirmed = false;
     try {
       confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, google.sub);
@@ -101,6 +105,7 @@ export async function POST(request: NextRequest) {
       ...(uniqueProviders.includes("facebook") ? { facebookData: { type: "POST" } } : {}),
       ...(uniqueProviders.includes("instagram") ? { instagramData: { type: "POST" } } : {}),
       ...(uniqueProviders.includes("tiktok") ? { tiktokData: { title: text.slice(0, 150) } } : {}),
+      ...(uniqueProviders.includes("youtube") ? { youtubeData: { title: youtubeTitle, type: youtubeType, privacy: "public", madeForKids: youtubeMadeForKids } } : {}),
       ...(uniqueProviders.includes("linkedin") ? { linkedinData: { type: "post" } } : {}),
       ...(uniqueProviders.includes("twitter") ? { twitterData: {} } : {}),
       ...(uniqueProviders.includes("threads") ? { threadsData: {} } : {}),
