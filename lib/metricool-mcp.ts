@@ -158,7 +158,7 @@ export async function beginMetricoolOAuth(request: NextRequest, response: NextRe
   });
   if (!registrationResponse.ok) throw new Error("Metricool recusou o registo OAuth do ALEX (" + registrationResponse.status + ").");
   const registration = await readJson(registrationResponse);
-  if (typeof registration.client_id !== "string" || typeof registration.client_id_issued_at !== "number" && typeof registration.client_id !== "string") {
+  if (typeof registration.client_id !== "string") {
     throw new Error("O registo OAuth Metricool não devolveu um client_id válido.");
   }
   const state = randomBytes(32).toString("base64url");
