@@ -5,6 +5,7 @@ import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
 import {
   isAllowedMetricoolMediaUrl,
+  isMetricoolMediaCompatible,
   normalizeMetricoolNetworks,
   normalizeMetricoolProfiles,
   parseMetricoolLocalDateTime,
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
       !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowedNetworks.has(value as MetricoolNetwork)) ||
-      media.length > 10 || !media.every(isAllowedMetricoolMediaUrl)) {
+      media.length > 10 || !media.every(value => isAllowedMetricoolMediaUrl(value) && isMetricoolMediaCompatible(value, providers as string[]))) {
       return NextResponse.json({ error: "Publicação inválida. Indica texto, data futura não ambígua em hora de Lisboa, redes suportadas e URLs HTTPS públicas válidas." }, { status: 400 });
     }
     const uniqueProviders = [...new Set(providers as MetricoolNetwork[])];
