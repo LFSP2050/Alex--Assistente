@@ -147,7 +147,7 @@ export default function Home(){
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
       let routingNote="";
-      const shouldRouteToAgents=/\\b(google calendar|calend[aá]rio|agenda|compromissos?|eventos?|turnos?|todoist|tarefas?|pesquis(?:a|ar|e)|procura(?:r)?(?:\\s+(?:na|no)\\s+(?:web|internet))?|na web|na internet|reagend(?:a|ar)|cria(?:r)?\\s+(?:uma?\\s+)?tarefa|adiciona(?:r)?\\s+(?:uma?\\s+)?tarefa|conclui(?:r)?\\s+(?:uma?\\s+)?tarefa|atualiza(?:r)?\\s+(?:uma?\\s+)?tarefa)\\b/i.test(text);
+      const shouldRouteToAgents=/\b(google calendar|calend[aá]rio|agenda|compromissos?|eventos?|turnos?|todoist|tarefas?|pesquis(?:a|ar|e)|procura(?:r)?(?:\s+(?:na|no)\s+(?:web|internet))?|na web|na internet|reagend(?:a|ar)|cria(?:r)?\s+(?:uma?\s+)?tarefa|adiciona(?:r)?\s+(?:uma?\s+)?tarefa|conclui(?:r)?\s+(?:uma?\s+)?tarefa|atualiza(?:r)?\s+(?:uma?\s+)?tarefa)\b/i.test(text);
       if(shouldRouteToAgents){
         try{
           const planResponse=await fetch("/api/orchestrator/plan",{
@@ -216,7 +216,7 @@ export default function Home(){
               ...executionLines,
               plan.requiresConfirmation?"As operações de escrita continuam pendentes de confirmação e não foram executadas.":"",
               executionLines.some(line=>line.startsWith("Firecrawl: pesquisa cancelada"))?"A pesquisa externa não foi executada.":executionLines.length?"Estado: operações de leitura executadas; nenhuma alteração externa foi feita.":"Estado: apenas planeamento; não havia passos de leitura executáveis."
-            ].filter(Boolean).join("\\n");
+            ].filter(Boolean).join("\n");
           }else if(planResponse.status===401){
             routingNote="O encaminhamento automático não ficou disponível porque é necessária uma sessão Google ou Todoist válida. A conversa Gemini continua normalmente.";
           }else{
