@@ -393,7 +393,7 @@ export async function callMetricoolToolByAliases(
   const result = called.body.result ?? {};
   if (result.isError === true) {
     const content = Array.isArray(result.content) ? result.content : [];
-    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("\\n");
+    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("\n");
     throw new Error(message.slice(0, 500) || "Metricool devolveu um erro na ferramenta.");
   }
   return { result, tool, toolName: tool.name };
