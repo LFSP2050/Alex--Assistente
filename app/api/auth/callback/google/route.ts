@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, seal, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
+import { clearOAuthCookie, getOAuthCookie, googleClientId, googleClientSecret, googleRedirectUri, savePersistentGoogleSession, setSessionCookie, unseal, type GoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -14,24 +14,38 @@ export async function GET(request: NextRequest) {
     clearOAuthCookie(response);
     return response;
   };
+
   if (url.searchParams.get("error")) return fail("A autorização Google foi cancelada.");
-  if (!code || code.length > 4096 || !state || !saved || state !== saved.state || !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 10 * 60 * 1000 || saved.createdAt > Date.now() + 30_000) return fail("Não foi possível validar a autorização Google. Inicia novamente a ligação.");
+  if (!code || code.length > 4096 || !state || !saved || state !== saved.state ||
+      !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 10 * 60 * 1000 ||
+      saved.createdAt > Date.now() + 30_000) {
+    return fail("Não foi possível validar a autorização Google. Inicia novamente a ligação.");
+  }
+
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
   if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
-  let tokenResponse: Response;\n  try { tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code, client_id: clientId, client_secret: clientSecret,
-      redirect_uri: googleRedirectUri(), grant_type: "authorization_code",
-      code_verifier: saved.verifier,
-    }),
-    cache: "no-store",
-  });
-  const tokens = await tokenResponse.json();
+
+  let tokenResponse: Response;
+  try {
+    tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code, client_id: clientId, client_secret: clientSecret,
+        redirect_uri: googleRedirectUri(), grant_type: "authorization_code",
+        code_verifier: saved.verifier,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    return fail("Não foi possível contactar o Google para concluir a autorização.");
+  }
+
+  const tokens = await tokenResponse.json().catch(() => ({}));
   if (!tokenResponse.ok || !tokens.access_token) return fail(tokens.error_description || "O Google não concluiu a autorização.");
   if (!tokens.refresh_token) return fail("O Google não devolveu autorização persistente. Revoga o acesso da aplicação e tenta ligar novamente.");
+
   const session: GoogleSession = {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
@@ -42,6 +56,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return fail("Não foi possível guardar a ligação segura para tarefas automáticas. Tenta novamente.");
   }
+
   const response = NextResponse.redirect(new URL("/?calendar=connected", request.url));
   setSessionCookie(response, session);
   clearOAuthCookie(response);
