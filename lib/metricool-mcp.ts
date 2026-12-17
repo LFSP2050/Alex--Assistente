@@ -130,8 +130,10 @@ async function discoverAuthorizationServer(issuer: string): Promise<OAuthMetadat
 function alexOAuthBaseUrl() {
   if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
   if (process.env.VERCEL_ENV === "preview") {
-    const host = (process.env.VERCEL_URL || "").trim().toLowerCase();
-    if (!host || !/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("O domínio Preview do ALEX não está disponível para OAuth.");
+    // OAuth cookies are host-only. Use the stable Git branch URL so the
+    // start request and provider callback return to the same browser origin.
+    const host = (process.env.VERCEL_BRANCH_URL || "").trim().toLowerCase();
+    if (!host || !/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("O domínio estável da branch Preview do ALEX não está disponível para OAuth.");
     return "https://" + host;
   }
   throw new Error("OAuth Metricool requer um domínio HTTPS publicado do ALEX.");
