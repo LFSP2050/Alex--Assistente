@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readBoundedJson } from "@/lib/bounded-json";
+import { readBoundedJson } from "@/lib/bounded-json.mjs";
 import { randomUUID } from "node:crypto";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { requireAlexRequest } from "@/lib/alex-auth";
