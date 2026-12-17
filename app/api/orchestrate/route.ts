@@ -7,23 +7,41 @@ import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
-import { appendJarvisRunEvent } from "@/lib/jarvis-run-blob";
+import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function dispatchWithAudit<T>(
+async function dispatchWithAudit<T>(
   owner: string | null,
   capabilityId: string,
   agent: string,
+  idempotencyKey: string | null,
   execute: () => Promise<T>,
-): Promise<T> {
+): Promise<T | NextResponse> {
   if (!owner || process.env.CI === "true" || (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL_ENV !== "production" && process.env.VERCEL_ENV !== "preview")) return execute();
+  if (!idempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    return NextResponse.json({ error: "Chave de idempotência inválida ou em falta. Reenvia o pedido com uma chave única." }, { status: 400 });
+  }
+  let reservation: Awaited<ReturnType<typeof reserveJarvisRun>>;
+  try {
+    reservation = await reserveJarvisRun(owner, idempotencyKey);
+  } catch {
+    return NextResponse.json({ error: "Não foi possível reservar esta execução em segurança. O pedido não foi executado; tenta novamente com a mesma chave." }, { status: 503 });
+  }
+  if (reservation.duplicate) {
+    return NextResponse.json({
+      error: "Este pedido já foi aceite ou pode ter sido executado. Não foi repetido para evitar ações ou custos duplicados. Consulta o histórico antes de submeter um novo pedido.",
+      runId: reservation.reservation.runId,
+      duplicate: true,
+    }, { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
   return executeTrackedReadOnlyRun({
     owner,
     capabilityId,
     agent,
+    runId: reservation.reservation.runId,
     execute,
     append: (runId, event) => appendJarvisRunEvent(owner, runId, event).then(() => undefined),
   });
@@ -85,6 +103,7 @@ export async function POST(request: NextRequest) {
         runOwner,
         capabilityValidation.manifest.id,
         capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
         () => dispatchReadOnlyCapability(
           plan.capability,
           {},
@@ -113,6 +132,7 @@ export async function POST(request: NextRequest) {
       runOwner,
       capabilityValidation.manifest.id,
       capabilityValidation.manifest.agent,
+      request.headers.get("Idempotency-Key"),
       () => dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
@@ -161,6 +181,7 @@ export async function POST(request: NextRequest) {
       runOwner,
       capabilityValidation.manifest.id,
       capabilityValidation.manifest.agent,
+      request.headers.get("Idempotency-Key"),
       () => dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
@@ -197,6 +218,7 @@ export async function POST(request: NextRequest) {
       runOwner,
       capabilityValidation.manifest.id,
       capabilityValidation.manifest.agent,
+      request.headers.get("Idempotency-Key"),
       () => dispatchReadOnlyCapability(
       plan.capability,
       capabilityValidation.value,
