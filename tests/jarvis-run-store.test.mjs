@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  appendRunEventWithStore,
+  executeTrackedReadOnlyRun,
+  hashRunOwner,
+  listRecentRunsWithStore,
+} from "../lib/jarvis-run-store.ts";
+
+const runId = "550e8400-e29b-41d4-a716-446655440000";
+
+test("run events use owner-hashed private paths and create-only immutable writes", async () => {
+  let saved;
+  const event = await appendRunEventWithStore(
+    "owner@example.com",
+    runId,
+    { eventType: "run.started", capabilityId: "calendar.read", agent: "Google Calendar" },
+    async (pathname, value) => { saved = { pathname, value }; },
+    { environment: "preview", now: 1797465600000, eventId: "550e8400-e29b-41d4-a716-446655440001" }
+  );
+  assert.match(saved.pathname, new RegExp(hashRunOwner("owner@example.com")));
+  assert.match(saved.pathname, /preview/);
+  assert.doesNotMatch(saved.pathname, /owner@example\.com/);
+  assert.equal(JSON.parse(saved.value).ownerHash, hashRunOwner("owner@example.com"));
+  assert.equal(event.eventType, "run.started");
+  assert.equal(event.runId, runId);
+  assert.equal(saved.pathname.includes("550e8400-e29b-41d4-a716-446655440001"), true);
+});
+
+test("run event validation rejects malformed identifiers, event types and sensitive fields", async () => {
+  const write = async () => {};
+  await assert.rejects(() => appendRunEventWithStore("owner", "not-a-uuid", { eventType: "run.started", capabilityId: "calendar.read", agent: "Google Calendar" }, write), /run ID/i);
+  await assert.rejects(() => appendRunEventWithStore("owner", runId, { eventType: "token.saved", capabilityId: "calendar.read", agent: "Google Calendar" }, write), /event type/i);
+  await assert.rejects(() => appendRunEventWithStore("owner", runId, { eventType: "run.completed", capabilityId: "calendar.read", agent: "Google Calendar", durationMs: -1 }, write), /duration/i);
+});
+
+test("tracked execution writes start and completion events without recording request or response content", async () => {
+  const events = [];
+  let tick = 100;
+  const result = await executeTrackedReadOnlyRun({
+    owner: "owner@example.com",
+    capabilityId: "research.search",
+    agent: "Firecrawl",
+    runId,
+    now: () => tick,
+    append: async (event) => { events.push(event); },
+    execute: async () => { tick = 145; return { status: 200, body: "private search content" }; },
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(events.map((event) => event.eventType), ["run.started", "run.completed"]);
+  assert.equal(events[1].durationMs, 45);
+  assert.equal(events[1].httpStatus, 200);
+  assert.equal(JSON.stringify(events).includes("private search content"), false);
+  assert.equal(JSON.stringify(events).includes("owner@example.com"), false);
+});
+
+test("tracked execution fails closed if the initial audit record cannot be persisted", async () => {
+  let executed = false;
+  await assert.rejects(() => executeTrackedReadOnlyRun({
+    owner: "owner@example.com",
+    capabilityId: "model.chat",
+    agent: "Gemini",
+    append: async () => { throw new Error("storage unavailable"); },
+    execute: async () => { executed = true; return "should not run"; },
+  }), /storage unavailable/);
+  assert.equal(executed, false);
+});
+
+test("tracked execution records generic failure metadata without leaking exception messages", async () => {
+  const events = [];
+  await assert.rejects(() => executeTrackedReadOnlyRun({
+    owner: "owner@example.com",
+    capabilityId: "calendar.read",
+    agent: "Google Calendar",
+    runId,
+    now: () => 200,
+    append: async (event) => { events.push(event); },
+    execute: async () => { throw new Error("refresh_token=secret-value"); },
+  }), /refresh_token=secret-value/);
+  assert.deepEqual(events.map((event) => event.eventType), ["run.started", "run.failed"]);
+  assert.equal(events[1].failureCode, "handler_error");
+  assert.equal(JSON.stringify(events).includes("secret-value"), false);
+});
+
+test("history is owner-scoped, ordered and exposes only sanitized run summaries", async () => {
+  const ownerHash = hashRunOwner("owner@example.com");
+  const blobs = [
+    { pathname: "event-start", uploadedAt: "2026-12-17T00:00:00.000Z" },
+    { pathname: "event-finish", uploadedAt: "2026-12-17T00:00:01.000Z" },
+  ];
+  const records = {
+    "event-start": { schemaVersion: 1, runId, ownerHash, eventType: "run.started", capabilityId: "agents.list", agent: "ALEX Core", occurredAt: "2026-12-17T00:00:00.000Z" },
+    "event-finish": { schemaVersion: 1, runId, ownerHash, eventType: "run.completed", capabilityId: "agents.list", agent: "ALEX Core", occurredAt: "2026-12-17T00:00:01.000Z", durationMs: 12, httpStatus: 200 },
+  };
+  let requestedPrefix = "";
+  const result = await listRecentRunsWithStore(
+    "owner@example.com",
+    10,
+    async (prefix) => { requestedPrefix = prefix; return blobs; },
+    async (pathname) => JSON.stringify(records[pathname]),
+  );
+  assert.match(requestedPrefix, new RegExp(ownerHash));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].status, "completed");
+  assert.equal(result[0].durationMs, 12);
+  assert.equal(result[0].httpStatus, 200);
+  assert.equal("ownerHash" in result[0], false);
+});
