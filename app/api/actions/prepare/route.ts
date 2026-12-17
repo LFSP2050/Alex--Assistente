@@ -53,10 +53,10 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   if (action === "metricool.post.create") {
     const postText = text(input.text, 5_000);
     const dateTime = typeof input.dateTime === "string" && Number.isFinite(parseMetricoolLocalDateTime(input.dateTime)) ? input.dateTime : "";
-    const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "pinterest", "threads", "bluesky", "gmb"]);
+    const allowed = new Set(["facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky"]);
     const providers = Array.isArray(input.providers) ? input.providers : [];
     const media = Array.isArray(input.media) ? input.media : [];
-    if (!postText || !dateTime || Date.parse(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
+    if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
       media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value))) return null;
     return { text: postText, dateTime, providers, media };
