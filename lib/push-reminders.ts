@@ -1,4 +1,4 @@
-import { get, put } from "@vercel/blob";
+import { readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 import { sendPushNotification } from "@/lib/push-notifications";
 
 type SentReminder = { key: string; sentAt: string };
@@ -7,18 +7,16 @@ const BLOB_PATH = "alex/private/push-reminders-sent.json";
 const WINDOW_MS = 20 * 60 * 1000;
 
 async function readSent(): Promise<SentReminder[]> {
-  const result = await get(BLOB_PATH, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return [];
+  const raw = await readPrivateRecord(BLOB_PATH);
+  if (!raw) return [];
   try {
-    const data = JSON.parse(await new Response(result.stream).text());
+    const data = JSON.parse(raw);
     return Array.isArray(data.sent) ? data.sent.filter((item: any) => typeof item?.key === "string" && typeof item?.sentAt === "string") : [];
   } catch { return []; }
 }
 
 async function writeSent(sent: SentReminder[]) {
-  await put(BLOB_PATH, JSON.stringify({ sent, updatedAt: new Date().toISOString() }), {
-    access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
-  });
+  await writePrivateRecord(BLOB_PATH, JSON.stringify({ sent, updatedAt: new Date().toISOString() }));
 }
 
 function eventStart(event: any): number | null {
