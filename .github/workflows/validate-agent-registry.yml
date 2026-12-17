@@ -10,6 +10,8 @@ on:
       - feature/jarvis-core-orchestrator
       - feature/jarvis-readonly-runtime
       - fix/preview-google-session-persistence
+      - fix/google-preview-oauth-host
+      - fix/metricool-reconnect-error-state
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
       - security/csp-report-only-hardening
@@ -22,6 +24,8 @@ on:
       - feature/jarvis-core-orchestrator
       - feature/jarvis-model-router
       - fix/preview-google-session-persistence
+      - fix/google-preview-oauth-host
+      - fix/metricool-reconnect-error-state
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
       - feature/jarvis-readonly-runtime
