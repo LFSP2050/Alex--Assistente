@@ -16,7 +16,7 @@ type Run = {
 const statusLabel = {
   running: "Em execução",
   completed: "Concluída",
-  failed: "Falhou",
+  failed: "Falhou",\n  interrupted: "Interrompida",
 };
 
 export default function RunHistory() {
@@ -70,8 +70,9 @@ export default function RunHistory() {
                 <h3>{run.capabilityId}</h3>
                 <p>{run.agent} · {new Date(run.startedAt).toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: "short" })}</p>
                 {run.durationMs !== undefined ? <small>{run.durationMs} ms · HTTP {run.httpStatus ?? "—"}</small> : null}
+                {run.status === "interrupted" ? <small>Resultado incerto. Não foi repetida automaticamente para evitar duplicados.</small> : null}
               </div>
-              <span className={"agent-state " + (run.status === "completed" ? "active" : run.status === "failed" ? "planned" : "partial")}>
+              <span className={"agent-state " + (run.status === "completed" ? "active" : run.status === "failed" || run.status === "interrupted" ? "planned" : "partial")}>
                 {statusLabel[run.status]}
               </span>
             </article>
