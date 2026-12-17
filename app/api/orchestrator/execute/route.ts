@@ -14,7 +14,7 @@ const TASK_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}
 
 /** Executes only explicit read operations for connected agents. Writes remain disabled. */
 export async function POST(request: NextRequest) {
-  const authError = requireAlexRequest(request);
+  const authError = await requireAlexRequest(request);
   if (authError) return authError;
 
   try {
