@@ -55,6 +55,15 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.doesNotMatch(client, /METRICOOL_API_TOKEN|X-Mc-Auth/);
 });
 
+test("Metricool token refresh coalesces concurrent requests and recovers Blob write conflicts", async () => {
+  const client = await readFile(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
+  assert.match(client, /refreshesInFlight/);
+  assert.match(client, /refreshesInFlight\.get\(owner\)/);
+  assert.match(client, /readFreshSessionAfterConflict/);
+  assert.match(client, /\[0, 100, 250, 500, 900\]/);
+  assert.match(client, /não é necessário desligar a conta/);
+});
+
 test("Metricool publishing remains owner-confirmed, same-origin and restricted to connected brand networks", async () => {
   const confirmation = await readFile(new URL("../lib/action-confirmation.ts", import.meta.url), "utf8");
   const prepare = await readFile(new URL("../app/api/actions/prepare/route.ts", import.meta.url), "utf8");
