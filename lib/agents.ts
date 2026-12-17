@@ -90,6 +90,17 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Encaminhado pelo orquestrador para pedidos explícitos de pesquisa pública; apenas leitura."
   },
   {
+    id: "alex-browser",
+    name: "ALEX Browser",
+    description: "Agente de navegação controlada em páginas públicas.",
+    category: "browser",
+    implementation: "planned",
+    connection: "none",
+    capabilities: ["navegação em páginas públicas", "leitura de páginas", "extração limitada", "navegação multi-etapa read-only"],
+    permissions: "not_enabled",
+    notes: "Planeado. Não executar enquanto não existir worker privado autenticado, armazenamento privado de tarefas/resultados e proteção SSRF completa. Não usar GitHub Actions do repositório público para transportar dados de utilizador."
+  },
+  {
     id: "tinyfish",
     name: "TinyFish",
     description: "Agente de navegação Web e execução de fluxos em sites.",
