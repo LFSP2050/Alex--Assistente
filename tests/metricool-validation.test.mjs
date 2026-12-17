@@ -40,6 +40,11 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted",
   const oauthStart = await readFile(new URL("../app/api/auth/metricool/route.ts", import.meta.url), "utf8");
   const oauthCallback = await readFile(new URL("../app/api/auth/callback/metricool/route.ts", import.meta.url), "utf8");
   const clientMetadata = await readFile(new URL("../app/api/oauth/metricool/client-metadata/route.ts", import.meta.url), "utf8");
+  const metricoolClient = await readFile(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
+  assert.match(metricoolClient, /VERCEL_BRANCH_URL/);
+  assert.doesNotMatch(metricoolClient, /process\.env\.VERCEL_URL/);
+  assert.match(clientMetadata, /VERCEL_BRANCH_URL/);
+  assert.doesNotMatch(clientMetadata, /process\.env\.VERCEL_URL/);
   assert.match(confirmation, /"metricool\.post\.create"/);
   assert.match(prepare, /"metricool\.post\.create"/);
   assert.match(route, /consumeActionConfirmation\(body\.confirmationToken, "metricool\.post\.create"/);
