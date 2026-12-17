@@ -42,18 +42,19 @@ export function unseal<T>(value: string): T | null {
 }
 
 export function googleRedirectUri() {
-  // Preview OAuth must return to the same stable branch host that created
-  // the host-only Google session cookie. Production keeps its configured URI.
+  // Preview may use a dedicated OAuth client and its fixed, pre-authorized
+  // callback URI. Keep the callback on the same host as the session cookie.
   if (process.env.VERCEL_ENV === "preview") {
+    const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+    if (configured) return configured;
     const host = (process.env.VERCEL_BRANCH_URL || "").trim().toLowerCase();
-    if (!host || !/^[a-z0-9.-]+\\.vercel\\.app$/.test(host)) {
+    if (!host || !host.endsWith(".vercel.app") || host.includes("/") || host.includes("@")) {
       throw new Error("O domínio estável da branch Preview do ALEX não está disponível para OAuth Google.");
     }
     return "https://" + host + "/api/auth/callback/google";
   }
   return process.env.GOOGLE_REDIRECT_URI || REDIRECT_URI;
 }
-
 export function googleClientId() {
   return process.env.GOOGLE_CLIENT_ID;
 }
