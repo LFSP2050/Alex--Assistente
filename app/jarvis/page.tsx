@@ -21,7 +21,7 @@ export default function JarvisPage() {
   const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);\n  const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
     const loadVoice = () => {
@@ -132,10 +132,13 @@ export default function JarvisPage() {
     const text = input.trim();
     if (!text || busy) return;
     const next = [...messages, { role: "user" as const, content: text }];
+    const pending = pendingIdempotency.current;
+    const idempotencyKey = pending?.message === text ? pending.key : crypto.randomUUID();
+    pendingIdempotency.current = { message: text, key: idempotencyKey };
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
       const response = await fetch("/api/orchestrate", {
-        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ message: text, messages: next }),
       });
       const data = await response.json();
