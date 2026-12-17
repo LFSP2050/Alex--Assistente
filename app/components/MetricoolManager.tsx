@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type BrandStatus = {
   connected: boolean;
@@ -108,7 +108,7 @@ export default function MetricoolManager() {
     setSelected(current => current.includes(network) ? current.filter(item => item !== network) : [...current, network]);
   }
 
-  async function schedulePost(event: React.FormEvent<HTMLFormElement>) {
+  async function schedulePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
