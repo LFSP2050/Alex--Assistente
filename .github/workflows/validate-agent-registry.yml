@@ -32,7 +32,7 @@ jobs:
         run: npm run build
       - name: Smoke test production server
         run: |
-          npm run start > /tmp/alex-next.log 2>&1 &
+          AUTH_SECRET='ci-only-secret-with-at-least-thirty-two-characters' GOOGLE_CLIENT_ID='ci-google-client-id' GOOGLE_CLIENT_SECRET='ci-google-client-secret' npm run start > /tmp/alex-next.log 2>&1 &
           for attempt in $(seq 1 30); do
             if curl --silent --fail http://localhost:3000/ > /dev/null; then break; fi
             sleep 2
@@ -51,12 +51,16 @@ jobs:
           todoist_write_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{}' http://localhost:3000/api/todoist/tasks || true)
           planner_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{}' http://localhost:3000/api/orchestrator/plan || true)
           executor_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{}' http://localhost:3000/api/orchestrator/execute || true)
+          google_oauth_start_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:3000/api/auth/google || true)
+          todoist_oauth_start_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:3000/api/auth/todoist || true)
+          banking_country_rejected_code=$(curl --silent --output /dev/null --write-out '%{http_code}' 'http://localhost:3000/api/banking/enable/start?country=ES' || true)
+          banking_provider_unconfigured_code=$(curl --silent --output /dev/null --write-out '%{http_code}' 'http://localhost:3000/api/banking/enable/start?country=PT' || true)
           banking_start_invalid_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{}' http://localhost:3000/api/banking/enable/start || true)
           banking_disconnect_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://localhost:3000' http://localhost:3000/api/banking/enable/accounts/disconnect || true)
           google_callback_invalid_code=$(curl --silent --output /dev/null --write-out '%{http_code}' 'http://localhost:3000/api/auth/callback/google?code=invalid&state=invalid' || true)
           todoist_callback_invalid_code=$(curl --silent --output /dev/null --write-out '%{http_code}' 'http://localhost:3000/api/auth/callback/todoist?code=invalid&state=invalid' || true)
           banking_callback_invalid_code=$(curl --silent --output /dev/null --write-out '%{http_code}' 'http://localhost:3000/api/banking/enable/callback?code=invalid&state=invalid' || true)
-          echo "HTTP root=$root_code agents=$agents_code todoist_status=$todoist_code chat=$chat_code bank_accounts=$banking_accounts_code bank_balances=$banking_balances_code bank_transactions=$banking_transactions_code push_subscribe=$push_subscribe_code push_test=$push_test_code calendar_write=$calendar_write_code tasks_write=$tasks_write_code todoist_write=$todoist_write_code planner=$planner_code executor=$executor_code bank_start_invalid=$banking_start_invalid_code bank_disconnect=$banking_disconnect_code google_callback=$google_callback_invalid_code todoist_callback=$todoist_callback_invalid_code bank_callback=$banking_callback_invalid_code"
+          echo "HTTP root=$root_code agents=$agents_code todoist_status=$todoist_code chat=$chat_code bank_accounts=$banking_accounts_code bank_balances=$banking_balances_code bank_transactions=$banking_transactions_code push_subscribe=$push_subscribe_code push_test=$push_test_code calendar_write=$calendar_write_code tasks_write=$tasks_write_code todoist_write=$todoist_write_code planner=$planner_code executor=$executor_code google_oauth_start=$google_oauth_start_code todoist_oauth_start=$todoist_oauth_start_code bank_country_rejected=$banking_country_rejected_code bank_provider_unconfigured=$banking_provider_unconfigured_code bank_start_invalid=$banking_start_invalid_code bank_disconnect=$banking_disconnect_code google_callback=$google_callback_invalid_code todoist_callback=$todoist_callback_invalid_code bank_callback=$banking_callback_invalid_code"
           cat /tmp/alex-next.log
           test "$root_code" = "200"
           test "$agents_code" = "200"
@@ -72,6 +76,10 @@ jobs:
           test "$todoist_write_code" = "401"
           test "$planner_code" = "401"
           test "$executor_code" = "401"
+          test "$google_oauth_start_code" = "307"
+          test "$todoist_oauth_start_code" = "307"
+          test "$banking_country_rejected_code" = "400"
+          test "$banking_provider_unconfigured_code" = "503"
           test "$banking_start_invalid_code" = "400"
           test "$banking_disconnect_code" = "200"
           test "$google_callback_invalid_code" = "307"
