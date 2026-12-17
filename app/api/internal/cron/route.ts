@@ -1,6 +1,4 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { runReminders } from "@/app/api/cron/reminders/route";
-import { runReschedule } from "@/app/api/cron/reschedule/route";
 import { deletePrivateRecord, insertPrivateRecordIfAbsent, readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 
 export const runtime = "nodejs";
@@ -31,15 +29,6 @@ export async function POST(request: Request) {
       }
       return Response.json({ ok: true, storage: "D1 CRUD and unique insert verified" });
     }
-    if (cron === "*/15 * * * *") {
-      await runReminders();
-      return Response.json({ ok: true, job: "reminders" });
-    }
-    if (cron === "*/30 * * * *") {
-      await runReschedule();
-      return Response.json({ ok: true, job: "reschedule" });
-    }
-    return Response.json({ error: "Unknown cron schedule" }, { status: 400 });
   } catch (error) {
     console.error("ALEX scheduled job failed", error);
     return Response.json({ error: "Scheduled job failed" }, { status: 500 });
