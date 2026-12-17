@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
@@ -17,7 +18,9 @@ export async function PATCH(request: NextRequest, context: Context) {
   if (!session) return authError();
   try {
     const { eventId } = await context.params;
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const body = parsedBody.data as any;
     const patch: Record<string, unknown> = {};
     if (typeof body.summary === "string" && body.summary.trim()) patch.summary = body.summary.trim().slice(0, 200);
     if (typeof body.start === "string" && Number.isFinite(Date.parse(body.start))) patch.start = { dateTime: body.start };
