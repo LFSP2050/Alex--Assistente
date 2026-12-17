@@ -24,18 +24,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Inspect dependency advisory path
-        run: |
-          npm ls @vercel/blob @vercel/oidc @vercel/cli-config zod || true
-          npm view @vercel/cli-config version
-          npm view @vercel/oidc version
-          npm view @vercel/blob version
-          npm view @vercel/cli-config@0.3.6 version || true
-          npm view @vercel/oidc@4.0.6 version || true
-          npm view @vercel/oidc@4.1.0 version || true
-          npm view @vercel/oidc@5.0.0 version || true
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
       - name: Run unit tests
         run: npm test
       - name: Build application
