@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, parseMetricoolLocalDateTime } from "../lib/metricool.ts";
+import {
+  isAllowedMetricoolMediaUrl,
+  normalizeMetricoolNetworks,
+  normalizeMetricoolProfiles,
+  parseMetricoolLocalDateTime,
+} from "../lib/metricool.ts";
 
 test("Metricool brand discovery normalizes brands and connected networks", () => {
   const brands = normalizeMetricoolProfiles({ brands: [{ id: 8979655, label: "Luis2050", networksData: { facebookData: "123", tiktokData: "name", youtubeData: "channel" } }] });
@@ -9,11 +14,23 @@ test("Metricool brand discovery normalizes brands and connected networks", () =>
   assert.deepEqual(normalizeMetricoolNetworks(brands[0]), ["Facebook", "TikTok", "YouTube"]);
 });
 
-test("Metricool local publication times use Europe/Lisbon offset and reject DST gaps", () => {
+test("Metricool local publication times reject invalid, skipped and ambiguous Lisbon times", () => {
   assert.equal(parseMetricoolLocalDateTime("2026-12-20T12:00"), Date.parse("2026-12-20T12:00:00Z"));
   assert.equal(parseMetricoolLocalDateTime("2027-07-20T12:00"), Date.parse("2027-07-20T11:00:00Z"));
   assert.ok(Number.isNaN(parseMetricoolLocalDateTime("2027-03-28T01:30")));
+  assert.ok(Number.isNaN(parseMetricoolLocalDateTime("2027-10-31T01:30")));
+  assert.ok(Number.isNaN(parseMetricoolLocalDateTime("2027-02-30T12:00")));
   assert.ok(Number.isNaN(parseMetricoolLocalDateTime("not-a-date")));
+});
+
+test("Metricool media URLs require HTTPS public hostnames without credentials or custom ports", () => {
+  assert.equal(isAllowedMetricoolMediaUrl("https://cdn.example.com/media/photo.jpg"), true);
+  assert.equal(isAllowedMetricoolMediaUrl("http://cdn.example.com/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://localhost/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://printer.local/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://127.0.0.1/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://user:pass@cdn.example.com/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://cdn.example.com:8443/photo.jpg"), false);
 });
 
 test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official endpoint", async () => {
@@ -23,7 +40,6 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.match(client, /registration_endpoint/);
   assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /application_type: "web"/);
-  assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /client-metadata/);
   assert.match(client, /tools\/list/);
   assert.match(client, /tools\/call/);
@@ -33,7 +49,7 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.doesNotMatch(client, /METRICOOL_API_TOKEN|X-Mc-Auth/);
 });
 
-test("Metricool publishing remains owner-confirmed, same-origin and restricted", async () => {
+test("Metricool publishing remains owner-confirmed, same-origin and restricted to connected brand networks", async () => {
   const confirmation = await readFile(new URL("../lib/action-confirmation.ts", import.meta.url), "utf8");
   const prepare = await readFile(new URL("../app/api/actions/prepare/route.ts", import.meta.url), "utf8");
   const route = await readFile(new URL("../app/api/metricool/posts/route.ts", import.meta.url), "utf8");
@@ -51,6 +67,10 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted",
   assert.match(route, /requireSameOrigin\(request\)/);
   assert.match(route, /allowedNetworks/);
   assert.match(route, /parseMetricoolLocalDateTime/);
+  assert.match(route, /isAllowedMetricoolMediaUrl/);
+  assert.match(route, /get_brands/);
+  assert.match(route, /normalizeMetricoolNetworks/);
+  assert.match(route, /connectedNetworks\.has\(network\)/);
   assert.match(route, /create_scheduled_post/);
   assert.match(route, /get_scheduled_posts/);
   assert.match(oauthStart, /beginMetricoolOAuth/);
