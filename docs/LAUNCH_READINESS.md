@@ -208,3 +208,16 @@ Build an agent execution runtime that dispatches only the current read-only allo
 - No OAuth tokens are configured yet; no real Metricool MCP request or post was executed by the ALEX website. The user must sign in to Metricool and explicitly authorize the ALEX app after the current Preview is available.
 - CI tests cover OAuth/PKCE code path presence, encrypted private storage, no API-key use, Lisbon timezone/DST, same-origin and confirmation safeguards. CI and Preview for this MCP branch are pending.
 - No merge, Production deployment, social publication or modification of connected social accounts was performed.
+
+
+## Metricool MCP OAuth — revisão e estado de lançamento — 2026-12-17
+
+- Correção do estado descrito na secção inicial: a integração Metricool deixou de ser apenas catálogo/API planeada e passou a estar implementada na branch `feature/metricool-mcp-oauth`, PR #32. A ligação do website ALEX continua por validar em runtime.
+- Head revisto antes desta atualização: `13a807b2fc464e2edcb9f5703ff8c1adb182a146`. GitHub Actions Validate ALEX #626 e CodeQL #119 concluídos com sucesso.
+- Não existe deployment Vercel Preview para o SHA revisto. O deployment READY mais recente encontrado pertence ao SHA anterior `113e86fb4aa8b1ce28cdca0fc6199deec74e35f4`; não é prova de funcionamento do head.
+- A revisão estática confirmou que OAuth depende da descoberta real dos metadados Protected Resource e Authorization Server e de CIMD ou DCR anunciados pelo servidor. Ainda não foram confirmados os metadados efetivos da Metricool nem executados OAuth, MCP initialize/tools/list ou chamadas de ferramentas pelo website.
+- A sessão OAuth fica cifrada em Blob privado e associada à identidade Google proprietária. A UI atual suporta descoberta da marca/redes, lista de publicações e agendamento com confirmação single-use; não é uma gestão social completa. A UI não inclui YouTube, Pinterest nem Google Business Profile no composer.
+- Foi encontrada redundância no workflow: dois steps executavam exatamente o mesmo ficheiro de testes Metricool. Removido o step duplicado e consolidado o nome num único step. A alteração está na branch e aguarda nova execução CI.
+- Riscos operacionais conhecidos a validar: rate limiting atualmente em memória por instância (não constitui quota global distribuída); sessão Blob e renovação OAuth ainda sem teste concorrente real; URLs de media devem ser verificadas contra os requisitos e comportamento do provider; a interface deve ser testada em Safari/iPhone.
+- Sem tokens Metricool guardados, sem publicações criadas, sem merge e sem alteração de Produção.
+- Critério para concluir: Preview do SHA exato; OAuth real autorizado; MCP initialize e tools/list aprovados; leitura de marca/publicações; teste controlado de agendamento com confirmação e verificação no planeador; CI/CodeQL aprovados após a alteração; Safari/iPhone e checklist global de lançamento concluídos.
