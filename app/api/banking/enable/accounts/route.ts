@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { unseal } from "@/lib/google-auth";
+import { getGoogleSession, unseal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -10,6 +10,7 @@ type BankingSession = {
 };
 
 export async function GET(request: NextRequest) {
+  if (!getGoogleSession(request)) return NextResponse.json({ error: "Sessão do proprietário do ALEX não autenticada." }, { status: 401 });
   const value = request.cookies.get("alex_enable_banking_session")?.value;
   const session = value ? unseal<BankingSession>(value) : null;
   if (!session || typeof session.sessionId !== "string" || !Array.isArray(session.accounts) || !Number.isFinite(session.validUntil) || session.validUntil <= Date.now()) {
