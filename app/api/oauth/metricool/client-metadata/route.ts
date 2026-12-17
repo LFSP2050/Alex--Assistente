@@ -7,7 +7,7 @@ function publicBaseUrl() {
   if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
   if (process.env.VERCEL_ENV === "preview") {
     const host = (process.env.VERCEL_URL || "").trim().toLowerCase();
-    if (!/^[a-z0-9.-]+\\.vercel\\.app$/.test(host)) throw new Error("Preview domain unavailable.");
+    if (!/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("Preview domain unavailable.");
     return "https://" + host;
   }
   throw new Error("A public HTTPS deployment is required.");
