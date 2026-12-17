@@ -1,4 +1,5 @@
 import test from "node:test";
+import { consumeActionConfirmationWithStore, issueActionConfirmation } from "../lib/action-confirmation.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -98,4 +99,61 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted t
   assert.match(clientMetadata, /redirect_uris:/);
   assert.match(oauthCallback, /state !== start.state/);
   assert.match(oauthCallback, /clearMetricoolOAuthCookie/);
+});
+
+
+test("Metricool confirmation tokens are owner-bound, payload-bound and single-use", async () => {
+  const previousSecret = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = "test-only-confirmation-secret-with-more-than-32-characters";
+  try {
+    const payload = {
+      text: "TESTE ALEX — NÃO PUBLICAR",
+      dateTime: "2026-12-30T12:00",
+      providers: ["facebook"],
+      media: [],
+      brandId: "8979655",
+    };
+    const used = new Set();
+    const createOnly = async (path) => {
+      if (used.has(path)) throw new Error("confirmation already consumed");
+      used.add(path);
+    };
+
+    const token = issueActionConfirmation("metricool.post.create", payload, "google-owner-1");
+    assert.equal(
+      await consumeActionConfirmationWithStore(token, "metricool.post.create", payload, "google-owner-1", createOnly),
+      true,
+    );
+    await assert.rejects(
+      consumeActionConfirmationWithStore(token, "metricool.post.create", payload, "google-owner-1", createOnly),
+      /already consumed/,
+    );
+
+    const ownerBound = issueActionConfirmation("metricool.post.create", payload, "google-owner-1");
+    assert.equal(
+      await consumeActionConfirmationWithStore(ownerBound, "metricool.post.create", payload, "google-owner-2", createOnly),
+      false,
+    );
+
+    const payloadBound = issueActionConfirmation("metricool.post.create", payload, "google-owner-1");
+    assert.equal(
+      await consumeActionConfirmationWithStore(
+        payloadBound,
+        "metricool.post.create",
+        { ...payload, text: "different content" },
+        "google-owner-1",
+        createOnly,
+      ),
+      false,
+    );
+
+    const actionBound = issueActionConfirmation("metricool.post.create", payload, "google-owner-1");
+    assert.equal(
+      await consumeActionConfirmationWithStore(actionBound, "calendar.create", payload, "google-owner-1", createOnly),
+      false,
+    );
+  } finally {
+    if (previousSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = previousSecret;
+  }
 });
