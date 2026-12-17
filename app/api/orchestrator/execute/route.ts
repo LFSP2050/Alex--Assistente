@@ -4,7 +4,7 @@ import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
 import { verifyFirecrawlTaskToken } from "@/lib/orchestrator-task";
 import { getGoogleSession, getPersistentGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
-import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body?.agentId === "todoist") {
-      const session = await getPersistentTodoistSession();
+      const session = await getTodoistSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
       const { data } = await todoistRequest(session, "/tasks?limit=100", { method: "GET" });
       const tasks = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
