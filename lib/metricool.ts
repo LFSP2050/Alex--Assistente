@@ -40,7 +40,7 @@ export async function metricoolRequest<T = unknown>(
 
   const url = new URL(API_BASE + path);
   url.searchParams.set("userId", config.userId);
-  url.searchParams.set("blogId", config.brandId);
+  if (path !== "/admin/simpleProfiles") url.searchParams.set("blogId", config.brandId);
   for (const [key, value] of Object.entries(options.query ?? {})) {
     url.searchParams.set(key, value);
   }
