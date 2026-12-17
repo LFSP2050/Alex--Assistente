@@ -4,7 +4,7 @@ import { unseal, seal } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
-type PendingAuthorization = { state: string; createdAt: number };
+type PendingAuthorization = { state: string; createdAt: number; validUntil: number };
 type BankingSession = {
   sessionId: string;
   accounts: Array<{ uid: string; name: string; currency: string }>;
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     if (!accounts.length) return fail("A autorização foi concluída, mas não foram devolvidas contas acessíveis.");
 
     const accessUntil = Date.parse(data?.access?.valid_until || "");
-    const validUntil = Number.isFinite(accessUntil) ? accessUntil : Date.now() + 90 * 24 * 60 * 60 * 1000;
+    const validUntil = Number.isFinite(accessUntil) ? accessUntil : pending.validUntil;
     if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return fail("A autorização bancária já expirou.");
     const session: BankingSession = { sessionId: data.session_id, accounts, validUntil };
     const response = NextResponse.redirect(new URL("/?banking=connected", ENABLE_BANKING_REDIRECT_URI));
