@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { isAllowedMetricoolMediaUrl, isMetricoolMediaCompatible } from "@/lib/metricool";
 
 type BrandStatus = {
   connected: boolean;
@@ -138,8 +139,31 @@ export default function MetricoolManager() {
     setBusy(true);
     setError("");
     setMessage("");
+    const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (selected.length === 0) {
+      setError("Seleciona pelo menos uma rede de destino.");
+      return;
+    }
+    if (media.length > 10) {
+      setError("Podes indicar no máximo 10 ficheiros multimédia por publicação.");
+      return;
+    }
+    if (media.some(url => !isAllowedMetricoolMediaUrl(url))) {
+      setError("Cada ficheiro tem de usar um URL HTTPS público, sem credenciais nem portas personalizadas.");
+      return;
+    }
+    if (media.some(url => !isMetricoolMediaCompatible(url, selected))) {
+      setError("O formato de um ou mais ficheiros não é compatível com todas as redes selecionadas. Verifica as extensões permitidas por cada rede.");
+      return;
+    }
+    if (selected.some(network => ["instagram", "tiktok", "youtube"].includes(network)) && media.length === 0) {
+      setError("As redes Instagram, TikTok e YouTube exigem pelo menos um ficheiro multimédia.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
     try {
-      const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
       const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, ...(youtubeMadeForKids !== "" ? { youtubeMadeForKids: youtubeMadeForKids === "yes" } : {}) } : {}) };
       const prepared = await fetch("/api/actions/prepare", {
         method: "POST",
