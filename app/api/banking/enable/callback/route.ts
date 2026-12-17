@@ -63,8 +63,10 @@ export async function GET(request: NextRequest) {
     if (!accounts.length) return fail("A autorização foi concluída, mas não foram devolvidas contas acessíveis.");
 
     const accessUntil = Date.parse(data?.access?.valid_until || "");
-    const validUntil = Number.isFinite(accessUntil) ? accessUntil : pending.validUntil;
-    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return fail("A autorização bancária já expirou.");
+    if (!Number.isFinite(accessUntil) || accessUntil <= Date.now()) {
+      return fail("O banco não confirmou uma validade de autorização ativa. Inicia novamente a ligação.");
+    }
+    const validUntil = accessUntil;
     const session: BankingSession = { sessionId: data.session_id, accounts, validUntil };
     const response = NextResponse.redirect(new URL("/?banking=connected", ENABLE_BANKING_REDIRECT_URI));
     response.cookies.set(SESSION_COOKIE, seal(session), {
