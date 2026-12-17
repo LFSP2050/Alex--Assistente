@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { randomUUID } from "node:crypto";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { requireAlexRequest } from "@/lib/alex-auth";
@@ -45,7 +46,9 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "O motor de planeamento não está configurado." }, { status: 503 });
 
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 8192);
+  if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+  const body = parsedBody.data as any;
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (message.length < 2 || message.length > 2000) {
       return NextResponse.json({ error: "O pedido deve ter entre 2 e 2000 caracteres." }, { status: 400 });
