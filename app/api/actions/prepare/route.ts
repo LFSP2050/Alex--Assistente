@@ -3,6 +3,7 @@ import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-
 import { getGoogleSession } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
+import { parseMetricoolLocalDateTime } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 
@@ -51,7 +52,7 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   }
   if (action === "metricool.post.create") {
     const postText = text(input.text, 5_000);
-    const dateTime = date(input.dateTime);
+    const dateTime = typeof input.dateTime === "string" && Number.isFinite(parseMetricoolLocalDateTime(input.dateTime)) ? input.dateTime : "";
     const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "pinterest", "threads", "bluesky", "gmb"]);
     const providers = Array.isArray(input.providers) ? input.providers : [];
     const media = Array.isArray(input.media) ? input.media : [];
@@ -79,6 +80,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
+    case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\\n\\n" + payload.text + "\\nRedes: " + (payload.providers as string[]).join(", ") + "\\nData: " + payload.dateTime + "\\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\\n\\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
 
