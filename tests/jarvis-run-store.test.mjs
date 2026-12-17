@@ -193,3 +193,21 @@ test("duplicate idempotency reservation prevents tracked execution from being st
   assert.equal(replay.duplicate, true);
   assert.equal(executed, false);
 });
+
+test("concurrent JARVIS requests with the same idempotency key admit only one winner", async () => {
+  const existing = new Map();
+  const key = "550e8400-e29b-41d4-a716-446655440125";
+  const createOnly = async (pathname, value) => {
+    if (existing.has(pathname)) throw new Error("already exists");
+    existing.set(pathname, value);
+  };
+  const readExisting = async (pathname) => existing.get(pathname) || null;
+  const results = await Promise.all([
+    reserveJarvisRunWithStore("owner", key, createOnly, readExisting),
+    reserveJarvisRunWithStore("owner", key, createOnly, readExisting),
+  ]);
+  assert.equal(results.filter((item) => !item.duplicate).length, 1);
+  assert.equal(results.filter((item) => item.duplicate).length, 1);
+  assert.equal(results[0].reservation.runId, results[1].reservation.runId);
+  assert.equal(existing.size, 1);
+});
