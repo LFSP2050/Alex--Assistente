@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/orchestration-engine
+      - fix/orchestration-cost-consent
   pull_request:
     branches:
       - main
