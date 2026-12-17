@@ -140,7 +140,7 @@ export default function MetricoolManager() {
     setMessage("");
     try {
       const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, youtubeMadeForKids: youtubeMadeForKids === "yes" } : {}) };
+      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, ...(youtubeMadeForKids !== "" ? { youtubeMadeForKids: youtubeMadeForKids === "yes" } : {}) } : {}) };
       const prepared = await fetch("/api/actions/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
