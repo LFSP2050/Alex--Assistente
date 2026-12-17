@@ -15,7 +15,7 @@ function inV4(address: string, network: string, bits: number): boolean {
   return (ipv4Number(address) & mask) === (ipv4Number(network) & mask);
 }
 
-function ipv6Number(address: string): bigint | null {
+function ipv6Groups(address: string): number[] | null {
   let value = address.toLowerCase().split("%")[0];
   if (value.includes(".")) {
     const index = value.lastIndexOf(":");
@@ -32,7 +32,7 @@ function ipv6Number(address: string): bigint | null {
   if ((halves.length === 1 && missing !== 0) || missing < 0) return null;
   const parts = [...left, ...Array(missing).fill("0"), ...right];
   if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
-  return parts.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
+  return parts.map((part) => parseInt(part, 16));
 }
 
 export function isPublicIp(address: string): boolean {
@@ -47,10 +47,10 @@ export function isPublicIp(address: string): boolean {
     return !blocked.some(([network, bits]) => inV4(address, network, bits));
   }
   if (family === 6) {
-    const value = ipv6Number(address);
-    if (value === null) return false;
-    const globalUnicast = (value >> 125n) === 1n; // 2000::/3
-    const documentation = (value >> 96n) === 0x20010db8n;
+    const groups = ipv6Groups(address);
+    if (!groups) return false;
+    const globalUnicast = groups[0] >= 0x2000 && groups[0] <= 0x3fff; // 2000::/3
+    const documentation = groups[0] === 0x2001 && groups[1] === 0x0db8;
     return globalUnicast && !documentation;
   }
   return false;
