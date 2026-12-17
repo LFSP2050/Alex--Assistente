@@ -310,8 +310,7 @@ async function getValidSession(owner: string) {
 type RpcResponse = { result?: Record<string, unknown>; error?: { message?: string; code?: number } };
 function parseRpc(text: string): RpcResponse {
   if (!text) throw new Error("Metricool devolveu uma resposta MCP vazia.");
-  const dataLines = text.split(/\r?
-/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim());
+  const dataLines = text.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim());
   const jsonText = dataLines.length ? dataLines[dataLines.length - 1] : text;
   try { return JSON.parse(jsonText) as RpcResponse; } catch { throw new Error("Resposta MCP Metricool inválida."); }
 }
@@ -337,12 +336,19 @@ async function openMcpSession(session: MetricoolMcpSession) {
   }, 1);
   if (init.body.error) throw new Error(init.body.error.message || "Falha ao iniciar sessão MCP Metricool.");
   const negotiated = typeof init.body.result?.protocolVersion === "string" ? init.body.result.protocolVersion : PROTOCOL_VERSION;
-  await fetch(MCP_URL, {
+  const initialized = await fetch(MCP_URL, {
     method: "POST",
-    headers: { "Authorization": "Bearer " + session.accessToken, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": negotiated, ...(init.sessionId ? { "Mcp-Session-Id": init.sessionId } : {}) },
+    headers: {
+      "Authorization": "Bearer " + session.accessToken,
+      "Content-Type": "application/json",
+      "Accept": "application/json, text/event-stream",
+      "MCP-Protocol-Version": negotiated,
+      ...(init.sessionId ? { "Mcp-Session-Id": init.sessionId } : {}),
+    },
     body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
     cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (!initialized.ok) throw new Error("Metricool recusou a inicialização da sessão MCP (" + initialized.status + ").");
   return { sessionId: init.sessionId, protocolVersion: negotiated };
 }
 export async function callMetricoolTool(owner: string, toolName: string, args: Record<string, unknown> = {}) {
@@ -358,8 +364,7 @@ export async function callMetricoolTool(owner: string, toolName: string, args: R
   const result = called.body.result ?? {};
   if (result.isError === true) {
     const content = Array.isArray(result.content) ? result.content : [];
-    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("
-");
+    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("\n");
     throw new Error(message.slice(0, 500) || "Metricool devolveu um erro na ferramenta.");
   }
   return { result, tool };
@@ -419,8 +424,7 @@ export async function callMetricoolToolByAliases(
   const result = called.body.result ?? {};
   if (result.isError === true) {
     const content = Array.isArray(result.content) ? result.content : [];
-    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("
-");
+    const message = content.map(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).text === "string" ? (item as Record<string, unknown>).text : "").filter(Boolean).join("\n");
     throw new Error(message.slice(0, 500) || "Metricool devolveu um erro na ferramenta.");
   }
   return { result, tool, toolName: tool.name };
