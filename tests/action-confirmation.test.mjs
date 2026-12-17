@@ -70,3 +70,21 @@ test("storage failure propagates so callers can fail closed", async () => {
     /blob unavailable/,
   );
 });
+
+
+test("concurrent attempts with the same confirmation allow exactly one consumer", async () => {
+  const payload = { content: "Tarefa concorrente" };
+  const token = issueActionConfirmation("todoist.create", payload, "owner@example.test");
+  const store = memoryCreateOnly();
+
+  const results = await Promise.allSettled([
+    consumeActionConfirmationWithStore(token, "todoist.create", payload, "owner@example.test", store.put),
+    consumeActionConfirmationWithStore(token, "todoist.create", payload, "owner@example.test", store.put),
+  ]);
+
+  const accepted = results.filter(result => result.status === "fulfilled" && result.value === true);
+  const rejected = results.filter(result => result.status === "rejected");
+  assert.equal(accepted.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.equal(store.values.size, 1);
+});
