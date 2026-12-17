@@ -85,3 +85,53 @@ jobs:
           test "$google_callback_invalid_code" = "307"
           test "$todoist_callback_invalid_code" = "307"
           test "$banking_callback_invalid_code" = "307"
+
+  deploy-preview-prebuilt:
+    name: Deploy Preview from GitHub-built output
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/fix/orchestration-cost-consent'
+    timeout-minutes: 25
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
+      VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
+    steps:
+      - name: Checkout current branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/orchestration-cost-consent
+      - name: Check deployment credential availability
+        id: credential
+        shell: bash
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "VERCEL_TOKEN is not configured in GitHub Actions secrets. No Vercel deployment or build was started."
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Vercel deployment credential is present. Its value will not be printed."
+          fi
+      - name: Set up Node.js
+        if: steps.credential.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        if: steps.credential.outputs.available == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Install Vercel CLI
+        if: steps.credential.outputs.available == 'true'
+        run: npm install --global vercel@latest
+      - name: Pull Preview configuration
+        if: steps.credential.outputs.available == 'true'
+        run: vercel pull --yes --environment=preview --git-branch=fix/orchestration-cost-consent --token="$VERCEL_TOKEN"
+      - name: Build on GitHub Actions runner
+        if: steps.credential.outputs.available == 'true'
+        run: vercel build --token="$VERCEL_TOKEN"
+      - name: Upload prebuilt output to Vercel Preview
+        if: steps.credential.outputs.available == 'true'
+        run: vercel deploy --prebuilt --archive=tgz --token="$VERCEL_TOKEN"
+      - name: Report missing credential
+        if: steps.credential.outputs.available != 'true'
+        run: echo "Preview deploy skipped. Add VERCEL_TOKEN to repository Actions secrets to enable prebuilt upload. No Vercel build quota was consumed."
