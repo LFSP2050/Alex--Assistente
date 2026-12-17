@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readBoundedJson } from "@/lib/bounded-json";
+import { readBoundedJson } from "@/lib/bounded-json.mjs";
 import { createHash } from "node:crypto";
 import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
