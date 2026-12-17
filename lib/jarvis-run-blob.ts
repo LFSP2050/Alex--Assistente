@@ -25,8 +25,17 @@ export async function listRecentJarvisRuns(owner: string, limit = 20) {
     owner,
     limit,
     async (prefix, maxItems) => {
-      const result = await list({ prefix, limit: maxItems });
-      return result.blobs.map((blob) => ({ pathname: blob.pathname, uploadedAt: blob.uploadedAt }));
+      const blobs: Array<{ pathname: string; uploadedAt: Date }> = [];
+      let cursor: string | undefined;
+      for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
+        const page = await list({ prefix, limit: 1_000, ...(cursor ? { cursor } : {}) });
+        blobs.push(...page.blobs.map((blob) => ({ pathname: blob.pathname, uploadedAt: blob.uploadedAt })));
+        if (!page.hasMore || !page.cursor) break;
+        cursor = page.cursor;
+      }
+      return blobs
+        .sort((left, right) => right.uploadedAt.getTime() - left.uploadedAt.getTime())
+        .slice(0, maxItems);
     },
     async (pathname) => {
       const result = await get(pathname, { access: "private", useCache: false });
