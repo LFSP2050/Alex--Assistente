@@ -13,3 +13,5 @@ export function resolveAlexProviderSessions(options?: {
   loadPersistentGoogleSession?: () => Promise<unknown>;
   loadPersistentTodoistSession?: () => Promise<unknown>;
 }): Promise<AlexAuthSessions>;
+
+export function selectGoogleSession<T>(browserSession: T | null | undefined, persistentSession: T | null | undefined): T | null;
