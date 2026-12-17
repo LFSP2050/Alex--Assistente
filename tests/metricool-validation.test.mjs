@@ -50,7 +50,8 @@ test("Metricool media extensions are checked against every selected network", ()
   assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/file", ["facebook"]), false);
   assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/photo.jpg", []), false);
 });
-\ntest("Metricool MCP uses OAuth, PKCE, private encrypted storage and official endpoint", async () => {
+
+test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official endpoint", async () => {
   const client = await readFile(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
   assert.match(client, /https:\/\/ai\.metricool\.com\/mcp/);
   assert.match(client, /code_challenge_method: "S256"/);
