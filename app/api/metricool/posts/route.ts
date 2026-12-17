@@ -3,7 +3,13 @@ import { getGoogleSession } from "@/lib/google-auth";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
-import { parseMetricoolLocalDateTime, type MetricoolNetwork } from "@/lib/metricool";
+import {
+  isAllowedMetricoolMediaUrl,
+  normalizeMetricoolNetworks,
+  normalizeMetricoolProfiles,
+  parseMetricoolLocalDateTime,
+  type MetricoolNetwork,
+} from "@/lib/metricool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +17,10 @@ export const dynamic = "force-dynamic";
 const allowedNetworks = new Set<MetricoolNetwork>([
   "facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky",
 ]);
+const networkSlugByLabel: Record<string, MetricoolNetwork> = {
+  Facebook: "facebook", Instagram: "instagram", TikTok: "tiktok", LinkedIn: "linkedin",
+  X: "twitter", Threads: "threads", Bluesky: "bluesky",
+};
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "metricool-posts-read", 20, 60_000);
@@ -53,11 +63,8 @@ export async function POST(request: NextRequest) {
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
       !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowedNetworks.has(value as MetricoolNetwork)) ||
-      media.length > 10 || !media.every(value => {
-        if (typeof value !== "string" || value.length > 2_048) return false;
-        try { return new URL(value).protocol === "https:"; } catch { return false; }
-      })) {
-      return NextResponse.json({ error: "Publicação inválida. Indica texto, data futura em hora de Lisboa, redes suportadas e URLs HTTPS." }, { status: 400 });
+      media.length > 10 || !media.every(isAllowedMetricoolMediaUrl)) {
+      return NextResponse.json({ error: "Publicação inválida. Indica texto, data futura não ambígua em hora de Lisboa, redes suportadas e URLs HTTPS públicas válidas." }, { status: 400 });
     }
     const uniqueProviders = [...new Set(providers as MetricoolNetwork[])];
     if (uniqueProviders.length !== providers.length) return NextResponse.json({ error: "Não repitas a mesma rede na publicação." }, { status: 400 });
@@ -65,6 +72,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Instagram e TikTok exigem pelo menos uma imagem ou vídeo." }, { status: 400 });
     }
     if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
+
+    // Re-check the brand and connected networks against Metricool at write time.
+    // UI state and a client-supplied brandId are never authorization evidence.
+    const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+    const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+    const brand = brands.find(item => String(item.id ?? item.blogId ?? item.brandId) === brandId);
+    if (!brand) return NextResponse.json({ error: "A marca selecionada não pertence à conta Metricool ligada." }, { status: 403 });
+    const connectedNetworks = new Set(
+      normalizeMetricoolNetworks(brand)
+        .map(label => networkSlugByLabel[label])
+        .filter((network): network is MetricoolNetwork => Boolean(network)),
+    );
+    if (uniqueProviders.some(network => !connectedNetworks.has(network))) {
+      return NextResponse.json({ error: "Uma ou mais redes selecionadas não estão ligadas à marca Metricool escolhida. Atualiza o estado da marca e tenta novamente." }, { status: 400 });
+    }
+
     const payload = { text, dateTime, providers: uniqueProviders, media: media as string[], brandId };
     let confirmed = false;
     try {
