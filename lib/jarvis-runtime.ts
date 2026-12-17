@@ -28,6 +28,7 @@ export type CapabilityInput = Readonly<Record<string, unknown>>;
 export type CapabilityExecutionContext = Readonly<{
   ownerId: string | null;
   requestId: string | null;
+  signal?: AbortSignal;
 }>;
 
 export type CapabilityHandler<T> = (
@@ -86,7 +87,8 @@ export async function dispatchReadOnlyCapability<T>(
   capabilityId: string,
   input: unknown,
   handlers: CapabilityHandlers<T>,
-  context: CapabilityExecutionContext
+  context: CapabilityExecutionContext,
+  options: { timeoutMs?: number } = {},
 ): Promise<T> {
   const validated = validateCapabilityInput(capabilityId, input);
   if (!validated.ok) throw new Error(validated.error);
@@ -94,5 +96,25 @@ export async function dispatchReadOnlyCapability<T>(
   const handler = handlers[validated.manifest.id];
   if (typeof handler !== "function") throw new Error("No server handler is registered for this capability.");
 
-  return handler(validated.value, Object.freeze({ ...context }));
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error("Invalid capability timeout.");
+  }
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = context.signal ? AbortSignal.any([context.signal, timeoutSignal]) : timeoutSignal;
+  const handlerContext = Object.freeze({ ...context, signal });
+  const work = Promise.resolve().then(() => handler(validated.value, handlerContext));
+  const aborted = new Promise<never>((_, reject) => {
+    const rejectOnAbort = () => {
+      const reason = signal.reason;
+      reject(new Error(reason?.name === "TimeoutError" ? "Capability timed out." : "Capability aborted."));
+    };
+    if (signal.aborted) rejectOnAbort();
+    else signal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener("abort", () => {});
+  }
 }
