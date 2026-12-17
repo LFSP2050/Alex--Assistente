@@ -78,7 +78,7 @@ export default function BankingManager() {
   }
 
   async function disconnect() {
-    if (!window.confirm("Remover a ligação bancária guardada neste navegador? Isto não revoga a autorização junto do banco.")) return;
+    if (!window.confirm("Revogar a autorização bancária no fornecedor e remover a ligação deste navegador?")) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/banking/enable/accounts/disconnect", { method: "POST" });
@@ -105,7 +105,7 @@ export default function BankingManager() {
       </div>}
       <p className="footnote">A ligação exige autorização no banco. Não introduzas credenciais bancárias no ALEX.</p>
     </> : <>
-      <div className="calendar-toolbar"><p>{accounts.length} conta(s) autorizada(s)</p><button type="button" className="secondary" onClick={() => void loadAccounts()} disabled={busy}>Atualizar</button><button type="button" className="danger" onClick={() => void disconnect()} disabled={busy}>Desligar deste navegador</button></div>
+      <div className="calendar-toolbar"><p>{accounts.length} conta(s) autorizada(s)</p><button type="button" className="secondary" onClick={() => void loadAccounts()} disabled={busy}>Atualizar</button><button type="button" className="danger" onClick={() => void disconnect()} disabled={busy}>Revogar ligação bancária</button></div>
       <div className="event-form"><label>Conta<select value={selectedAccount} onChange={e => { if (e.target.value) void loadAccountData(e.target.value); else { setSelectedAccount(""); setBalances([]); setTransactions([]); } }}>
         <option value="">Seleciona uma conta</option>
         {accounts.map(account => <option key={account.id} value={account.id}>{account.name} {account.currency ? "· " + account.currency : ""}</option>)}
