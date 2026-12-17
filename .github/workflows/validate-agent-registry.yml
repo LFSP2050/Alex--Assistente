@@ -94,6 +94,7 @@ jobs:
     timeout-minutes: 25
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      # Preview uploads use GitHub-built output via vercel deploy --prebuilt.
       VERCEL_ORG_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
       VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
     steps:
