@@ -24,3 +24,13 @@ test("keeps independent keys isolated", () => {
   for (let i = 0; i < 20; i += 1) consumeChatRateLimit(first, 1_000);
   assert.equal(consumeChatRateLimit(second, 1_000).allowed, true);
 });
+
+test("supports a stricter notification-test limit", () => {
+  const key = unique();
+  assert.equal(consumeChatRateLimit(key, 1_000, 2, 300_000).allowed, true);
+  assert.equal(consumeChatRateLimit(key, 1_000, 2, 300_000).allowed, true);
+  const blocked = consumeChatRateLimit(key, 1_000, 2, 300_000);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.retryAfterSeconds, 300);
+  assert.equal(consumeChatRateLimit(key, 301_000, 2, 300_000).allowed, true);
+});
