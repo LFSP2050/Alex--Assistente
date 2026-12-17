@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
@@ -40,7 +41,9 @@ export async function POST(request: NextRequest) {
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const body = parsedBody.data as any;
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
     const category = typeof body.category === "string" && reminderRules[body.category] ? body.category : "simple";
     const due = typeof body.due === "string" ? body.due : "";
