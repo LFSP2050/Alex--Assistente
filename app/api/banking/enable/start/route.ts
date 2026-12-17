@@ -12,6 +12,9 @@ function sameOrigin(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const country = (new URL(request.url).searchParams.get("country") || "PT").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) {
+      return NextResponse.json({ error: "Código de país inválido." }, { status: 400 });
+    }
     const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country));
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -26,6 +29,12 @@ export async function POST(request: NextRequest) {
     const name = typeof body?.aspsp_name === "string" ? body.aspsp_name.trim() : "";
     if (!name || name.length > 120) return NextResponse.json({ error: "Seleciona um banco válido." }, { status: 400 });
 
+    const redirect = new URL(ENABLE_BANKING_REDIRECT_URI);
+    if (redirect.protocol !== "https:" || redirect.hostname !== "alex-assistente.vercel.app" ||
+        redirect.pathname !== "/api/banking/enable/callback" || redirect.search || redirect.hash) {
+      return NextResponse.json({ error: "O endereço de retorno bancário não está configurado de forma segura." }, { status: 500 });
+    }
+
     const state = newBankingState();
     const data = await enableBankingFetch("/auth", {
       method: "POST",
@@ -33,14 +42,19 @@ export async function POST(request: NextRequest) {
         access: { valid_until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString() },
         aspsp: { name, country: "PT" },
         state,
-        redirect_url: ENABLE_BANKING_REDIRECT_URI,
+        redirect_url: redirect.toString(),
         psu_type: "personal",
         language: "pt",
       }),
     });
-    let authorizationUrl: URL | null = null;\n    try { authorizationUrl = new URL(data?.url); } catch { authorizationUrl = null; }\n    if (!authorizationUrl || authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "auth.enablebanking.com" || authorizationUrl.username || authorizationUrl.password) {
+    let authorizationUrl: URL | null = null;
+    try { authorizationUrl = new URL(data?.url); } catch { authorizationUrl = null; }
+    if (!authorizationUrl || authorizationUrl.protocol !== "https:" ||
+        authorizationUrl.hostname !== "auth.enablebanking.com" ||
+        authorizationUrl.username || authorizationUrl.password) {
       return NextResponse.json({ error: "O fornecedor não devolveu um endereço seguro de autorização." }, { status: 502 });
     }
+
     const response = NextResponse.json({ url: authorizationUrl.toString() });
     response.cookies.set("alex_enable_banking_oauth", seal({ state, createdAt: Date.now() }), {
       httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
