@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
+import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, getTodoistSession } from "@/lib/todoist-auth";
 import { hasAlexProviderSession } from "@/lib/alex-auth-policy.mjs";
 
@@ -16,6 +16,7 @@ export async function requireAlexRequest(request: NextRequest): Promise<NextResp
 
   const googleSession = getGoogleSession(request);
   const todoistSession = getTodoistSession(request);
+  let persistentGoogleSession = null;
   let persistentTodoistSession = null;
 
   if (!googleSession && !todoistSession) {
