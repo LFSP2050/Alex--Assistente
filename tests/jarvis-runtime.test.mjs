@@ -83,3 +83,42 @@ test("every registered read-only capability can dispatch only through its matchi
     assert.equal(result, capabilityId);
   }
 });
+
+test("dispatcher aborts a capability when its deadline expires", async () => {
+  const handlers = {
+    "agents.list": async (_input, context) => new Promise((resolve) => {
+      context.signal?.addEventListener("abort", () => resolve("aborted"), { once: true });
+    }),
+  };
+  await assert.rejects(
+    () => dispatchReadOnlyCapability(
+      "agents.list",
+      {},
+      handlers,
+      { ownerId: null, requestId: "timeout-test" },
+      { timeoutMs: 5 }
+    ),
+    /Capability timed out/i
+  );
+});
+
+test("dispatcher respects caller cancellation and rejects invalid timeout bounds", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    () => dispatchReadOnlyCapability(
+      "agents.list",
+      {},
+      { "agents.list": async (_input, context) => {
+        assert.equal(context.signal?.aborted, true);
+        return "never";
+      } },
+      { ownerId: null, requestId: "cancel-test", signal: controller.signal }
+    ),
+    /Capability aborted/i
+  );
+  await assert.rejects(
+    () => dispatchReadOnlyCapability("agents.list", {}, { "agents.list": async () => "ok" }, { ownerId: null, requestId: null }, { timeoutMs: 0 }),
+    /Invalid capability timeout/i
+  );
+});
