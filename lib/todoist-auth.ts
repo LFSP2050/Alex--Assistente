@@ -141,12 +141,24 @@ async function transitionPersistentState(
   throw new Error("Conflito concorrente ao atualizar a ligação Todoist. Tenta novamente.");
 }
 
-export async function savePersistentTodoistSession(session: TodoistSession) {
+export async function getPersistentTodoistGeneration(): Promise<number> {
+  if (process.env.VERCEL_ENV !== "production") return 0;
+  const current = await readPersistentState();
+  return current?.state.generation || 0;
+}
+
+export async function savePersistentTodoistSession(session: TodoistSession, expectedGeneration?: number) {
   if (process.env.VERCEL_ENV !== "production") return;
-  await transitionPersistentState(current => ({
-    version: 2, status: "connected", generation: (current?.state.generation || 0) + 1,
-    sealed: seal(session), updatedAt: new Date().toISOString(),
-  }));
+  await transitionPersistentState(current => {
+    const generation = current?.state.generation || 0;
+    if (expectedGeneration !== undefined && generation !== expectedGeneration) {
+      throw new Error("A ligação Todoist mudou durante a autorização. Reinicia a ligação.");
+    }
+    return {
+      version: 2, status: "connected", generation: generation + 1,
+      sealed: seal(session), updatedAt: new Date().toISOString(),
+    };
+  });
 }
 
 async function saveRefreshedTodoistSession(session: TodoistSession, expected: StateSnapshot) {
@@ -212,14 +224,18 @@ async function refreshTodoistSession(session: TodoistSession, snapshot?: StateSn
 }
 
 export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
-  if (session.expires_at > Date.now() + 60_000) return session;
   const snapshot = process.env.VERCEL_ENV === "production" ? await readPersistentState() : undefined;
-  if (process.env.VERCEL_ENV === "production" &&
-      (!snapshot || snapshot.state.status !== "connected" ||
-       sessionFromState(snapshot.state)?.owner_email.toLowerCase() !== session.owner_email.toLowerCase())) {
-    throw new Error("A ligação Todoist está desligada ou já não está disponível.");
+  let current = session;
+  if (process.env.VERCEL_ENV === "production") {
+    const persisted = snapshot ? sessionFromState(snapshot.state) : null;
+    if (!snapshot || snapshot.state.status !== "connected" || !persisted ||
+        persisted.owner_email.toLowerCase() !== session.owner_email.toLowerCase()) {
+      throw new Error("A ligação Todoist está desligada ou já não está disponível.");
+    }
+    current = persisted;
   }
-  return refreshTodoistSession(session, snapshot || undefined);
+  if (current.expires_at > Date.now() + 60_000) return current;
+  return refreshTodoistSession(current, snapshot || undefined);
 }
 
 async function sendTodoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
