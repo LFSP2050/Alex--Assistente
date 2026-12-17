@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
+import MetricoolManager from "./components/MetricoolManager";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -256,6 +257,10 @@ export default function Home(){
             <h3>Gemini</h3><p>Motor de conversação do ALEX.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
           </article>
           <article className="integration-card">
+            <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">API por configurar</span></div>
+            <h3>Metricool</h3><p>Planeamento e agendamento de publicações sociais.</p><a href="#redes-sociais" className="integration-action">Gerir redes sociais ↗</a>
+          </article>
+          <article className="integration-card">
             <div className="integration-top"><span className="integration-icon">⌁</span><span className={pushEnabled?"integration-status active":"integration-status pending"}>{pushEnabled?"Ligado":"Por ativar"}</span></div>
             <h3>Notificações iPhone</h3><p>Alertas push e lembretes automáticos.</p><a href="#notificacoes" className="integration-action">Gerir notificações ↗</a>
           </article>
@@ -267,6 +272,8 @@ export default function Home(){
           <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
         </div>
       </section>
+
+      <MetricoolManager />
 
       <AgentRegistry />
 
