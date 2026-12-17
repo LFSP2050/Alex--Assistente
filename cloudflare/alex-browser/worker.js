@@ -97,17 +97,40 @@ export default {
     }
 
     const contentType = request.headers.get("Content-Type") || "";
-    if (!contentType.toLowerCase().includes("application/json")) {
+    const mediaType = contentType.split(";", 1)[0].trim().toLowerCase();
+    if (mediaType !== "application/json") {
       return json({ error: "Content-Type inválido." }, 415);
     }
 
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 2048) return json({ error: "Pedido demasiado grande." }, 413);
+
     let raw;
     try {
-      raw = await request.text();
+      if (!request.body) return json({ error: "Pedido vazio." }, 400);
+      const reader = request.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 2048) {
+          await reader.cancel();
+          return json({ error: "Pedido demasiado grande." }, 413);
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      raw = new TextDecoder().decode(bytes);
     } catch {
       return json({ error: "Não foi possível ler o pedido." }, 400);
     }
-    if (raw.length > 2048) return json({ error: "Pedido demasiado grande." }, 413);
 
     let body;
     try {
