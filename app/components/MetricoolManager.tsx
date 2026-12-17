@@ -108,7 +108,25 @@ export default function MetricoolManager() {
     setSelected(current => current.includes(network) ? current.filter(item => item !== network) : [...current, network]);
   }
 
-  async function disconnectMetricool() {\n    setBusy(true); setError(""); setMessage("");\n    try {\n      const response = await fetch("/api/metricool/disconnect", { method: "POST" });\n      const data = await response.json();\n      if (!response.ok) throw new Error(data.error || "Não foi possível desligar o Metricool.");\n      setStatus({ connected: false, configured: false });\n      setPosts([]); setMessage("Ligação Metricool desligada.");\n    } catch (reason) { setError(reason instanceof Error ? reason.message : "Erro ao desligar Metricool."); }\n    finally { setBusy(false); }\n  }\n\n  async function schedulePost(event: FormEvent<HTMLFormElement>) {
+  async function disconnectMetricool() {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/metricool/disconnect", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível desligar o Metricool.");
+      setStatus({ connected: false, configured: false });
+      setPosts([]);
+      setMessage("Ligação Metricool desligada.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Erro ao desligar Metricool.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function schedulePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
