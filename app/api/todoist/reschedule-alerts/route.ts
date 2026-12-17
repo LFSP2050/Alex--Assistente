@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
+import { getTodoistSession } from "@/lib/todoist-auth";
+import { requireAlexRequest } from "@/lib/alex-auth";
 import { getNoSlotAlerts } from "@/lib/reschedule-alerts";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  if (!await getTodoistSessionOrPersistent(request)) {
+  const authError = await requireAlexRequest(request);
+  if (authError) return authError;
+  if (!getTodoistSession(request)) {
     return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   }
   try {
