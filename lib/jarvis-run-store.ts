@@ -1,0 +1,191 @@
+import { createHash, randomUUID } from "node:crypto";
+
+export type RunEventType = "run.started" | "run.completed" | "run.failed";
+
+export type RunEvent = {
+  schemaVersion: 1;
+  runId: string;
+  ownerHash: string;
+  eventType: RunEventType;
+  capabilityId: string;
+  agent: string;
+  occurredAt: string;
+  durationMs?: number;
+  httpStatus?: number;
+  failureCode?: "handler_error" | "http_error";
+};
+
+export type RunSummary = {
+  runId: string;
+  capabilityId: string;
+  agent: string;
+  status: "running" | "completed" | "failed";
+  startedAt: string;
+  finishedAt?: string;
+  durationMs?: number;
+  httpStatus?: number;
+};
+
+const RUN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function hashRunOwner(owner: string) {
+  if (typeof owner !== "string" || !owner.trim() || owner.length > 512) {
+    throw new Error("Invalid run owner.");
+  }
+  return createHash("sha256").update(owner.trim().toLowerCase()).digest("hex");
+}
+
+export function createJarvisRunId() {
+  return randomUUID();
+}
+
+function environmentScope(environment: string | undefined) {
+  if (environment === "production" || environment === "preview") return environment;
+  return "development";
+}
+
+export async function appendRunEventWithStore(
+  owner: string,
+  runId: string,
+  event: Omit<RunEvent, "schemaVersion" | "runId" | "ownerHash" | "occurredAt">,
+  createOnly: (pathname: string, value: string) => Promise<void>,
+  options: { environment?: string; now?: number; eventId?: string } = {},
+): Promise<RunEvent> {
+  if (!RUN_ID_PATTERN.test(runId)) throw new Error("Invalid run ID.");
+  if (!["run.started", "run.completed", "run.failed"].includes(event.eventType)) {
+    throw new Error("Invalid run event type.");
+  }
+  if (!/^[a-z.]{3,64}$/.test(event.capabilityId) || !/^[A-Za-z0-9 ._-]{1,64}$/.test(event.agent)) {
+    throw new Error("Invalid run metadata.");
+  }
+  if (event.durationMs !== undefined && (!Number.isInteger(event.durationMs) || event.durationMs < 0 || event.durationMs > 3_600_000)) {
+    throw new Error("Invalid run duration.");
+  }
+  if (event.httpStatus !== undefined && (!Number.isInteger(event.httpStatus) || event.httpStatus < 100 || event.httpStatus > 599)) {
+    throw new Error("Invalid HTTP status.");
+  }
+
+  const ownerHash = hashRunOwner(owner);
+  const occurredAt = new Date(options.now ?? Date.now()).toISOString();
+  const record: RunEvent = {
+    schemaVersion: 1,
+    runId,
+    ownerHash,
+    eventType: event.eventType,
+    capabilityId: event.capabilityId,
+    agent: event.agent,
+    occurredAt,
+    ...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }),
+    ...(event.httpStatus === undefined ? {} : { httpStatus: event.httpStatus }),
+    ...(event.failureCode === undefined ? {} : { failureCode: event.failureCode }),
+  };
+  const eventId = options.eventId || randomUUID();
+  if (!/^[0-9a-f-]{36}$/i.test(eventId)) throw new Error("Invalid event ID.");
+  const timestamp = String(options.now ?? Date.now()).padStart(13, "0");
+  const pathname = "alex/private/jarvis/runs/" + environmentScope(options.environment) + "/" +
+    ownerHash + "/" + runId + "/" + timestamp + "-" + eventId + ".json";
+
+  await createOnly(pathname, JSON.stringify(record));
+  return record;
+}
+
+export async function executeTrackedReadOnlyRun<T>(args: {
+  owner: string;
+  capabilityId: string;
+  agent: string;
+  execute: () => Promise<T>;
+  append: (event: Omit<RunEvent, "schemaVersion" | "runId" | "ownerHash" | "occurredAt">) => Promise<void>;
+  runId?: string;
+  now?: () => number;
+  onAuditFailure?: () => void;
+}): Promise<T> {
+  const runId = args.runId || createJarvisRunId();
+  const startedAt = (args.now || Date.now)();
+  await args.append({ eventType: "run.started", capabilityId: args.capabilityId, agent: args.agent });
+
+  try {
+    const result = await args.execute();
+    const status = result && typeof result === "object" && "status" in result &&
+      typeof (result as { status?: unknown }).status === "number"
+      ? (result as { status: number }).status
+      : 200;
+    const succeeded = status < 400;
+    try {
+      await args.append({
+        eventType: succeeded ? "run.completed" : "run.failed",
+        capabilityId: args.capabilityId,
+        agent: args.agent,
+        durationMs: Math.max(0, (args.now || Date.now)() - startedAt),
+        httpStatus: status,
+        ...(succeeded ? {} : { failureCode: "http_error" as const }),
+      });
+    } catch {
+      args.onAuditFailure?.();
+    }
+    return result;
+  } catch (error) {
+    try {
+      await args.append({
+        eventType: "run.failed",
+        capabilityId: args.capabilityId,
+        agent: args.agent,
+        durationMs: Math.max(0, (args.now || Date.now)() - startedAt),
+        failureCode: "handler_error",
+      });
+    } catch {
+      args.onAuditFailure?.();
+    }
+    throw error;
+  }
+}
+
+export async function listRecentRunsWithStore(
+  owner: string,
+  limit: number,
+  listEvents: (prefix: string, maxItems: number) => Promise<Array<{ pathname: string; uploadedAt: string | Date }>>,
+  readEvent: (pathname: string) => Promise<string>,
+): Promise<RunSummary[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid run history limit.");
+  const ownerHash = hashRunOwner(owner);
+  const prefix = "alex/private/jarvis/runs/" + environmentScope(process.env.VERCEL_ENV) + "/" + ownerHash + "/";
+  const items = await listEvents(prefix, 500);
+  const newest = [...items].sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime()).slice(0, 250);
+  const events: RunEvent[] = [];
+
+  for (const item of newest) {
+    try {
+      const parsed = JSON.parse(await readEvent(item.pathname)) as RunEvent;
+      if (parsed?.schemaVersion === 1 && parsed.ownerHash === ownerHash &&
+        RUN_ID_PATTERN.test(parsed.runId) &&
+        ["run.started", "run.completed", "run.failed"].includes(parsed.eventType)) {
+        events.push(parsed);
+      }
+    } catch {
+      // Ignore malformed or unavailable records; never return raw stored content.
+    }
+  }
+
+  const grouped = new Map<string, RunEvent[]>();
+  for (const event of events) {
+    const group = grouped.get(event.runId) || [];
+    group.push(event);
+    grouped.set(event.runId, group);
+  }
+
+  return [...grouped.entries()].map(([runId, group]) => {
+    group.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+    const started = group.find((event) => event.eventType === "run.started");
+    const finished = [...group].reverse().find((event) => event.eventType === "run.completed" || event.eventType === "run.failed");
+    const last = finished || started || group[group.length - 1];
+    return {
+      runId,
+      capabilityId: last.capabilityId,
+      agent: last.agent,
+      status: !finished ? "running" as const : finished.eventType === "run.completed" ? "completed" as const : "failed" as const,
+      startedAt: started?.occurredAt || last.occurredAt,
+      ...(finished ? { finishedAt: finished.occurredAt } : {}),
+      ...(finished?.durationMs === undefined ? {} : { durationMs: finished.durationMs }),
+      ...(finished?.httpStatus === undefined ? {} : { httpStatus: finished.httpStatus }),
+    };
+  }).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit);
+}
