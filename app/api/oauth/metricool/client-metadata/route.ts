@@ -6,8 +6,10 @@ export const dynamic = "force-dynamic";
 function publicBaseUrl() {
   if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
   if (process.env.VERCEL_ENV === "preview") {
-    const host = (process.env.VERCEL_URL || "").trim().toLowerCase();
-    if (!/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("Preview domain unavailable.");
+    // Keep CIMD client_id and redirect_uri on the same stable branch host
+    // used by the browser; deployment-specific hosts do not share cookies.
+    const host = (process.env.VERCEL_BRANCH_URL || "").trim().toLowerCase();
+    if (!/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("Preview branch domain unavailable.");
     return "https://" + host;
   }
   throw new Error("A public HTTPS deployment is required.");
