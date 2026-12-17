@@ -19,7 +19,7 @@ export type RunSummary = {
   runId: string;
   capabilityId: string;
   agent: string;
-  status: "running" | "completed" | "failed";
+  status: "running" | "completed" | "failed" | "interrupted";
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -240,7 +240,11 @@ export async function listRecentRunsWithStore(
       runId,
       capabilityId: last.capabilityId,
       agent: last.agent,
-      status: !finished ? "running" as const : finished.eventType === "run.completed" ? "completed" as const : "failed" as const,
+      status: finished
+        ? finished.eventType === "run.completed" ? "completed" as const : "failed" as const
+        : Date.now() - Date.parse(started?.occurredAt || last.occurredAt) > 5 * 60_000
+          ? "interrupted" as const
+          : "running" as const,
       startedAt: started?.occurredAt || last.occurredAt,
       ...(finished ? { finishedAt: finished.occurredAt } : {}),
       ...(finished?.durationMs === undefined ? {} : { durationMs: finished.durationMs }),
