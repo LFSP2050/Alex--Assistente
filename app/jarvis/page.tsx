@@ -166,6 +166,7 @@ export default function JarvisPage() {
           <a href="/#agenda">◷　Agenda</a>
           <a href="/#todoist">✓　Tarefas</a>
           <a href="/#integracoes">⌘　Integrações</a>
+          <a href="/#historico">≡　Histórico de execuções</a>
           <div className="jarvis-side-foot"><span>CORE VERSION</span><strong>0.1.0 / PREVIEW</strong></div>
         </aside>
         <section className="jarvis-main" id="console">
