@@ -21,6 +21,10 @@ jobs:
           node-version: 22
       - name: Install application dependencies
         run: npm install --no-audit --no-fund
+      - name: Run unit tests
+        run: npm test
+      - name: Audit high and critical vulnerabilities
+        run: npm audit --audit-level=high
       - name: Install Cloudflare adapter in runner only
         run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@latest wrangler@latest
       - name: Build Next.js application
@@ -58,3 +62,18 @@ jobs:
           curl --silent --show-error --fail http://127.0.0.1:8787/ -o /tmp/alex-home.html
           grep -q '<html' /tmp/alex-home.html
           echo "Cloudflare runtime homepage HTTP 200 OK"
+          check_status() {
+            local path="$1"
+            local expected="$2"
+            local actual
+            actual=$(curl --silent --show-error -o /tmp/alex-response.txt -w "%{http_code}" "http://127.0.0.1:8787$path")
+            if [ "$actual" != "$expected" ]; then
+              echo "Expected $path HTTP $expected, got $actual"
+              cat /tmp/alex-response.txt
+              exit 1
+            fi
+            echo "Cloudflare runtime $path HTTP $actual OK"
+          }
+          check_status /api/auth/status 401
+          check_status /api/todoist/status 401
+          check_status /api/banking/enable/accounts 401
