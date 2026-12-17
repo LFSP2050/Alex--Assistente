@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
+import PublicBrowser from "./components/PublicBrowser";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
 
@@ -276,6 +277,8 @@ export default function Home(){
       <MetricoolManager />
 
       <AgentRegistry />
+
+      <PublicBrowser />
 
       <FirecrawlSearch />
 
