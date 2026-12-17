@@ -144,6 +144,7 @@ export default function JarvisPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível contactar o ALEX.");
+      pendingIdempotency.current = null;
       const reply = String(data.reply || "Não recebi uma resposta válida.");
       setMessages([...next, { role: "assistant", content: reply, agent: typeof data.agent === "string" ? data.agent : "ALEX" }]);
       speak(reply);
