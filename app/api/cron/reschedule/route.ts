@@ -92,7 +92,7 @@ async function loadTodoistTasks(initial: any) {
   return { session, tasks };
 }
 
-export async function runReschedule() {
+async function runReschedule() {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession = await getPersistentTodoistSession();
