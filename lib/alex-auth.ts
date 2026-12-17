@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
+import { hasAlexProviderSession } from "@/lib/alex-auth-policy.mjs";
 
 /**
  * Interactive API access requires a provider session held by this browser.
@@ -13,7 +14,10 @@ export async function requireAlexRequest(request: NextRequest): Promise<NextResp
     return NextResponse.json({ error: "Pedido de origem não autorizado." }, { status: 403 });
   }
 
-  if (!getGoogleSession(request) && !getTodoistSession(request)) {
+  if (!hasAlexProviderSession({
+    googleSession: getGoogleSession(request),
+    todoistSession: getTodoistSession(request),
+  })) {
     return NextResponse.json({ error: "Sessão ALEX não autenticada neste navegador. Liga o Google Calendar ou o Todoist." }, { status: 401 });
   }
 
