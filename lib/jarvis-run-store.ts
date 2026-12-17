@@ -149,7 +149,8 @@ export async function listRecentRunsWithStore(
   const ownerHash = hashRunOwner(owner);
   const prefix = "alex/private/jarvis/runs/" + environmentScope(process.env.VERCEL_ENV) + "/" + ownerHash + "/";
   const items = await listEvents(prefix, 5_000);
-  const uploadedAtMs = (value: string | Date) => value instanceof Date ? value.getTime() : Date.parse(value);\n  const newest = [...items].sort((a, b) => uploadedAtMs(b.uploadedAt) - uploadedAtMs(a.uploadedAt)).slice(0, 250);
+  const uploadedAtMs = (value: string | Date) => value instanceof Date ? value.getTime() : Date.parse(value);
+  const newest = [...items].sort((a, b) => uploadedAtMs(b.uploadedAt) - uploadedAtMs(a.uploadedAt)).slice(0, 250);
   const events: RunEvent[] = [];
 
   for (const item of newest) {
