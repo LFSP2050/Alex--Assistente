@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unseal } from "@/lib/google-auth";
+import { enableBankingFetch } from "@/lib/enable-banking";
 
 export const runtime = "nodejs";
 
@@ -15,9 +16,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ connected: false }, { headers: { "Cache-Control": "no-store" } });
   }
 
+  try {
+    if (typeof session.sessionId === "string" && session.sessionId.length <= 200) {
+      await enableBankingFetch("/sessions/" + encodeURIComponent(session.sessionId), { method: "DELETE" });
+    }
+  } catch {
+    return NextResponse.json({ error: "Não foi possível revogar a sessão no fornecedor bancário. A ligação continua guardada neste navegador." }, { status: 502 });
+  }
+
   const response = NextResponse.json({
     connected: false,
-    message: "Ligação removida deste navegador. A autorização no fornecedor bancário pode continuar ativa até ser revogada junto do banco/fornecedor.",
+    message: "Sessão bancária revogada no fornecedor e removida deste navegador.",
   }, { headers: { "Cache-Control": "no-store" } });
   response.cookies.set("alex_enable_banking_session", "", {
     httpOnly: true, secure: process.env.NODE_ENV === "production",
