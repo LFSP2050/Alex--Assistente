@@ -116,9 +116,7 @@ jobs:
         run: node --experimental-strip-types --test tests/push-authentication.test.mjs
       - name: Test Enable Banking security helpers and HTTP handlers
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
-      - name: Test Metricool integration safeguards and Lisbon scheduling
-        run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
-      - name: Test Metricool OAuth MCP and publishing safeguards
+      - name: Test Metricool OAuth, publishing safeguards and Lisbon scheduling
         run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
       - name: Build application
         run: npm run build
