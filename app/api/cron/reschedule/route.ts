@@ -193,3 +193,18 @@ async function runReschedule() {
     throw error;
   }
 }
+
+export async function POST(request: Request) {
+  const { env } = (await import("@opennextjs/cloudflare")).getCloudflareContext();
+  const secret = (env as unknown as { CRON_SECRET?: string }).CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  try {
+    await runReschedule();
+    return Response.json({ ok: true, job: "reschedule" });
+  } catch (error) {
+    console.error("ALEX scheduled job failed", error);
+    return Response.json({ error: "Scheduled job failed" }, { status: 500 });
+  }
+}
