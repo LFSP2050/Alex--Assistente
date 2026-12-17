@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   if (oauthError || !google || !start || !code || !state || state !== start.state) return response;
   try {
     await completeMetricoolOAuth(code, state, start, google.sub);
-    return NextResponse.redirect(new URL("/?metricool=connected#redes-sociais", request.url));
+    const success = NextResponse.redirect(new URL("/?metricool=connected#redes-sociais", request.url));\n    clearMetricoolOAuthCookie(success);\n    return success;
   } catch {
     return response;
   }
