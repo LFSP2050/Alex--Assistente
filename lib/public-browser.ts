@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import https from "node:https";
+import type { IncomingHttpHeaders } from "node:http";
 
 const MAX_BYTES = 1_000_000;
 const MAX_REDIRECTS = 3;
@@ -80,7 +81,7 @@ async function resolvePublicHost(hostname: string): Promise<string> {
   return records[0].address;
 }
 
-function requestPinned(url: URL, address: string): Promise<{ status: number; headers: https.IncomingHttpHeaders; body: Buffer }> {
+function requestPinned(url: URL, address: string): Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const req = https.request({
       protocol: "https:",
