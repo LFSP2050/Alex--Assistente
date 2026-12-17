@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
+import RunHistory from "./components/RunHistory";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -205,8 +206,8 @@ export default function Home(){
     <aside className="sidebar">
       <div className="brand"><b>A</b><span>ALEX<small>ASSISTENTE PESSOAL</small></span></div>
       <p className="eyebrow">CENTRO DE CONTROLO</p>
-      {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA"].map((x,i)=>
-        <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
+      {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA","Histórico"].map((x,i)=>
+        <a className={"nav "+(!i?"active":"")} href={["#topo","#agenda","#todoist","#financas","#casa","#agentes","#historico"][i]} key={x}>{["▣","◷","✓","€","⌂","✳","≡"][i]}　{x}</a>
       )}
     </aside>
     <section className="content">
