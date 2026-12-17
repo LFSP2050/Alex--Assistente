@@ -1,0 +1,154 @@
+name: Deploy ALEX to Cloudflare Free
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Confirmar criação/uso da D1 remota e publicação do Worker no plano Free"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alex-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && inputs.confirm_deploy == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ALEX_APP_URL: ${{ vars.ALEX_APP_URL }}
+      AUTH_SECRET: ${{ secrets.ALEX_AUTH_SECRET }}
+      ALEX_OWNER_EMAIL: ${{ secrets.ALEX_OWNER_EMAIL }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      CRON_SECRET: ${{ secrets.ALEX_CRON_SECRET }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+      ENABLE_BANKING_APP_ID: ${{ secrets.ENABLE_BANKING_APP_ID }}
+      ENABLE_BANKING_PRIVATE_KEY: ${{ secrets.ENABLE_BANKING_PRIVATE_KEY }}
+      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+    steps:
+      - name: Checkout isolated prototype
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare/opennext-prototype
+
+      - name: Validate credentials and free-plan deployment target
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN ALEX_APP_URL AUTH_SECRET ALEX_OWNER_EMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CRON_SECRET; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub variable/secret: $name"; exit 1; fi
+          done
+          if [[ "$ALEX_APP_URL" != https://*.workers.dev ]]; then
+            echo "ALEX_APP_URL must be the exact HTTPS workers.dev URL for this Worker."
+            exit 1
+          fi
+          if [ "${#AUTH_SECRET}" -lt 32 ] || [ "${#CRON_SECRET}" -lt 32 ]; then
+            echo "ALEX_AUTH_SECRET and ALEX_CRON_SECRET must each contain at least 32 characters."
+            exit 1
+          fi
+          echo "Required configuration present. No secret values will be printed."
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: Build Next.js and OpenNext Worker
+        run: |
+          npm run build
+          npx opennextjs-cloudflare build
+
+      - name: Ensure EU D1 database exists and bind it
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")
+          DB_ID=$(printf '%s' "$RESPONSE" | node -e '
+            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+              const j=JSON.parse(s); if(!j.success) process.exit(2);
+              const db=(j.result||[]).find(x=>x.name==="alex-assistente-app");
+              if(db) process.stdout.write(db.uuid);
+            });')
+          if [ -z "$DB_ID" ]; then
+            CREATED=$(curl --silent --show-error --fail -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
+              --data '{"name":"alex-assistente-app","jurisdiction":"eu","primary_location_hint":"weur"}')
+            DB_ID=$(printf '%s' "$CREATED" | node -e '
+              let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+                const j=JSON.parse(s); if(!j.success || !j.result?.uuid) process.exit(2);
+                process.stdout.write(j.result.uuid);
+              });')
+          fi
+          DB_ID="$DB_ID" node -e '
+            const fs=require("fs");
+            const p="wrangler.jsonc";
+            const c=JSON.parse(fs.readFileSync(p,"utf8"));
+            const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");
+            if(!db) throw new Error("ALEX_DB binding not found");
+            db.database_name="alex-assistente-app";
+            db.database_id=process.env.DB_ID;
+            c.workers_dev=true;
+            c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
+            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
+          '
+          echo "D1 database ready and bound (identifier hidden)."
+
+      - name: Apply D1 migrations to remote EU database
+        run: npx wrangler d1 migrations apply alex-assistente-app --remote
+
+      - name: Deploy Worker
+        run: npx wrangler deploy
+
+      - name: Set encrypted Worker secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          put_secret() {
+            local secret_name="$1"
+            local secret_value="$2"
+            if [ -n "$secret_value" ]; then
+              printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name alex-assistente-app
+              echo "Configured encrypted secret: $secret_name"
+            fi
+          }
+          put_secret AUTH_SECRET "$AUTH_SECRET"
+          put_secret ALEX_OWNER_EMAIL "$ALEX_OWNER_EMAIL"
+          put_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
+          put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
+          put_secret CRON_SECRET "$CRON_SECRET"
+          put_secret GEMINI_API_KEY "$GEMINI_API_KEY"
+          put_secret FIRECRAWL_API_KEY "$FIRECRAWL_API_KEY"
+          put_secret ENABLE_BANKING_APP_ID "$ENABLE_BANKING_APP_ID"
+          put_secret ENABLE_BANKING_PRIVATE_KEY "$ENABLE_BANKING_PRIVATE_KEY"
+          put_secret VAPID_PUBLIC_KEY "$VAPID_PUBLIC_KEY"
+          put_secret VAPID_PRIVATE_KEY "$VAPID_PRIVATE_KEY"
+
+      - name: Deployment summary
+        run: |
+          {
+            echo "## ALEX Cloudflare deployment"
+            echo "- Worker deployment command completed."
+            echo "- D1 database: alex-assistente-app (EU jurisdiction)."
+            echo "- Cron triggers configured: every 15 and 30 minutes."
+            echo "- OAuth provider callback URLs still need to be registered and tested."
+            echo "- This workflow does not change Vercel production."
+          } >> "$GITHUB_STEP_SUMMARY"
