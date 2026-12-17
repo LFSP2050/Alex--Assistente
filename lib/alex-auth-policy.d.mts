@@ -1,5 +1,6 @@
 export type AlexAuthSessions = {
   googleSession?: unknown;
+  persistentGoogleSession?: unknown;
   todoistSession?: unknown;
   persistentTodoistSession?: unknown;
 };
