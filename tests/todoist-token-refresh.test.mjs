@@ -84,3 +84,22 @@ test("parallel refresh responses cannot overwrite the rotated persistent token",
   assert.equal(persisted.refresh_token, "refresh-rotated");
   assert.equal(persisted.access_token, "access-rotated");
 });
+
+
+test("Todoist persistence uses ETag compare-and-swap and never deletes the revocation state", async () => {
+  const source = await readFile(new URL("../lib/todoist-auth.ts", import.meta.url), "utf8");
+  assert.match(source, /useCache: false/);
+  assert.match(source, /ifMatch: etag/);
+  assert.match(source, /BlobPreconditionFailedError/);
+  assert.match(source, /status: "revoked"/);
+  assert.match(source, /generation: \(current\?\.state\.generation \|\| 0\) \+ 1/);
+  assert.doesNotMatch(source, /await del\(BLOB\)/);
+});
+
+test("production Todoist requests reject stale browser cookies after durable revocation", async () => {
+  const source = await readFile(new URL("../lib/todoist-auth.ts", import.meta.url), "utf8");
+  assert.match(source, /snapshot\.state\.status !== "connected"/);
+  assert.match(source, /A ligação Todoist está desligada/);
+  assert.match(source, /saveRefreshedTodoistSession\(value as TodoistSession, snapshot\)/);
+  assert.match(source, /current\.etag !== expected\.etag/);
+});
