@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create",
+  "task.create", "task.complete", "todoist.create", "metricool.post.create",
 ]);
 
 function text(value: unknown, max: number) {
@@ -48,6 +48,17 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   if (action === "task.complete") {
     const taskId = text(input.taskId, 512);
     return taskId ? { taskId, status: "completed" } : null;
+  }
+  if (action === "metricool.post.create") {
+    const postText = text(input.text, 5_000);
+    const dateTime = date(input.dateTime);
+    const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "pinterest", "threads", "bluesky", "gmb"]);
+    const providers = Array.isArray(input.providers) ? input.providers : [];
+    const media = Array.isArray(input.media) ? input.media : [];
+    if (!postText || !dateTime || Date.parse(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
+      !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
+      media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value))) return null;
+    return { text: postText, dateTime, providers, media };
   }
   if (action === "todoist.create") {
     const content = text(input.content, 500);
