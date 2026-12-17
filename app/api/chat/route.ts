@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readBoundedJson } from "@/lib/bounded-json";
+import { readBoundedJson } from "@/lib/bounded-json.mjs";
 import { requireAlexRequest } from "@/lib/alex-auth";
 import { consumeChatRateLimit } from "@/lib/chat-rate-limit.mjs";
 export const runtime = "nodejs";
