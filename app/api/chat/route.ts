@@ -1,33 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAlexRequest } from "@/lib/alex-auth";
+import { consumeChatRateLimit } from "@/lib/chat-rate-limit.mjs";
 export const runtime = "nodejs";
 
-// Best-effort per-instance throttle; not a shared/global quota.
-const chatBuckets = new Map<string, { count: number; resetAt: number }>();
-function enforceChatRateLimit(request: NextRequest): NextResponse | null {
-  const now = Date.now();
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const key = "chat:" + ip;
-  let bucket = chatBuckets.get(key);
-  if (!bucket || bucket.resetAt <= now) bucket = { count: 0, resetAt: now + 60_000 };
-  bucket.count += 1;
-  chatBuckets.set(key, bucket);
-  if (chatBuckets.size > 2000) {
-    for (const [entry, value] of chatBuckets) if (value.resetAt <= now) chatBuckets.delete(entry);
-  }
-  if (bucket.count > 20) {
-    return NextResponse.json({ error: "Demasiadas mensagens. Aguarda um minuto e tenta novamente." }, {
-      status: 429,
-      headers: { "Retry-After": String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))), "Cache-Control": "no-store" },
-    });
-  }
-  return null;
-}
 export async function POST(request: NextRequest) {
   const authError = await requireAlexRequest(request);
   if (authError) return authError;
-  const limited = enforceChatRateLimit(request);
-  if (limited) return limited;
+  // Best-effort per-instance throttle; use a shared edge limiter for a global quota.
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const limit = consumeChatRateLimit(ip);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: "Demasiadas mensagens. Aguarda um minuto e tenta novamente." }, {
+      status: 429,
+      headers: { "Retry-After": String(limit.retryAfterSeconds), "Cache-Control": "no-store" },
+    });
+  }
   try {
   const apiKey=process.env.GEMINI_API_KEY;
   if(!apiKey)return NextResponse.json({error:"A chave Gemini não está configurada no servidor."},{status:500});
