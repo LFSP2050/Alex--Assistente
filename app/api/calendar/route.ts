@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
-import { selectGoogleSession } from "@/lib/alex-auth-policy.mjs";
+import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -39,6 +38,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       body: JSON.stringify({ summary, start: { dateTime: start }, end: { dateTime: end } }),
     });
+    if (valid !== session) await savePersistentGoogleSession(valid);
     const response = NextResponse.json({ event: data }, { status: 201 });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
