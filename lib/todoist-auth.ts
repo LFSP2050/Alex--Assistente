@@ -14,7 +14,7 @@ const COOKIE = "alex_todoist_oauth";
 const SESSION_COOKIE = "alex_todoist_session";
 const BLOB = "alex/private/todoist-session.json";
 const LEGACY_APP_URL = "https://alex-assistente.vercel.app";
-const APP_URL = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/$/, "");
+const APP_URL = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\/+$/, "");
 export const TODOIST_CLIENT_ID = process.env.TODOIST_CLIENT_ID?.trim() || `${APP_URL}/oauth/client-metadata.json`;
 export const TODOIST_REDIRECT_URI = process.env.TODOIST_REDIRECT_URI?.trim() || `${APP_URL}/api/auth/callback/todoist`;
 
