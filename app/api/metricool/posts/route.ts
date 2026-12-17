@@ -64,14 +64,6 @@ export async function POST(request: NextRequest) {
     }
     const payload = { text, dateTime, providers: uniqueProviders, media: media as string[] };
 
-    let confirmed = false;
-    try {
-      confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, session.sub);
-    } catch {
-      return NextResponse.json({ error: "O serviço de confirmação está indisponível. A publicação não foi agendada." }, { status: 503 });
-    }
-    if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a publicação e confirma novamente." }, { status: 403 });
-
     const config = getMetricoolConfig()!;
     const profiles = normalizeMetricoolProfiles(await metricoolRequest("/admin/simpleProfiles"));
     const profile = profiles.find(item => String(item.id ?? item.blogId) === config.brandId);
@@ -80,6 +72,14 @@ export async function POST(request: NextRequest) {
       ? profile.networksData as Record<string, unknown> : {};
     const notConnected = uniqueProviders.filter(network => !connected[networkProfileKeys[network]]);
     if (notConnected.length) return NextResponse.json({ error: "Estas redes não estão ligadas à marca Metricool: " + notConnected.join(", ") + "." }, { status: 409 });
+
+    let confirmed = false;
+    try {
+      confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, session.sub);
+    } catch {
+      return NextResponse.json({ error: "O serviço de confirmação está indisponível. A publicação não foi agendada." }, { status: 503 });
+    }
+    if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a publicação e confirma novamente." }, { status: 403 });
 
     const networkData = {
       ...(uniqueProviders.includes("facebook") ? { facebookData: { type: "POST" } } : {}),
