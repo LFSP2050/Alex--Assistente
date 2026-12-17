@@ -12,6 +12,9 @@ test("Metricool brand discovery normalizes brands and connected networks", () =>
   const brands = normalizeMetricoolProfiles({ brands: [{ id: 8979655, label: "Luis2050", networksData: { facebookData: "123", tiktokData: "name", youtubeData: "channel" } }] });
   assert.equal(brands.length, 1);
   assert.deepEqual(normalizeMetricoolNetworks(brands[0]), ["Facebook", "TikTok", "YouTube"]);
+  assert.deepEqual(normalizeMetricoolNetworks({
+    networksData: { facebookData: "123", instagramData: "", linkedinData: null, threadsData: false },
+  }), ["Facebook"]);
 });
 
 test("Metricool local publication times reject invalid, skipped and ambiguous Lisbon times", () => {
