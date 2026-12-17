@@ -64,7 +64,7 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
       (providers.includes("youtube") && typeof input.youtubeMadeForKids !== "boolean") ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
       media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value)) ||
-      (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(value))))) return null;
+      (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov)(\?|#|$)/i.test(value))))) return null;
     return { text: postText, dateTime, providers, media, brandId, ...(providers.includes("youtube") ? { youtubeTitle, youtubeType, youtubeMadeForKids } : {}) };
   }
   if (action === "todoist.create") {
