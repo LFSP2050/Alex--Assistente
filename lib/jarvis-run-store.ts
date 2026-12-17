@@ -148,7 +148,7 @@ export async function listRecentRunsWithStore(
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid run history limit.");
   const ownerHash = hashRunOwner(owner);
   const prefix = "alex/private/jarvis/runs/" + environmentScope(process.env.VERCEL_ENV) + "/" + ownerHash + "/";
-  const items = await listEvents(prefix, 500);
+  const items = await listEvents(prefix, 5_000);
   const newest = [...items].sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime()).slice(0, 250);
   const events: RunEvent[] = [];
 
@@ -156,8 +156,11 @@ export async function listRecentRunsWithStore(
     try {
       const parsed = JSON.parse(await readEvent(item.pathname)) as RunEvent;
       if (parsed?.schemaVersion === 1 && parsed.ownerHash === ownerHash &&
-        RUN_ID_PATTERN.test(parsed.runId) &&
-        ["run.started", "run.completed", "run.failed"].includes(parsed.eventType)) {
+        typeof parsed.runId === "string" && RUN_ID_PATTERN.test(parsed.runId) &&
+        ["run.started", "run.completed", "run.failed"].includes(parsed.eventType) &&
+        typeof parsed.capabilityId === "string" && /^[a-z.]{3,64}$/.test(parsed.capabilityId) &&
+        typeof parsed.agent === "string" && /^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent) &&
+        typeof parsed.occurredAt === "string" && Number.isFinite(Date.parse(parsed.occurredAt))) {
         events.push(parsed);
       }
     } catch {
