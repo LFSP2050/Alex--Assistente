@@ -6,7 +6,7 @@ type Run = {
   runId: string;
   capabilityId: string;
   agent: string;
-  status: "running" | "completed" | "failed";
+  status: "running" | "completed" | "failed" | "interrupted";
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -16,7 +16,8 @@ type Run = {
 const statusLabel = {
   running: "Em execução",
   completed: "Concluída",
-  failed: "Falhou",\n  interrupted: "Interrompida",
+  failed: "Falhou",
+  interrupted: "Interrompida",
 };
 
 export default function RunHistory() {
