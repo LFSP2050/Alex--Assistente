@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
         plan.capability,
         capabilityValidation.value,
         {
-          "research.search": async (input) => {
+          "research.search": async (input, context) => {
             const query = String(input.query);
             const apiKey = process.env.FIRECRAWL_API_KEY;
             if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
@@ -134,7 +134,8 @@ export async function POST(request: NextRequest) {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
               body: JSON.stringify({ query, limit: 8, sources: ["web"] }),
-              cache: "no-store"
+              cache: "no-store",
+              signal: context.signal,
             });
             const data = await upstream.json().catch(() => ({}));
             if (!upstream.ok) return NextResponse.json({ error: data?.error || data?.message || "A pesquisa não foi concluída." }, { status: upstream.status });
@@ -164,7 +165,7 @@ export async function POST(request: NextRequest) {
         plan.capability,
         capabilityValidation.value,
         {
-          "calendar.read": async (input) => {
+          "calendar.read": async (input, context) => {
             const cookieSession = getGoogleSession(request);
             // A server-side persistent session is not browser authentication.
             // Calendar access requires the owner-bound, authenticated browser cookie.
@@ -174,7 +175,7 @@ export async function POST(request: NextRequest) {
             const windowDays = Number(input.windowDays ?? 7);
             const until = new Date(now.getTime() + windowDays * 24 * 60 * 60 * 1000);
             const path = "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=" + encodeURIComponent(now.toISOString()) + "&timeMax=" + encodeURIComponent(until.toISOString());
-            const { data, session: valid } = await googleCalendarRequest(session, path);
+            const { data, session: valid } = await googleCalendarRequest(session, path, { signal: context.signal });
             const events = Array.isArray(data?.items) ? data.items : [];
             const reply = events.length
               ? "Próximos compromissos (" + windowDays + " dias):\n" + events.map((event: any) => {
@@ -200,7 +201,7 @@ export async function POST(request: NextRequest) {
       plan.capability,
       capabilityValidation.value,
       {
-        "model.chat": async (input) => {
+        "model.chat": async (input, context) => {
           const chatMessage = String(input.message);
           const conversationLimit = enforceRateLimit(request, "orchestrate-models", 10, 60_000);
           if (conversationLimit) return conversationLimit;
@@ -214,7 +215,7 @@ export async function POST(request: NextRequest) {
           let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" };
           let fallbackUsed = false;
           try {
-            result = await callSelectedModel({ provider: choice.provider, transcript, system });
+            result = await callSelectedModel({ provider: choice.provider, transcript, system, signal: context.signal });
           } catch (providerError) {
             if (choice.provider === "gemini") {
               const errorMessage = providerError instanceof Error ? providerError.message : "Erro interno.";
@@ -223,7 +224,7 @@ export async function POST(request: NextRequest) {
             }
             fallbackUsed = true;
             try {
-              result = await callSelectedModel({ provider: "gemini", transcript, system });
+              result = await callSelectedModel({ provider: "gemini", transcript, system, signal: context.signal });
             } catch (fallbackError) {
               const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "";
               const status = fallbackMessage.includes("não está configurada") || fallbackMessage.includes("não configurado") ? 500 : 502;
