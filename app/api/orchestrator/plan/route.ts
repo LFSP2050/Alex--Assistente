@@ -22,7 +22,7 @@ type PlannerOutput = {
 };
 
 const ROUTABLE_AGENT_IDS = new Set(["firecrawl", "google-calendar", "todoist"]);
-const EXECUTABLE_AGENT_IDS = new Set(["firecrawl"]);
+const EXECUTABLE_AGENT_IDS = new Set(["firecrawl", "google-calendar", "todoist"]);
 
 function extractJson(value: string): PlannerOutput | null {
   const cleaned = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
         objective: step.objective.trim().slice(0, 240),
         operation,
         dependsOn,
-        executionAvailable: EXECUTABLE_AGENT_IDS.has(agent.id),
+        executionAvailable: operation === "read" && EXECUTABLE_AGENT_IDS.has(agent.id),
         status: operation === "write" ? "awaiting_confirmation" : EXECUTABLE_AGENT_IDS.has(agent.id) ? "ready" : "not_yet_executable",
       }];
     }).filter((step) => step.objective.length > 0);
@@ -148,8 +148,7 @@ export async function POST(request: NextRequest) {
       .filter((agent) => agent !== undefined);
 
     const action = proposed.action === "write" || proposed.action === "external" ? proposed.action : "read";
-    const requiresConfirmation = action !== "read" || validatedSteps.some((step) => step.operation === "write") ||
-      selected.some((agent) => agent.permissions === "write_with_confirmation");
+    const requiresConfirmation = action !== "read" || validatedSteps.some((step) => step.operation === "write");
 
     const taskId = randomUUID();
     const firecrawlTask = selected.some((agent) => agent.id === "firecrawl")
@@ -173,7 +172,7 @@ export async function POST(request: NextRequest) {
         requiresConfirmation,
         execution: "not_executed",
       },
-      notice: "O ALEX dividiu e validou o pedido, mas este endpoint ainda não executa Calendar ou Todoist. Só o passo Firecrawl tem executor ativo; nenhuma alteração foi feita.",
+      notice: "O ALEX preparou o plano. Firecrawl, Google Calendar e Todoist suportam apenas leitura neste executor; operações de escrita continuam bloqueadas e exigem confirmação e executor próprio.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Erro interno ao preparar o plano. Nenhuma ação foi executada." }, { status: 500 });
