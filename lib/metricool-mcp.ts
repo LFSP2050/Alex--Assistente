@@ -143,7 +143,10 @@ export function getMetricoolOAuthCookie(request: NextRequest) {
 export async function beginMetricoolOAuth(request: NextRequest, response: NextResponse) {
   const { issuer } = await discoverResourceMetadata();
   const metadata = await discoverAuthorizationServer(issuer);
-  if (!metadata.registration_endpoint) {\n    const method = metadata.client_id_metadata_document_supported ? "Client ID Metadata Documents (CIMD)" : "credenciais OAuth pré-registadas";\n    throw new Error("O servidor OAuth Metricool não anuncia Dynamic Client Registration. O ALEX precisa de implementar " + method + " antes de iniciar a autorização; não foi usado nenhum endpoint inventado.");\n  }
+  if (!metadata.registration_endpoint) {
+    const method = metadata.client_id_metadata_document_supported ? "Client ID Metadata Documents (CIMD)" : "credenciais OAuth pré-registadas";
+    throw new Error("O servidor OAuth Metricool não anuncia Dynamic Client Registration. O ALEX precisa de implementar " + method + " antes de iniciar a autorização; não foi usado nenhum endpoint inventado.");
+  }
   const redirectUri = new URL("/api/auth/callback/metricool", request.nextUrl.origin).toString();
   const registrationResponse = await fetch(metadata.registration_endpoint, {
     method: "POST",
