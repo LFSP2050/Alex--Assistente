@@ -16,6 +16,7 @@ on:
     branches:
       - main
       - feature/alex-jarvis-interface
+      - feature/jarvis-core-orchestrator
       - feature/jarvis-model-router
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
@@ -93,6 +94,8 @@ jobs:
         run: node --experimental-strip-types --test tests/orchestrator-core.test.mjs
       - name: Test JARVIS typed read-only capability runtime
         run: node --experimental-strip-types --test tests/jarvis-runtime.test.mjs
+      - name: Test JARVIS durable run state and audit
+        run: node --experimental-strip-types --test tests/jarvis-run-store.test.mjs
       - name: Test Lisbon rescheduling window boundaries
         run: node --experimental-strip-types --test tests/reschedule-time.test.mjs
       - name: Test confirmation token security and replay protection
