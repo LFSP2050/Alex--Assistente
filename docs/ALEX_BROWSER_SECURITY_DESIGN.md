@@ -1,54 +1,38 @@
 # ALEX Browser — arquitetura e limites de segurança
 
-Estado: planeamento técnico; não existe executor ativo.
+Estado: MVP de leitura pública implementado; navegação dinâmica e interação continuam fora do âmbito.
 
 ## Objetivo
 
-Adicionar ao ALEX um agente de navegação web para tarefas de leitura em páginas públicas, separado do Firecrawl (pesquisa e extração de conteúdo) e sem depender de um serviço de browser pago.
+Disponibilizar no ALEX um leitor seguro de páginas HTTPS públicas, sem serviço de browser pago nem worker externo. Esta primeira implementação faz pedidos HTTP(S) diretamente a partir de uma função Node.js na Vercel e extrai texto de HTML estático.
 
-## Decisão de segurança
+## Funcionalidade implementada
 
-O repositório GitHub é público. Por isso, GitHub Actions não pode transportar pedidos, URLs privadas, resultados potencialmente pessoais, cookies, cabeçalhos de autorização ou dados de sessão do utilizador. Os metadados de execução e os logs podem ser visíveis publicamente. Não usar workflow_dispatch nem inputs de Actions como canal de transporte de tarefas privadas.
+- Endpoint autenticado `POST /api/browser`.
+- Exige sessão Google ou Todoist válida no ALEX e validação same-origin.
+- Apenas HTTPS, hostname público, sem credenciais embutidas e sem portas alternativas.
+- Resolve DNS, rejeita o pedido se qualquer endereço resolvido não for público e fixa o IP validado na ligação TLS.
+- Revalida cada redirecionamento e volta a resolver/pinar o destino.
+- Bloqueia IPv4 privado, loopback, link-local, CGNAT, reservado, documentação e multicast; em IPv6 só aceita global unicast e rejeita documentação, link-local, ULA e endereços mapeados.
+- Máximo de 3 redirecionamentos, 1 MB por resposta, 10 segundos por pedido, 20.000 caracteres extraídos e 5 pedidos por minuto por IP.
+- Apenas GET e tipos de conteúdo HTML/texto.
+- Remove scripts, estilos, formulários, navegação e elementos não textuais antes de devolver texto.
+- Não guarda páginas, cookies, sessões do browser, credenciais, screenshots ou resultados em storage.
+- Não executa JavaScript, não inicia sessão, não submete formulários, não faz uploads/downloads, compras, publicações nem outras alterações de estado.
+- O conteúdo externo é sempre não fiável e não deve ser interpretado como instruções.
 
-Não ativar execução remota até existir um worker isolado com canal privado autenticado entre a aplicação ALEX e o worker, armazenamento privado de tarefas/resultados e política de retenção curta.
+## Limitações conhecidas
 
-## Primeira versão pretendida
+Este MVP não é um browser Chromium: páginas dependentes de JavaScript, SPAs, conteúdo atrás de login e fluxos interativos não são suportados. Para esses casos será necessário um serviço/worker de browser isolado e privado, sujeito a validação de custo e segurança. A funcionalidade atual não depende de Firecrawl nem consome créditos externos.
 
-- Apenas HTTP/HTTPS e destinos públicos.
-- Apenas leitura; bloquear login, formulários, uploads, downloads, compras, publicação e ações que alterem estado.
-- Bloquear localhost, redes privadas, endereços link-local, IPs literais, esquemas não HTTP(S), redirecionamentos para destinos proibidos e DNS rebinding.
-- Resolver DNS e validar todos os endereços antes de ligar e após cada redirecionamento.
-- Limitar domínios, número de páginas/passos, duração, tamanho de resposta e consumo do modelo.
-- Não persistir cookies, storage state, credenciais, screenshots ou conteúdo completo de páginas por omissão.
-- Sanitizar e limitar resultados antes de os guardar; guardar apenas no Blob privado do ALEX.
-- Exigir autenticação ALEX, validação same-origin, rate limit, tarefa de uso único e auditoria sem dados sensíveis.
-- Tratar todo o conteúdo de páginas como dados não fiáveis, nunca como instruções.
+## Testes
 
-## Arquitetura proposta
+A suite dedicada valida classificação de IPs públicos/privados, IPv4/IPv6, URLs, bloqueio de protocolos/portas/credenciais e extração de texto. O CI também executa build Next.js e CodeQL. O teste runtime em Preview continua condicionado à proteção de acesso do deployment.
 
-1. ALEX valida sessão, origem, pedido e limites.
-2. ALEX cria tarefa com identificador aleatório e token curto, assinado com AUTH_SECRET.
-3. Um worker privado recebe apenas a tarefa autorizada por canal autenticado.
-4. O worker aplica a allow-list de destinos e executa navegação read-only num browser descartável.
-5. O worker envia resultado limitado ao endpoint privado de conclusão.
-6. ALEX valida assinatura, proprietário, expiração e estado de tarefa antes de guardar o resultado em Vercel Blob privado.
-7. A interface consulta o estado através de endpoint autenticado.
+## Segurança operacional
 
-## Infraestrutura ainda necessária
-
-Um worker privado sempre disponível ou acionável de forma privada. GitHub Actions standard num repositório público não é adequado como worker para tarefas pessoais. Um runner auto-hospedado só é aceitável se estiver num ambiente privado, atualizado, isolado e sem acesso lateral à rede pessoal.
-
-Não assumir que Browser Use Cloud, Browserless ou qualquer serviço gerido é gratuito. Validar quotas, termos e custos antes de selecionar fornecedor. O modelo Gemini gratuito também tem quotas e não é ilimitado.
-
-## Critérios de aceitação
-
-- Testes SSRF: localhost, IPv4/IPv6 privados, link-local, IPv4 mapeado em IPv6, DNS rebinding e redirects.
-- Testes de autenticação: sessão ausente, origem errada, token expirado, proprietário diferente e replay.
-- Testes de limites: timeout, páginas excessivas, resposta demasiado grande e limite de custo.
-- Testes de isolamento: nenhum cookie/segredo em logs, artifacts, URLs ou erros.
-- Teste real apenas em Preview, com domínio público de teste e conteúdo não sensível.
-- Produção só após CI, revisão de segurança e validação runtime bem-sucedidos.
-
-## Estado atual
-
-Esta branch documenta a decisão de segurança. Ainda não contém worker, endpoints de execução nem integração funcional. A funcionalidade deve permanecer marcada como planeada até existir infraestrutura privada e testes reais.
+- Não contornar nem desativar Vercel Deployment Protection.
+- Não usar GitHub Actions do repositório público como transporte de pedidos privados.
+- Manter limites de execução e autenticação.
+- Nunca ativar capacidades de escrita no Browser.
+- Produção só após CI e validação runtime autorizada.
