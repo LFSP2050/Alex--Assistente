@@ -99,7 +99,7 @@ Do not copy Preview-only credentials into Production or vice versa. Verify OAuth
 - Runtime verification of real Blob, OAuth, Gemini, Firecrawl, push and scheduled jobs is outstanding.
 - Push reminder claims are at-most-once: a delivery failure after the claim will not be automatically retried. This prevents duplicate attempts but can miss an individual notification.
 - The JARVIS interface is not a universal autonomous agent executor. The current orchestration route supports conversation, read-only research, read-only calendar queries, and informational agent/status commands. Write actions are handled by separate endpoints and require server-side confirmation.
-- Home Assistant, TinyFish and Metricool are not integrated into the ALEX web application yet. Do not label them operational.
+- Home Assistant and TinyFish are not integrated into the ALEX web application yet. Metricool OAuth/MCP is implemented on `feature/metricool-mcp-oauth` (PR #32), but remains unverified in website runtime until a Preview for the exact head and a real OAuth/MCP test are completed. Do not label any of these agents operational before their own runtime checks.
 - No banking transfers, purchases, social posts or device-control actions should be enabled by default.
 
 ## Release sequence
@@ -221,3 +221,14 @@ Build an agent execution runtime that dispatches only the current read-only allo
 - Riscos operacionais conhecidos a validar: rate limiting atualmente em memória por instância (não constitui quota global distribuída); sessão Blob e renovação OAuth ainda sem teste concorrente real; URLs de media devem ser verificadas contra os requisitos e comportamento do provider; a interface deve ser testada em Safari/iPhone.
 - Sem tokens Metricool guardados, sem publicações criadas, sem merge e sem alteração de Produção.
 - Critério para concluir: Preview do SHA exato; OAuth real autorizado; MCP initialize e tools/list aprovados; leitura de marca/publicações; teste controlado de agendamento com confirmação e verificação no planeador; CI/CodeQL aprovados após a alteração; Safari/iPhone e checklist global de lançamento concluídos.
+
+
+## Metricool OAuth — revisão adicional e correções de validação — 2026-12-17
+
+- Head anterior à revisão: `8b2f96b0eb20476362b6c336c84778fcf41c4892`. A PR #32 continua Draft e sem merge.
+- Corrigido o parser de horas locais: agora calcula todos os offsets possíveis ao redor da hora local e só aceita quando existe exatamente um instante correspondente. Horas inexistentes na mudança para horário de verão e horas duplicadas na mudança para horário de inverno são rejeitadas.
+- Adicionada validação sintática das URLs de media: exige HTTPS, hostname, sem credenciais, sem porta personalizada, e rejeita IPs literais e nomes locais comuns. Limitação explícita: isto não resolve DNS nem valida destinos após redirects; não é uma garantia completa contra DNS rebinding/SSRF no fetch do provider. Manter a utilização de URLs apenas de alojamentos públicos e confiáveis; uma futura versão deve usar um fluxo de media proxy/allow-list ou uma confirmação do provider de que aplica proteção equivalente.
+- Corrigida uma falha de autorização: antes de consumir o token de confirmação e agendar, o endpoint volta a consultar as marcas Metricool, confirma que o `brandId` pertence à conta OAuth e confirma no servidor que todas as redes escolhidas estão ligadas à marca. A seleção enviada pelo browser deixou de ser tratada como prova de ligação.
+- Corrigida a descrição do cartão de ligação: já não promete analíticas nem edição de publicações que não existem no painel. O escopo apresentado é descoberta de marca/redes, leitura de publicações agendadas e criação de novos agendamentos com confirmação.
+- Testes adicionados para hora DST ambígua, data inválida, URLs locais/credenciais/portas e verificação de redes ligadas à marca. A execução CI para os novos commits ainda tem de concluir.
+- Sem deployment, sem OAuth real, sem criação de publicações, sem merge e sem alteração de Produção.
