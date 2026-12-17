@@ -19,7 +19,7 @@ export type RunSummary = {
   runId: string;
   capabilityId: string;
   agent: string;
-  status: "running" | "completed" | "failed" | "interrupted";
+  status: "running" | "completed" | "failed" | "interrupted" | "reserved" | "reservation_uncertain";
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -96,6 +96,8 @@ export type RunReservation = {
   ownerHash: string;
   idempotencyHash: string;
   createdAt: string;
+  capabilityId?: string;
+  agent?: string;
 };
 
 export async function reserveJarvisRunWithStore(
@@ -103,7 +105,7 @@ export async function reserveJarvisRunWithStore(
   idempotencyKey: string,
   createOnly: (pathname: string, value: string) => Promise<void>,
   readExisting: (pathname: string) => Promise<string | null>,
-  options: { environment?: string; now?: number; runId?: string } = {},
+  options: { environment?: string; now?: number; runId?: string; capabilityId?: string; agent?: string } = {},
 ): Promise<{ duplicate: boolean; reservation: RunReservation }> {
   if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
     throw new Error("Invalid JARVIS idempotency key.");
@@ -113,7 +115,13 @@ export async function reserveJarvisRunWithStore(
   const runId = options.runId || createJarvisRunId();
   if (!RUN_ID_PATTERN.test(runId)) throw new Error("Invalid run ID.");
   const createdAt = new Date(options.now ?? Date.now()).toISOString();
-  const reservation: RunReservation = { schemaVersion: 1, runId, ownerHash, idempotencyHash, createdAt };
+  if (options.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(options.capabilityId)) throw new Error("Invalid reservation capability.");
+  if (options.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(options.agent)) throw new Error("Invalid reservation agent.");
+  const reservation: RunReservation = {
+    schemaVersion: 1, runId, ownerHash, idempotencyHash, createdAt,
+    ...(options.capabilityId ? { capabilityId: options.capabilityId } : {}),
+    ...(options.agent ? { agent: options.agent } : {}),
+  };
   const pathname = "alex/private/jarvis/requests/" + environmentScope(options.environment) + "/" +
     ownerHash + "/" + idempotencyHash + ".json";
 
@@ -137,7 +145,9 @@ export async function reserveJarvisRunWithStore(
     if (parsed?.schemaVersion !== 1 || parsed.ownerHash !== ownerHash ||
       parsed.idempotencyHash !== idempotencyHash || typeof parsed.runId !== "string" ||
       !RUN_ID_PATTERN.test(parsed.runId) || typeof parsed.createdAt !== "string" ||
-      !Number.isFinite(Date.parse(parsed.createdAt))) {
+      !Number.isFinite(Date.parse(parsed.createdAt)) ||
+      (parsed.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(parsed.capabilityId)) ||
+      (parsed.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent))) {
       throw new Error("Existing JARVIS idempotency reservation is invalid.");
     }
     return { duplicate: true, reservation: parsed };
@@ -199,10 +209,14 @@ export async function listRecentRunsWithStore(
   limit: number,
   listEvents: (prefix: string, maxItems: number) => Promise<Array<{ pathname: string; uploadedAt: string | Date }>>,
   readEvent: (pathname: string) => Promise<string>,
+  listReservations?: (prefix: string, maxItems: number) => Promise<Array<{ pathname: string; uploadedAt: string | Date }>>,
+  readReservation?: (pathname: string) => Promise<string>,
+  options: { now?: number; reservationLookbackMs?: number } = {},
 ): Promise<RunSummary[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid run history limit.");
   const ownerHash = hashRunOwner(owner);
-  const prefix = "alex/private/jarvis/runs/" + environmentScope(process.env.VERCEL_ENV) + "/" + ownerHash + "/";
+  const environment = environmentScope(process.env.VERCEL_ENV);
+  const prefix = "alex/private/jarvis/runs/" + environment + "/" + ownerHash + "/";
   const items = await listEvents(prefix, 5_000);
   const uploadedAtMs = (value: string | Date) => value instanceof Date ? value.getTime() : Date.parse(value);
   const newest = [...items].sort((a, b) => uploadedAtMs(b.uploadedAt) - uploadedAtMs(a.uploadedAt)).slice(0, 250);
@@ -231,7 +245,8 @@ export async function listRecentRunsWithStore(
     grouped.set(event.runId, group);
   }
 
-  return [...grouped.entries()].map(([runId, group]) => {
+  const now = options.now ?? Date.now();
+  const summaries: RunSummary[] = [...grouped.entries()].map(([runId, group]) => {
     group.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
     const started = group.find((event) => event.eventType === "run.started");
     const finished = [...group].reverse().find((event) => event.eventType === "run.completed" || event.eventType === "run.failed");
@@ -242,7 +257,7 @@ export async function listRecentRunsWithStore(
       agent: last.agent,
       status: finished
         ? finished.eventType === "run.completed" ? "completed" as const : "failed" as const
-        : Date.now() - Date.parse(started?.occurredAt || last.occurredAt) > 5 * 60_000
+        : now - Date.parse(started?.occurredAt || last.occurredAt) > 5 * 60_000
           ? "interrupted" as const
           : "running" as const,
       startedAt: started?.occurredAt || last.occurredAt,
@@ -250,5 +265,39 @@ export async function listRecentRunsWithStore(
       ...(finished?.durationMs === undefined ? {} : { durationMs: finished.durationMs }),
       ...(finished?.httpStatus === undefined ? {} : { httpStatus: finished.httpStatus }),
     };
-  }).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit);
+  });
+  const knownRunIds = new Set(summaries.map((run) => run.runId));
+  if (listReservations && readReservation) {
+    const reservationPrefix = "alex/private/jarvis/requests/" + environment + "/" + ownerHash + "/";
+    const reservations = await listReservations(reservationPrefix, 250);
+    const lookback = options.reservationLookbackMs ?? 7 * 24 * 60 * 60_000;
+    const recentReservations = [...reservations]
+      .sort((a, b) => uploadedAtMs(b.uploadedAt) - uploadedAtMs(a.uploadedAt))
+      .slice(0, 250);
+    for (const item of recentReservations) {
+      try {
+        const parsed = JSON.parse(await readReservation(item.pathname)) as RunReservation;
+        if (parsed?.schemaVersion !== 1 || parsed.ownerHash !== ownerHash ||
+          typeof parsed.runId !== "string" || !RUN_ID_PATTERN.test(parsed.runId) ||
+          typeof parsed.idempotencyHash !== "string" || !/^[a-f0-9]{64}$/.test(parsed.idempotencyHash) ||
+          typeof parsed.createdAt !== "string" || !Number.isFinite(Date.parse(parsed.createdAt)) ||
+          (parsed.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(parsed.capabilityId)) ||
+          (parsed.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent)) ||
+          knownRunIds.has(parsed.runId)) continue;
+        const age = now - Date.parse(parsed.createdAt);
+        if (age < 0 || age > lookback) continue;
+        summaries.push({
+          runId: parsed.runId,
+          capabilityId: parsed.capabilityId || "unknown",
+          agent: parsed.agent || "ALEX Core",
+          status: age > 5 * 60_000 ? "reservation_uncertain" : "reserved",
+          startedAt: parsed.createdAt,
+        });
+        knownRunIds.add(parsed.runId);
+      } catch {
+        // Ignore invalid or unavailable reservation records.
+      }
+    }
+  }
+  return summaries.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit);
 }
