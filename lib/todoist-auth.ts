@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
-import { seal, unseal } from "@/lib/google-auth";
+import { getGoogleSession, seal, unseal } from "@/lib/google-auth";
 
 export type TodoistSession = {
   access_token: string;
@@ -49,10 +49,14 @@ export function clearTodoistSessionCookie(response: NextResponse) {
   response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
 }
 export function getTodoistSession(request: NextRequest) {
+  // Todoist is a secondary integration, never an identity provider for ALEX.
+  if (!getGoogleSession(request)) return null;
   const value = request.cookies.get(SESSION_COOKIE)?.value;
   return value ? unseal<TodoistSession>(value) : null;
 }
 export async function getTodoistSessionOrPersistent(request: NextRequest): Promise<TodoistSession | null> {
+  // A persistent Todoist token is usable only inside the verified owner browser.
+  if (!getGoogleSession(request)) return null;
   // The persistent record is updated whenever a rotating refresh token is exchanged.
   // Prefer it over the browser cookie so a consumed refresh token is never reused.
   const persistentSession = await getPersistentTodoistSession();
