@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "@/lib/google-auth";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
-import { getMetricoolConfig, metricoolRequest, normalizeMetricoolProfiles, parseMetricoolLocalDateTime, type MetricoolNetwork } from "@/lib/metricool";
+import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
+import { parseMetricoolLocalDateTime, type MetricoolNetwork } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,24 +11,24 @@ export const dynamic = "force-dynamic";
 const allowedNetworks = new Set<MetricoolNetwork>([
   "facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky",
 ]);
-const networkProfileKeys: Record<MetricoolNetwork, string> = {
-  facebook: "facebookData", instagram: "instagramData", tiktok: "tiktokData",
-  youtube: "youtubeData", linkedin: "linkedinData", twitter: "twitterData",
-  pinterest: "pinterestData", threads: "threadsData", bluesky: "blueskyData", gmb: "gmbData",
-};
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "metricool-posts-read", 20, 60_000);
   if (limited) return limited;
-  if (!getGoogleSession(request)) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
+  const google = getGoogleSession(request);
+  if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
   const from = request.nextUrl.searchParams.get("from");
   const to = request.nextUrl.searchParams.get("to");
-  if (!from || !to || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) || Date.parse(to) <= Date.parse(from) || Date.parse(to) - Date.parse(from) > 93 * 24 * 60 * 60 * 1000) {
-    return NextResponse.json({ error: "Indica um intervalo válido até 93 dias." }, { status: 400 });
+  const brandId = request.nextUrl.searchParams.get("brandId") || "8979655";
+  if (!from || !to || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) || Date.parse(to) <= Date.parse(from) || Date.parse(to) - Date.parse(from) > 93 * 24 * 60 * 60 * 1000 || !/^\d+$/.test(brandId)) {
+    return NextResponse.json({ error: "Indica um intervalo válido até 93 dias e uma marca Metricool válida." }, { status: 400 });
   }
   try {
-    const result = await metricoolRequest("/v2/scheduler/posts", { query: { from, to } });
-    return NextResponse.json({ posts: result }, { headers: { "Cache-Control": "no-store" } });
+    const { result } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+      brandId, blogId: brandId, from: new Date(from).toISOString(), fromDate: new Date(from).toISOString(),
+      to: new Date(to).toISOString(), toDate: new Date(to).toISOString(), timezone: "Europe/Lisbon", extendedRange: false,
+    });
+    return NextResponse.json({ posts: extractMetricoolToolContent(result) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível consultar o planeador Metricool." }, { status: 502 });
   }
@@ -38,9 +39,8 @@ export async function POST(request: NextRequest) {
   if (originError) return originError;
   const limited = enforceRateLimit(request, "metricool-posts-write", 5, 60_000);
   if (limited) return limited;
-  const session = getGoogleSession(request);
-  if (!session) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
-  if (!getMetricoolConfig()) return NextResponse.json({ error: "Metricool ainda não está configurado no servidor do ALEX." }, { status: 503 });
+  const google = getGoogleSession(request);
+  if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
 
   try {
     const body = await readBoundedJson(request, 16_384) as Record<string, unknown>;
@@ -48,8 +48,10 @@ export async function POST(request: NextRequest) {
     const dateTime = typeof body.dateTime === "string" ? body.dateTime : "";
     const providers = Array.isArray(body.providers) ? body.providers : [];
     const media = Array.isArray(body.media) ? body.media : [];
-    if (!text || text.length > 5_000 || !Number.isFinite(parseMetricoolLocalDateTime(dateTime)) ||
-      parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
+    const brandId = typeof body.brandId === "string" ? body.brandId : "8979655";
+    const timestamp = parseMetricoolLocalDateTime(dateTime);
+    if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
+      !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowedNetworks.has(value as MetricoolNetwork)) ||
       media.length > 10 || !media.every(value => {
         if (typeof value !== "string" || value.length > 2_048) return false;
@@ -62,20 +64,11 @@ export async function POST(request: NextRequest) {
     if (uniqueProviders.some(network => network === "instagram" || network === "tiktok") && media.length === 0) {
       return NextResponse.json({ error: "Instagram e TikTok exigem pelo menos uma imagem ou vídeo." }, { status: 400 });
     }
-    const payload = { text, dateTime, providers: uniqueProviders, media: media as string[] };
-
-    const config = getMetricoolConfig()!;
-    const profiles = normalizeMetricoolProfiles(await metricoolRequest("/admin/simpleProfiles"));
-    const profile = profiles.find(item => String(item.id ?? item.blogId) === config.brandId);
-    if (!profile) return NextResponse.json({ error: "A marca configurada não foi encontrada na conta Metricool." }, { status: 502 });
-    const connected = profile.networksData && typeof profile.networksData === "object"
-      ? profile.networksData as Record<string, unknown> : {};
-    const notConnected = uniqueProviders.filter(network => !connected[networkProfileKeys[network]]);
-    if (notConnected.length) return NextResponse.json({ error: "Estas redes não estão ligadas à marca Metricool: " + notConnected.join(", ") + "." }, { status: 409 });
-
+    if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
+    const payload = { text, dateTime, providers: uniqueProviders, media: media as string[], brandId };
     let confirmed = false;
     try {
-      confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, session.sub);
+      confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, google.sub);
     } catch {
       return NextResponse.json({ error: "O serviço de confirmação está indisponível. A publicação não foi agendada." }, { status: 503 });
     }
@@ -84,24 +77,24 @@ export async function POST(request: NextRequest) {
     const networkData = {
       ...(uniqueProviders.includes("facebook") ? { facebookData: { type: "POST" } } : {}),
       ...(uniqueProviders.includes("instagram") ? { instagramData: { type: "POST" } } : {}),
-      ...(uniqueProviders.includes("tiktok") ? { tiktokData: { title: text.slice(0, 150), privacyOption: "PUBLIC_TO_EVERYONE" } } : {}),
+      ...(uniqueProviders.includes("tiktok") ? { tiktokData: { title: text.slice(0, 150) } } : {}),
       ...(uniqueProviders.includes("linkedin") ? { linkedinData: { type: "post" } } : {}),
       ...(uniqueProviders.includes("twitter") ? { twitterData: {} } : {}),
       ...(uniqueProviders.includes("threads") ? { threadsData: {} } : {}),
       ...(uniqueProviders.includes("bluesky") ? { blueskyData: {} } : {}),
     };
-    const result = await metricoolRequest("/v2/scheduler/posts", {
-      method: "POST",
-      body: {
-        publicationDate: { dateTime: dateTime + ":00", timezone: "Europe/Lisbon" },
-        text,
-        providers: uniqueProviders.map(network => ({ network })),
-        ...(media.length ? { media, saveExternalMediaFiles: true } : {}),
-        ...networkData,
-        autoPublish: true,
-      },
+    const info = JSON.stringify({
+      autoPublish: true,
+      text,
+      providers: uniqueProviders.map(network => ({ network })),
+      media,
+      publicationDate: { dateTime: dateTime + ":00", timezone: "Europe/Lisbon" },
+      ...networkData,
     });
-    return NextResponse.json({ ok: true, result, brandId: config.brandId }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    const { result } = await callMetricoolToolByAliases(google.sub, ["create_scheduled_post", "schedule_post", "create_schedule_post", "createScheduledPost"], {
+      blogId: brandId, brandId, date: new Date(timestamp).toISOString(), info,
+    });
+    return NextResponse.json({ ok: true, result: extractMetricoolToolContent(result), brandId }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível agendar a publicação." }, { status: 502 });
   }
