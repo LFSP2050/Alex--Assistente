@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { requireAlexRequest } from "@/lib/alex-auth";
 import { consumeChatRateLimit } from "@/lib/chat-rate-limit.mjs";
 export const runtime = "nodejs";
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest) {
   try {
   const apiKey=process.env.GEMINI_API_KEY;
   if(!apiKey)return NextResponse.json({error:"A chave Gemini não está configurada no servidor."},{status:500});
-  const body=await request.json();
+  const parsedBody = await readBoundedJson(request, 65536);
+  if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+  const body = parsedBody.data as any;
   const messages=Array.isArray(body.messages)?body.messages:[];
   const safe=messages.filter((m:any)=>["user","assistant"].includes(m?.role)&&typeof m?.content==="string").slice(-12);
   if(!safe.length||safe[safe.length-1].role!=="user")return NextResponse.json({error:"Escreve uma mensagem para o ALEX."},{status:400});
