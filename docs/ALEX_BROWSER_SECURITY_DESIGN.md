@@ -48,3 +48,15 @@ A suite dedicada valida classificação de IPs públicos/privados, IPv4/IPv6, UR
 - Antes de ligar a aplicação ALEX, é necessário validar o código do Worker com um POST autenticado e depois configurar, de forma independente e sem partilhar o segredo no chat, os valores de `ALEX_BROWSER_URL` e `ALEX_BROWSER_TOKEN` no ambiente Preview da Vercel. Não colocar segredos no GitHub, Notion, screenshots ou mensagens.
 - O binding Browser Run e as guardrails estão documentados oficialmente pela Cloudflare: `acquire()`, `connectSession()`, `closeSession()`, `allowedDomains` e `allowedDomainSets`.
 - Não há autorização para publicar esta integração na Vercel Production. Manter a implementação em Preview/branch até CI, teste autenticado e validação runtime completos.
+
+
+## Ligação ALEX → Cloudflare Browser Run (Preview)
+
+- A rota existente `POST /api/browser` agora escolhe o Chromium remoto quando `ALEX_BROWSER_URL` e `ALEX_BROWSER_TOKEN` estão ambos definidos no ambiente Vercel; caso contrário mantém o leitor HTTPS estático já existente.
+- A chamada é server-to-server, autenticada com bearer token guardado apenas como variável sensível Vercel. O token nunca é enviado ao browser do utilizador.
+- A rota mantém sessão Google/Todoist, validação same-origin, rate limit, validação inicial HTTPS e timeout de 13 segundos.
+- A rota valida também o URL final e bloqueia mudança de hostname. O Worker aplica guardrails Browser Run ao hostname exato pedido e rejeita redirecionamentos para outro hostname/protocolo.
+- Para Preview, configurar `ALEX_BROWSER_URL=https://alex-browser.pratas-luis2001.workers.dev` e `ALEX_BROWSER_TOKEN` como variável sensível, exclusivamente no branch `feature/alex-cloudflare-browser-bridge`. Não copiar o token do Cloudflare para o chat, GitHub ou Notion.
+- Não configurar as variáveis em Production até aprovação expressa e validação completa.
+- O endpoint remoto só faz leitura renderizada. A execução de JavaScript no Chromium é necessária para renderizar páginas, mas não existem comandos de clique, teclado, submissão, download, upload ou persistência de sessão expostos à aplicação.
+- O deployment Preview anterior (SHA `702580e7bed199474108486f90e8fd7bad97f747`) ficou READY. As alterações da integração chegaram depois desse SHA e precisam de um novo Preview antes de qualquer teste runtime.
