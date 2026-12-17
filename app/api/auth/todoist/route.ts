@@ -10,6 +10,6 @@ export async function GET(_request: NextRequest) {
   }
   const { url, state, verifier } = createTodoistAuthorization();
   const response = NextResponse.redirect(url);
-  setTodoistOAuthCookie(response, seal({ state, verifier }));
+  setTodoistOAuthCookie(response, seal({ state, verifier, createdAt: Date.now() }));
   return response;
 }
