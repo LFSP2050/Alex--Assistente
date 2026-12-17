@@ -121,7 +121,7 @@ export async function getValidGoogleSession(session: GoogleSession, signal?: Abo
 }
 
 export async function googleCalendarRequest(session: GoogleSession, path: string, init?: RequestInit) {
-  const valid = await getValidGoogleSession(session, init?.signal);
+  const valid = await getValidGoogleSession(session, init?.signal ?? undefined);
   const response = await fetch("https://www.googleapis.com/calendar/v3" + path, {
     ...init,
     headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },
