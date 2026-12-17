@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
@@ -24,6 +24,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (typeof body.end === "string" && Number.isFinite(Date.parse(body.end))) patch.end = { dateTime: body.end };
     if (!Object.keys(patch).length) return NextResponse.json({ error: "Não foram indicadas alterações válidas." }, { status: 400 });
     const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(eventId), { method: "PATCH", body: JSON.stringify(patch) });
+    if (valid !== session) await savePersistentGoogleSession(valid);
     const response = NextResponse.json({ event: data });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
@@ -40,6 +41,7 @@ export async function DELETE(request: NextRequest, context: Context) {
   try {
     const { eventId } = await context.params;
     const { session: valid } = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(eventId), { method: "DELETE" });
+    if (valid !== session) await savePersistentGoogleSession(valid);
     const response = NextResponse.json({ ok: true });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
