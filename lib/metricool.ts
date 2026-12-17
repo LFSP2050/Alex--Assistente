@@ -29,13 +29,14 @@ export function isAllowedMetricoolMediaUrl(value: unknown): boolean {
   if (typeof value !== "string" || value.length > 2_048) return false;
   try {
     const url = new URL(value);
-    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
     if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
     if (!hostname.includes(".") || hostname === "localhost" || hostname.endsWith(".localhost") ||
       hostname.endsWith(".local") || hostname.endsWith(".internal") || hostname.endsWith(".test") ||
-      hostname.endsWith(".invalid") || hostname.endsWith(".example")) return false;
-    // Reject IP literals: media must be hosted on a public HTTPS hostname, not a local/private address.
-    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(hostname) || hostname.includes(":")) return false;
+      hostname.endsWith(".invalid") || hostname.endsWith(".example") ||
+      hostname.endsWith(".lan") || hostname.endsWith(".home") || hostname.endsWith(".home.arpa")) return false;
+    // Reject IP literals and shortened numeric IPv4 forms.
+    if (/^[0-9.]+$/.test(hostname) || hostname.includes(":")) return false;
     return true;
   } catch {
     return false;
