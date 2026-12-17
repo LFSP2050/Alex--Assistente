@@ -26,7 +26,7 @@ async function dispatchWithAudit<T>(
   }
   let reservation: Awaited<ReturnType<typeof reserveJarvisRun>>;
   try {
-    reservation = await reserveJarvisRun(owner, idempotencyKey);
+    reservation = await reserveJarvisRun(owner, idempotencyKey, { capabilityId, agent });
   } catch {
     return NextResponse.json({ error: "Não foi possível reservar esta execução em segurança. O pedido não foi executado; tenta novamente com a mesma chave." }, { status: 503 });
   }
