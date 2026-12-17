@@ -24,6 +24,11 @@ function clearPending(response: NextResponse) {
 }
 
 export async function GET(request: NextRequest) {
+  if (!getGoogleSession(request)) {
+    const response = NextResponse.redirect(new URL("/?banking_error=" + encodeURIComponent("Liga primeiro a conta Google proprietária do ALEX neste navegador."), ENABLE_BANKING_REDIRECT_URI));
+    clearPending(response);
+    return response;
+  }
   const url = new URL(request.url);
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
