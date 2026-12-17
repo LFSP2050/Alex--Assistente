@@ -12,11 +12,11 @@ function sameOrigin(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const country = (new URL(request.url).searchParams.get("country") || "PT").toUpperCase();
-    if (!/^[A-Z]{2}$/.test(country)) {
-      return NextResponse.json({ error: "Código de país inválido." }, { status: 400 });
+    if (country !== "PT") {
+      return NextResponse.json({ error: "A lista de bancos está configurada apenas para Portugal." }, { status: 400 });
     }
-    const data = await enableBankingFetch("/aspsps?country=" + encodeURIComponent(country) + "&psu_type=personal&service=AIS");
-    return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
+    const data = await enableBankingFetch("/aspsps?country=PT&psu_type=personal&service=AIS");
+    return NextResponse.json(data, { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível obter os bancos." }, { status: 503 });
   }
