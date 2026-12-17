@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { unseal } from "@/lib/google-auth";
+import { getGoogleSession, unseal } from "@/lib/google-auth";
 import { enableBankingFetch } from "@/lib/enable-banking";
 
 export const runtime = "nodejs";
@@ -9,6 +9,8 @@ export async function POST(request: NextRequest) {
   if (!origin || origin !== new URL(request.url).origin) {
     return NextResponse.json({ error: "Origem não autorizada." }, { status: 403 });
   }
+
+  if (!getGoogleSession(request)) return NextResponse.json({ error: "Sessão do proprietário do ALEX não autenticada." }, { status: 401 });
 
   const value = request.cookies.get("alex_enable_banking_session")?.value;
   const session = value ? unseal<{ sessionId?: string; validUntil?: number }>(value) : null;
