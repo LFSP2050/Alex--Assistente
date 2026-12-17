@@ -94,14 +94,14 @@ export async function executeTrackedReadOnlyRun<T>(args: {
   capabilityId: string;
   agent: string;
   execute: () => Promise<T>;
-  append: (event: Omit<RunEvent, "schemaVersion" | "runId" | "ownerHash" | "occurredAt">) => Promise<void>;
+  append: (runId: string, event: Omit<RunEvent, "schemaVersion" | "runId" | "ownerHash" | "occurredAt">) => Promise<void>;
   runId?: string;
   now?: () => number;
   onAuditFailure?: () => void;
 }): Promise<T> {
   const runId = args.runId || createJarvisRunId();
   const startedAt = (args.now || Date.now)();
-  await args.append({ eventType: "run.started", capabilityId: args.capabilityId, agent: args.agent });
+  await args.append(runId, { eventType: "run.started", capabilityId: args.capabilityId, agent: args.agent });
 
   try {
     const result = await args.execute();
@@ -111,7 +111,7 @@ export async function executeTrackedReadOnlyRun<T>(args: {
       : 200;
     const succeeded = status < 400;
     try {
-      await args.append({
+      await args.append(runId, {
         eventType: succeeded ? "run.completed" : "run.failed",
         capabilityId: args.capabilityId,
         agent: args.agent,
@@ -125,7 +125,7 @@ export async function executeTrackedReadOnlyRun<T>(args: {
     return result;
   } catch (error) {
     try {
-      await args.append({
+      await args.append(runId, {
         eventType: "run.failed",
         capabilityId: args.capabilityId,
         agent: args.agent,
