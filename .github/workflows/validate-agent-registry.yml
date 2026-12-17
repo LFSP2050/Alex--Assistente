@@ -21,6 +21,7 @@ on:
       - fix/preview-google-session-persistence
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
+      - feature/jarvis-readonly-runtime
 permissions:
   contents: read
 jobs:
