@@ -104,8 +104,9 @@ export async function dispatchReadOnlyCapability<T>(
   const signal = context.signal ? AbortSignal.any([context.signal, timeoutSignal]) : timeoutSignal;
   const handlerContext = Object.freeze({ ...context, signal });
   const work = Promise.resolve().then(() => handler(validated.value, handlerContext));
+  let rejectOnAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
-    const rejectOnAbort = () => {
+    rejectOnAbort = () => {
       const reason = signal.reason;
       reject(new Error(reason?.name === "TimeoutError" ? "Capability timed out." : "Capability aborted."));
     };
@@ -115,6 +116,6 @@ export async function dispatchReadOnlyCapability<T>(
   try {
     return await Promise.race([work, aborted]);
   } finally {
-    signal.removeEventListener("abort", () => {});
+    if (rejectOnAbort) signal.removeEventListener("abort", rejectOnAbort);
   }
 }
