@@ -104,7 +104,7 @@ export default function BankingManager() {
       const response = await fetch("/api/banking/enable/accounts/disconnect", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível desligar.");
-      setConnected(false); setAccounts([]); setSelectedAccount(""); setBalances([]); setTransactions([]);
+      setConnected(false); setAccounts([]); setSelectedAccount(""); setBalances([]); setTransactions([]); setContinuationKey(null);
       setMessage(data.message || "Ligação removida deste navegador.");
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao desligar."); }
     finally { setBusy(false); }
