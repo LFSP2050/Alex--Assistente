@@ -206,9 +206,10 @@ export default function Home(){
     <aside className="sidebar">
       <div className="brand"><b>A</b><span>ALEX<small>ASSISTENTE PESSOAL</small></span></div>
       <p className="eyebrow">CENTRO DE CONTROLO</p>
-      {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA","Histórico"].map((x,i)=>
-        <a className={"nav "+(!i?"active":"")} href={["#topo","#agenda","#todoist","#financas","#casa","#agentes","#historico"][i]} key={x}>{["▣","◷","✓","€","⌂","✳","≡"][i]}　{x}</a>
+      {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA"].map((x,i)=>
+        <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
+      <a className="nav" href="#historico">≡　Histórico</a>
     </aside>
     <section className="content">
       <header className="classic-topbar">
