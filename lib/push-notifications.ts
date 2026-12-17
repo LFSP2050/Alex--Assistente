@@ -14,7 +14,8 @@ const BLOB_PATH = "alex/private/push-subscriptions.json";
 function configurePush() {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:admin@alex-assistente.vercel.app";
+  const ownerEmail = process.env.ALEX_OWNER_EMAIL?.trim();
+  const subject = process.env.VAPID_SUBJECT?.trim() || (ownerEmail ? `mailto:${ownerEmail}` : "mailto:admin@alex-assistente.app");
   if (!publicKey || !privateKey) throw new Error("As chaves de notificações ainda não estão configuradas.");
   webpush.setVapidDetails(subject, publicKey, privateKey);
 }
