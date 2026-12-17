@@ -257,8 +257,8 @@ export default function Home(){
             <h3>Gemini</h3><p>Motor de conversação do ALEX.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
           </article>
           <article className="integration-card">
-            <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">API por configurar</span></div>
-            <h3>Metricool</h3><p>Planeamento e agendamento de publicações sociais.</p><a href="#redes-sociais" className="integration-action">Gerir redes sociais ↗</a>
+            <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">OAuth por ligar</span></div>
+            <h3>Metricool</h3><p>MCP oficial · planeamento, publicação e analíticas sociais.</p><a href="#redes-sociais" className="integration-action">Gerir redes sociais ↗</a>
           </article>
           <article className="integration-card">
             <div className="integration-top"><span className="integration-icon">⌁</span><span className={pushEnabled?"integration-status active":"integration-status pending"}>{pushEnabled?"Ligado":"Por ativar"}</span></div>
