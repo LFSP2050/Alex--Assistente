@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from "next/server";
+import { unseal } from "@/lib/google-auth";
+
+export const runtime = "nodejs";
+
+type BankingSession = {
+  sessionId: string;
+  accounts: Array<{ uid: string; name: string; currency: string }>;
+  validUntil: number;
+};
+
+export async function GET(request: NextRequest) {
+  const value = request.cookies.get("alex_enable_banking_session")?.value;
+  const session = value ? unseal<BankingSession>(value) : null;
+  if (!session || !session.sessionId || !Array.isArray(session.accounts) || session.validUntil <= Date.now()) {
+    const response = NextResponse.json({ error: "Liga primeiro a conta bancária ao ALEX." }, { status: 401 });
+    response.cookies.set("alex_enable_banking_session", "", {
+      httpOnly: true, secure: process.env.NODE_ENV === "production",
+      sameSite: "lax", path: "/api/banking/enable", maxAge: 0,
+    });
+    return response;
+  }
+
+  return NextResponse.json({
+    accounts: session.accounts.map(({ uid, name, currency }) => ({ id: uid, name, currency })),
+    validUntil: new Date(session.validUntil).toISOString(),
+  }, { headers: { "Cache-Control": "no-store" } });
+}
