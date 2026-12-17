@@ -64,7 +64,8 @@ export async function GET(request: NextRequest) {
 
     const accessUntil = Date.parse(data?.access?.valid_until || "");
     const validUntil = Number.isFinite(accessUntil) ? accessUntil : Date.now() + 90 * 24 * 60 * 60 * 1000;
-    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return fail("A autorização bancária já expirou.");\n    const session: BankingSession = { sessionId: data.session_id, accounts, validUntil };
+    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return fail("A autorização bancária já expirou.");
+    const session: BankingSession = { sessionId: data.session_id, accounts, validUntil };
     const response = NextResponse.redirect(new URL("/?banking=connected", ENABLE_BANKING_REDIRECT_URI));
     response.cookies.set(SESSION_COOKIE, seal(session), {
       httpOnly: true, secure: process.env.NODE_ENV === "production",
