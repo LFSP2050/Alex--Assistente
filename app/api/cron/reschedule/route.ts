@@ -1,4 +1,3 @@
-import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
@@ -93,7 +92,7 @@ async function loadTodoistTasks(initial: any) {
   return { session, tasks };
 }
 
-export const POST = handleSchedule(async () => {
+export async function runReschedule() {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession = await getPersistentTodoistSession();
@@ -193,4 +192,4 @@ export const POST = handleSchedule(async () => {
     console.error("ALEX cross-app task rescheduler failed", error);
     throw error;
   }
-});
+}
