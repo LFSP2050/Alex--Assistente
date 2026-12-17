@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     if (!name || name.length > 120) return NextResponse.json({ error: "Seleciona um banco válido." }, { status: 400 });
 
     const redirect = new URL(ENABLE_BANKING_REDIRECT_URI);
-    if (redirect.protocol !== "https:" || redirect.hostname !== "alex-assistente.vercel.app" ||
+    if (redirect.protocol !== "https:" || redirect.toString() !== ENABLE_BANKING_REDIRECT_URI ||
         redirect.pathname !== "/api/banking/enable/callback" || redirect.search || redirect.hash) {
       return NextResponse.json({ error: "O endereço de retorno bancário não está configurado de forma segura." }, { status: 500 });
     }
