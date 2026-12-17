@@ -4,9 +4,9 @@ This branch is a compatibility prototype. The workflow validates a local Workers
 
 ## Required Cloudflare resources
 
-1. A Cloudflare D1 database named `alex-assistente-app` (choose a unique name if it already exists).
-2. Bind that database to the Worker as `ALEX_DB`.
-3. Apply the SQL migrations in `migrations/` before enabling traffic.
+1. Create a Cloudflare D1 database named `alex-assistente-app` (choose a unique name if it already exists).
+2. In `wrangler.jsonc`, keep the binding name `ALEX_DB`, change `database_name` to the exact remote database name, and replace the local placeholder `database_id` with the ID returned by Cloudflare. Do not commit credentials or secrets.
+3. Apply the SQL migrations in `migrations/` to the remote database before enabling traffic.
 4. Configure the Worker with the two cron schedules already declared in `wrangler.jsonc`: every 15 minutes for push reminders and every 30 minutes for overdue-task rescheduling.
 
 Do not use a paid Workers plan. Confirm the account remains on the Free plan before creating resources. D1 quotas apply and writes/reads can fail when daily limits are reached.
@@ -36,11 +36,11 @@ Set these as encrypted Worker secrets, never as plain text in Git:
 
 After the final HTTPS app domain is known, register these exact callback URLs in the corresponding provider consoles:
 
-- Google: `https://<ALEX_APP_URL>/api/auth/callback/google`
-- Todoist: `https://<ALEX_APP_URL>/api/auth/callback/todoist`
-- Enable Banking: `https://<ALEX_APP_URL>/api/banking/enable/callback`
+- Google: ``ALEX_APP_URL` + `/api/auth/callback/google``
+- Todoist: ``ALEX_APP_URL` + `/api/auth/callback/todoist``
+- Enable Banking: ``ALEX_APP_URL` + `/api/banking/enable/callback``
 
-The Todoist client metadata endpoint is `https://<ALEX_APP_URL>/oauth/client-metadata.json`. The app URL and callback values must match exactly, including HTTPS and path.
+The Todoist client metadata endpoint is ``ALEX_APP_URL` + `/oauth/client-metadata.json``. The app URL and callback values must match exactly, including HTTPS and path.
 
 ## Safe activation order
 
