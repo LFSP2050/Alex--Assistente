@@ -1,10 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { del, get, put } from "@vercel/blob";
+import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 import { decodePersistentSession } from "@/lib/persistent-session";
 import { persistTodoistRefresh } from "@/lib/todoist-token-refresh";
-
 
 export type TodoistSession = {
   access_token: string;
@@ -13,6 +12,15 @@ export type TodoistSession = {
   scope: string;
   owner_email: string;
 };
+
+type TodoistState = {
+  version: 2;
+  status: "connected" | "revoked";
+  generation: number;
+  sealed?: string;
+  updatedAt: string;
+};
+type StateSnapshot = { state: TodoistState; etag: string; legacy: boolean };
 
 const COOKIE = "alex_todoist_oauth";
 const SESSION_COOKIE = "alex_todoist_session";
@@ -63,34 +71,118 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
   return getPersistentTodoistSession();
 }
 
-export async function savePersistentTodoistSession(session: TodoistSession) {
-  if (process.env.VERCEL_ENV !== "production") return;
-  await put(BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
+function validSession(value: unknown): value is TodoistSession {
+  return Boolean(value && typeof value === "object" &&
+    typeof (value as TodoistSession).access_token === "string" &&
+    Number.isFinite((value as TodoistSession).expires_at) &&
+    typeof (value as TodoistSession).scope === "string" &&
+    isAllowedOwnerEmail((value as TodoistSession).owner_email) &&
+    ((value as TodoistSession).refresh_token === undefined || typeof (value as TodoistSession).refresh_token === "string"));
 }
-export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
-  if (process.env.VERCEL_ENV !== "production") return null;
+
+async function readPersistentState(): Promise<StateSnapshot | null> {
   const result = await get(BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
-  return decodePersistentSession<TodoistSession>(
-    raw,
-    value => unseal<TodoistSession>(value),
-    (value): value is TodoistSession => Boolean(
-      value && typeof value === "object" &&
-      typeof (value as TodoistSession).access_token === "string" &&
-      Number.isFinite((value as TodoistSession).expires_at) &&
-      typeof (value as TodoistSession).scope === "string" &&
-      isAllowedOwnerEmail((value as TodoistSession).owner_email) &&
-      ((value as TodoistSession).refresh_token === undefined || typeof (value as TodoistSession).refresh_token === "string")
-    ),
+  let parsed: any;
+  try { parsed = JSON.parse(raw); } catch { throw new Error("O estado persistente Todoist não contém JSON válido."); }
+  if (parsed?.version === 2 && (parsed.status === "connected" || parsed.status === "revoked") &&
+      Number.isSafeInteger(parsed.generation) && parsed.generation >= 1 && typeof parsed.updatedAt === "string") {
+    if (parsed.status === "connected" && (typeof parsed.sealed !== "string" || !validSession(unseal<TodoistSession>(parsed.sealed)))) {
+      throw new Error("A sessão persistente Todoist está inválida.");
+    }
+    return { state: parsed as TodoistState, etag: result.blob.etag, legacy: false };
+  }
+  const legacy = decodePersistentSession<TodoistSession>(
+    raw, value => unseal<TodoistSession>(value), validSession,
   );
-}
-export async function removePersistentTodoistSession() {
-  if (process.env.VERCEL_ENV !== "production") return;
-  await del(BLOB);
+  return {
+    state: { version: 2, status: "connected", generation: 1, sealed: seal(legacy), updatedAt: new Date().toISOString() },
+    etag: result.blob.etag,
+    legacy: true,
+  };
 }
 
-async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSession> {
+async function writePersistentState(state: TodoistState, etag?: string) {
+  await put(BLOB, JSON.stringify(state), {
+    access: "private", addRandomSuffix: false, allowOverwrite: Boolean(etag),
+    ...(etag ? { ifMatch: etag } : {}),
+    contentType: "application/json",
+  });
+}
+
+function sessionFromState(state: TodoistState): TodoistSession | null {
+  if (state.status !== "connected" || !state.sealed) return null;
+  const session = unseal<TodoistSession>(state.sealed);
+  if (!validSession(session)) throw new Error("A sessão persistente Todoist está inválida.");
+  return session;
+}
+
+/** CAS loop: all state transitions preserve a durable tombstone and reject stale writers. */
+async function transitionPersistentState(
+  makeNext: (current: StateSnapshot | null) => TodoistState,
+  attempts = 8,
+): Promise<StateSnapshot> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const current = await readPersistentState();
+    const next = makeNext(current);
+    try {
+      await writePersistentState(next, current?.etag);
+      const written = await readPersistentState();
+      if (!written || written.state.generation !== next.generation || written.state.status !== next.status) {
+        throw new Error("Não foi possível confirmar a atualização do estado Todoist.");
+      }
+      return written;
+    } catch (error) {
+      if (error instanceof BlobPreconditionFailedError) continue;
+      throw error;
+    }
+  }
+  throw new Error("Conflito concorrente ao atualizar a ligação Todoist. Tenta novamente.");
+}
+
+export async function savePersistentTodoistSession(session: TodoistSession) {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await transitionPersistentState(current => ({
+    version: 2, status: "connected", generation: (current?.state.generation || 0) + 1,
+    sealed: seal(session), updatedAt: new Date().toISOString(),
+  }));
+}
+
+async function saveRefreshedTodoistSession(session: TodoistSession, expected: StateSnapshot) {
+  const current = await readPersistentState();
+  if (!current || current.state.status !== "connected" ||
+      current.state.generation !== expected.state.generation || current.etag !== expected.etag) {
+    throw new Error("A ligação Todoist mudou durante a renovação. A operação foi cancelada.");
+  }
+  try {
+    await writePersistentState({
+      version: 2, status: "connected", generation: current.state.generation,
+      sealed: seal(session), updatedAt: new Date().toISOString(),
+    }, expected.etag);
+  } catch (error) {
+    if (error instanceof BlobPreconditionFailedError) {
+      throw new Error("A ligação Todoist foi alterada durante a renovação. A operação foi cancelada.");
+    }
+    throw error;
+  }
+}
+
+export async function getPersistentTodoistSession(): Promise<TodoistSession | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
+  const current = await readPersistentState();
+  return current ? sessionFromState(current.state) : null;
+}
+
+export async function removePersistentTodoistSession() {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await transitionPersistentState(current => ({
+    version: 2, status: "revoked", generation: (current?.state.generation || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  }));
+}
+
+async function refreshTodoistSession(session: TodoistSession, snapshot?: StateSnapshot): Promise<TodoistSession> {
   if (!session.refresh_token) throw new Error("A ligação ao Todoist expirou. É necessário voltar a autorizar a conta.");
   const response = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
@@ -103,12 +195,31 @@ async function refreshTodoistSession(session: TodoistSession): Promise<TodoistSe
     const reason = typeof data.error === "string" ? data.error : "refresh_failed";
     throw new Error("A renovação da autorização Todoist falhou (" + reason + "). É necessário voltar a autorizar a conta.");
   }
-  return persistTodoistRefresh(session, data, savePersistentTodoistSession);
+  const next = await persistTodoistRefresh(session, data, async value => {
+    if (process.env.VERCEL_ENV === "production") {
+      if (!snapshot) throw new Error("Não existe uma versão de sessão para validar a renovação Todoist.");
+      await saveRefreshedTodoistSession(value as TodoistSession, snapshot);
+    }
+  });
+  if (process.env.VERCEL_ENV === "production") {
+    const latest = await readPersistentState();
+    if (!snapshot || !latest || latest.state.status !== "connected" ||
+        latest.state.generation !== snapshot.state.generation) {
+      throw new Error("A ligação Todoist foi desligada ou substituída durante a renovação.");
+    }
+  }
+  return next;
 }
 
 export async function getValidTodoistSession(session: TodoistSession): Promise<TodoistSession> {
   if (session.expires_at > Date.now() + 60_000) return session;
-  return refreshTodoistSession(session);
+  const snapshot = process.env.VERCEL_ENV === "production" ? await readPersistentState() : undefined;
+  if (process.env.VERCEL_ENV === "production" &&
+      (!snapshot || snapshot.state.status !== "connected" ||
+       sessionFromState(snapshot.state)?.owner_email.toLowerCase() !== session.owner_email.toLowerCase())) {
+    throw new Error("A ligação Todoist está desligada ou já não está disponível.");
+  }
+  return refreshTodoistSession(session, snapshot || undefined);
 }
 
 async function sendTodoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
@@ -120,18 +231,31 @@ async function sendTodoistRequest(session: TodoistSession, path: string, init?: 
 }
 
 export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
-  // In Production, the private Blob is the canonical token store. Browser cookies
-  // may lag behind a background schedule that has already rotated the refresh token.
-  const persisted = process.env.VERCEL_ENV === "production"
-    ? await getPersistentTodoistSession()
-    : null;
-  const current = persisted && persisted.owner_email.toLowerCase() === session.owner_email.toLowerCase()
-    ? persisted
-    : session;
-  let valid = await getValidTodoistSession(current);
+  let current = session;
+  let snapshot: StateSnapshot | undefined;
+  if (process.env.VERCEL_ENV === "production") {
+    snapshot = await readPersistentState() || undefined;
+    if (!snapshot || snapshot.state.status !== "connected") {
+      throw new Error("A ligação Todoist está desligada. Volta a autorizar a conta para continuar.");
+    }
+    const persisted = sessionFromState(snapshot.state);
+    if (!persisted || persisted.owner_email.toLowerCase() !== session.owner_email.toLowerCase()) {
+      throw new Error("A sessão Todoist não pertence à conta autorizada.");
+    }
+    current = persisted;
+  }
+  let valid = current.expires_at > Date.now() + 60_000
+    ? current
+    : await refreshTodoistSession(current, snapshot);
   let response = await sendTodoistRequest(valid, path, init);
   if (response.status === 401 && valid.refresh_token) {
-    valid = await refreshTodoistSession(valid);
+    snapshot = process.env.VERCEL_ENV === "production" ? await readPersistentState() || undefined : undefined;
+    if (process.env.VERCEL_ENV === "production" &&
+        (!snapshot || snapshot.state.status !== "connected" ||
+         sessionFromState(snapshot.state)?.owner_email.toLowerCase() !== session.owner_email.toLowerCase())) {
+      throw new Error("A ligação Todoist foi desligada ou substituída.");
+    }
+    valid = await refreshTodoistSession(valid, snapshot);
     response = await sendTodoistRequest(valid, path, init);
   }
   const data = response.status === 204 ? null : await response.json().catch(() => null);
