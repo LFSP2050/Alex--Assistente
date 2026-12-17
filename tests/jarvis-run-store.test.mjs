@@ -74,7 +74,7 @@ test("tracked execution records generic failure metadata without leaking excepti
     agent: "Google Calendar",
     runId,
     now: () => 200,
-    append: async (event) => { events.push(event); },
+    append: async (_runId, event) => { events.push(event); },
     execute: async () => { throw new Error("refresh_token=secret-value"); },
   }), /refresh_token=secret-value/);
   assert.deepEqual(events.map((event) => event.eventType), ["run.started", "run.failed"]);
