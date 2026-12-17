@@ -1,6 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { runReminders } from "@/app/api/cron/reminders/route";
 import { runReschedule } from "@/app/api/cron/reschedule/route";
+import { deletePrivateRecord, insertPrivateRecordIfAbsent, readPrivateRecord, writePrivateRecord } from "@/lib/persistent-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,20 @@ export async function POST(request: Request) {
 
   const cron = request.headers.get("x-alex-cron");
   try {
+    if (cron === "storage-smoke") {
+      const key = "__alex_cloudflare_storage_smoke__";
+      const firstInsert = await insertPrivateRecordIfAbsent(key, "first");
+      const duplicateInsert = await insertPrivateRecordIfAbsent(key, "duplicate");
+      const firstRead = await readPrivateRecord(key);
+      await writePrivateRecord(key, "updated");
+      const secondRead = await readPrivateRecord(key);
+      await deletePrivateRecord(key);
+      const afterDelete = await readPrivateRecord(key);
+      if (!firstInsert || duplicateInsert || firstRead !== "first" || secondRead !== "updated" || afterDelete !== null) {
+        return Response.json({ error: "D1 storage smoke test failed" }, { status: 500 });
+      }
+      return Response.json({ ok: true, storage: "D1 CRUD and unique insert verified" });
+    }
     if (cron === "*/15 * * * *") {
       await runReminders();
       return Response.json({ ok: true, job: "reminders" });
