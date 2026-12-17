@@ -89,7 +89,7 @@ export default function MetricoolManager() {
       const from = new Date();
       const to = new Date();
       to.setDate(to.getDate() + 30);
-      const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+      const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), brandId: status?.brand?.id || "8979655" });
       const response = await fetch("/api/metricool/posts?" + query.toString(), { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível carregar o planeador.");
@@ -108,14 +108,14 @@ export default function MetricoolManager() {
     setSelected(current => current.includes(network) ? current.filter(item => item !== network) : [...current, network]);
   }
 
-  async function schedulePost(event: FormEvent<HTMLFormElement>) {
+  async function disconnectMetricool() {\n    setBusy(true); setError(""); setMessage("");\n    try {\n      const response = await fetch("/api/metricool/disconnect", { method: "POST" });\n      const data = await response.json();\n      if (!response.ok) throw new Error(data.error || "Não foi possível desligar o Metricool.");\n      setStatus({ connected: false, configured: false });\n      setPosts([]); setMessage("Ligação Metricool desligada.");\n    } catch (reason) { setError(reason instanceof Error ? reason.message : "Erro ao desligar Metricool."); }\n    finally { setBusy(false); }\n  }\n\n  async function schedulePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     setMessage("");
     try {
       const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-      const payload = { text: caption.trim(), dateTime, providers: selected, media };
+      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655" };
       const prepared = await fetch("/api/actions/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -159,7 +159,7 @@ export default function MetricoolManager() {
           <div className="metricool-brand">
             <div><strong>{status.brand.name}</strong><small>Marca {status.brand.id} · Fuso horário {status.brand.timezone}</small></div>
             <div className="metricool-networks">{status.brand.networks.map(network => <span key={network}>{network}</span>)}</div>
-            <button type="button" className="secondary" onClick={() => void loadStatus()}>Atualizar ligação</button>
+            <div className="event-actions"><button type="button" className="secondary" onClick={() => void loadStatus()}>Atualizar</button><button type="button" className="secondary" disabled={busy} onClick={() => void disconnectMetricool()}>Desligar</button></div>
           </div>
           <form className="metricool-form" onSubmit={schedulePost}>
             <label>Texto da publicação<textarea value={caption} onChange={event => setCaption(event.target.value)} maxLength={5000} rows={4} placeholder="Escreve a publicação…" required /></label>
@@ -185,18 +185,18 @@ export default function MetricoolManager() {
           ) : <p className="empty calendar-empty">Não existem publicações agendadas neste intervalo.</p>}
         </>
       ) : null}
-      {!loading && status && !status.configured ? (
+      {!loading && status && !status.connected && !status.error ? (
         <div className="metricool-setup">
-          <strong>Falta configurar a ligação própria do website ALEX.</strong>
-          <p>O ALEX precisa de um token API guardado no servidor Vercel. A ligação Metricool do ChatGPT não é reutilizada pelo website.</p>
-          <p>O token API só está incluído nos planos Advanced e Custom. Nos planos Free e Starter, esta ligação direta não está disponível.</p>
-          <a className="connect" href="https://app.metricool.com/" target="_blank" rel="noreferrer">Abrir Metricool ↗</a>
+          <strong>Liga a tua conta Metricool ao website ALEX.</strong>
+          <p>Autenticação oficial OAuth através do MCP Metricool. Não precisas de token API nem de mudar de plano.</p>
+          <p>Ao autorizar, o ALEX poderá consultar marcas, analíticas e o planeador, criar publicações e editar publicações agendadas, dentro dos limites da tua conta.</p>
+          <a className="connect" href="/api/auth/metricool">Ligar Metricool com segurança ↗</a>
         </div>
       ) : null}
       {!loading && status?.configured && !status.connected && status.error ? <p className="error">{status.error}</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {message ? <p className="connected" role="status">{message}</p> : null}
-      <p className="footnote">A gestão de métricas detalhadas, comentários e relatórios avançados será acrescentada após validar o acesso API e os campos de analytics disponíveis na tua conta. A publicação automática depende das permissões e limitações de cada rede social.</p>
+      <p className="footnote">O MCP permite consultar métricas e gerir o planeador, mas não inclui Inbox, comentários, avaliações Google, Smartlinks nem gestão de campanhas de anúncios. Os limites de publicação e histórico do teu plano Metricool continuam em vigor.</p>
     </section>
   );
 }
