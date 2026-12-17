@@ -30,6 +30,10 @@ jobs:
           npm view @vercel/cli-config version
           npm view @vercel/oidc version
           npm view @vercel/blob version
+          npm view @vercel/cli-config@0.3.6 version || true
+          npm view @vercel/oidc@4.0.6 version || true
+          npm view @vercel/oidc@4.1.0 version || true
+          npm view @vercel/oidc@5.0.0 version || true
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Run unit tests
