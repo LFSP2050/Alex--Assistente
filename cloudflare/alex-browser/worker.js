@@ -190,8 +190,8 @@ export default {
       } catch {
         throw new Error("O browser devolveu um endereço final inválido.");
       }
-      if (finalUrl.protocol !== "https:") {
-        throw new Error("O redirecionamento para um protocolo não HTTPS foi bloqueado.");
+      if (finalUrl.protocol !== "https:" || finalUrl.hostname !== url.hostname) {
+        throw new Error("O destino mudou de domínio ou protocolo durante a navegação; pedido bloqueado.");
       }
 
       return json({
