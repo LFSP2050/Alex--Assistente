@@ -89,6 +89,60 @@ export async function appendRunEventWithStore(
   return record;
 }
 
+export type RunReservation = {
+  schemaVersion: 1;
+  runId: string;
+  ownerHash: string;
+  idempotencyHash: string;
+  createdAt: string;
+};
+
+export async function reserveJarvisRunWithStore(
+  owner: string,
+  idempotencyKey: string,
+  createOnly: (pathname: string, value: string) => Promise<void>,
+  readExisting: (pathname: string) => Promise<string | null>,
+  options: { environment?: string; now?: number; runId?: string } = {},
+): Promise<{ duplicate: boolean; reservation: RunReservation }> {
+  if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    throw new Error("Invalid JARVIS idempotency key.");
+  }
+  const ownerHash = hashRunOwner(owner);
+  const idempotencyHash = createHash("sha256").update(idempotencyKey).digest("hex");
+  const runId = options.runId || createJarvisRunId();
+  if (!RUN_ID_PATTERN.test(runId)) throw new Error("Invalid run ID.");
+  const createdAt = new Date(options.now ?? Date.now()).toISOString();
+  const reservation: RunReservation = { schemaVersion: 1, runId, ownerHash, idempotencyHash, createdAt };
+  const pathname = "alex/private/jarvis/requests/" + environmentScope(options.environment) + "/" +
+    ownerHash + "/" + idempotencyHash + ".json";
+
+  try {
+    await createOnly(pathname, JSON.stringify(reservation));
+    return { duplicate: false, reservation };
+  } catch (writeError) {
+    let existing: string | null = null;
+    try {
+      existing = await readExisting(pathname);
+    } catch {
+      throw writeError;
+    }
+    if (!existing) throw writeError;
+    let parsed: RunReservation;
+    try {
+      parsed = JSON.parse(existing) as RunReservation;
+    } catch {
+      throw new Error("Existing JARVIS idempotency reservation is invalid.");
+    }
+    if (parsed?.schemaVersion !== 1 || parsed.ownerHash !== ownerHash ||
+      parsed.idempotencyHash !== idempotencyHash || typeof parsed.runId !== "string" ||
+      !RUN_ID_PATTERN.test(parsed.runId) || typeof parsed.createdAt !== "string" ||
+      !Number.isFinite(Date.parse(parsed.createdAt))) {
+      throw new Error("Existing JARVIS idempotency reservation is invalid.");
+    }
+    return { duplicate: true, reservation: parsed };
+  }
+}
+
 export async function executeTrackedReadOnlyRun<T>(args: {
   owner: string;
   capabilityId: string;
