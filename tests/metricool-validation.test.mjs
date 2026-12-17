@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   isAllowedMetricoolMediaUrl,
+  isMetricoolMediaCompatible,
   normalizeMetricoolNetworks,
   normalizeMetricoolProfiles,
   parseMetricoolLocalDateTime,
@@ -37,6 +38,17 @@ test("Metricool media URLs require HTTPS public hostnames without credentials or
   assert.equal(isAllowedMetricoolMediaUrl("https://localhost./photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://user:pass@cdn.example.com/photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://cdn.example.com:8443/photo.jpg"), false);
+});
+
+
+test("Metricool media extensions are checked against every selected network", () => {
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/photo.jpg", ["instagram", "facebook"]), true);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/photo.webp", ["tiktok"]), true);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/photo.webp", ["instagram"]), false);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/video.mov", ["youtube", "instagram"]), true);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/video.webm", ["youtube"]), false);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/file", ["facebook"]), false);
+  assert.equal(isMetricoolMediaCompatible("https://cdn.example.com/photo.jpg", []), false);
 });
 
 test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official endpoint", async () => {

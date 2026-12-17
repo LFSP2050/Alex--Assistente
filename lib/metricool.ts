@@ -80,3 +80,26 @@ export function parseMetricoolLocalDateTime(value: unknown, timezone = "Europe/L
     .filter(timestamp => formatInTimeZone(timestamp, timezone) === value);
   return candidates.length === 1 ? candidates[0] : Number.NaN;
 }
+
+
+const mediaExtensionsByNetwork: Record<string, Set<string>> = {
+  facebook: new Set(["jpg", "jpeg", "png", "gif", "mp4", "mov"]),
+  instagram: new Set(["jpg", "jpeg", "png", "mp4", "mov"]),
+  tiktok: new Set(["jpg", "jpeg", "webp", "mp4", "mov"]),
+  youtube: new Set(["mp4", "mov"]),
+  linkedin: new Set(["jpg", "jpeg", "png", "gif", "mp4"]),
+  twitter: new Set(["jpg", "jpeg", "png", "gif", "mp4", "mov"]),
+  threads: new Set(["jpg", "jpeg", "png", "gif", "mp4", "mov"]),
+  bluesky: new Set(["jpg", "jpeg", "webp", "heic", "heif", "mp4", "mov"]),
+};
+
+export function isMetricoolMediaCompatible(value: unknown, networks: string[]): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const extension = new URL(value).pathname.split(".").pop()?.toLowerCase() ?? "";
+    if (!extension || extension === new URL(value).pathname.toLowerCase()) return false;
+    return networks.length > 0 && networks.every(network => mediaExtensionsByNetwork[network]?.has(extension));
+  } catch {
+    return false;
+  }
+}
