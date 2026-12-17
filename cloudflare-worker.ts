@@ -10,7 +10,9 @@ export default {
       console.error("ALEX cron skipped: CRON_SECRET is not configured.");
       return;
     }
-    const request = new Request("https://alex-assistente-app.internal/api/internal/cron", {
+    const path = controller.cron === "*/15 * * * *" ? "/api/cron/reminders" : controller.cron === "*/30 * * * *" ? "/api/cron/reschedule" : null;
+    if (!path) { console.error("ALEX cron skipped: unknown schedule", controller.cron); return; }
+    const request = new Request("https://alex-assistente-app.internal" + path, {
       method: "POST",
       headers: {
         authorization: `Bearer ${env.CRON_SECRET}`,
