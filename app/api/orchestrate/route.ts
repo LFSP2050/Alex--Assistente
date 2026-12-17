@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (intent === "research") {
-      return dispatchReadOnlyCapability(
+      return await dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
         {
@@ -127,7 +127,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (intent === "calendar") {
-      return dispatchReadOnlyCapability(
+      return await dispatchReadOnlyCapability(
         plan.capability,
         capabilityValidation.value,
         {
@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return dispatchReadOnlyCapability(
+    return await dispatchReadOnlyCapability(
       plan.capability,
       capabilityValidation.value,
       {
