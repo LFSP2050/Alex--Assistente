@@ -1,4 +1,3 @@
-import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { sendDuePushReminders } from "@/lib/push-reminders";
@@ -39,7 +38,7 @@ async function loadTasks(initial: any) {
   return { session, tasks };
 }
 
-export const POST = handleSchedule(async () => {
+export async function runReminders() {
   try {
     let googleSession = await getPersistentGoogleSession();
     if (!googleSession) {
@@ -65,4 +64,4 @@ export const POST = handleSchedule(async () => {
     console.error("ALEX automatic push reminders failed", error);
     throw error;
   }
-});
+}
