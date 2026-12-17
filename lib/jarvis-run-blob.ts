@@ -2,8 +2,29 @@ import { get, list, put } from "@vercel/blob";
 import {
   appendRunEventWithStore,
   listRecentRunsWithStore,
+  reserveJarvisRunWithStore,
   type RunEvent,
 } from "@/lib/jarvis-run-store";
+
+export async function reserveJarvisRun(owner: string, idempotencyKey: string) {
+  return reserveJarvisRunWithStore(
+    owner,
+    idempotencyKey,
+    async (pathname, value) => {
+      await put(pathname, value, {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: "application/json",
+      });
+    },
+    async (pathname) => {
+      const result = await get(pathname, { access: "private", useCache: false });
+      if (!result || result.statusCode !== 200 || !result.stream) return null;
+      return new Response(result.stream).text();
+    },
+  );
+}
 
 export async function appendJarvisRunEvent(
   owner: string,
