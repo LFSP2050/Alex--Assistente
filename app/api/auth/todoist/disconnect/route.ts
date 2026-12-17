@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTodoistSessionCookie, removePersistentTodoistSession } from "@/lib/todoist-auth";
+import { clearTodoistSessionCookie, getTodoistSession, removePersistentTodoistSession } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 
@@ -8,6 +8,8 @@ export async function POST(request: NextRequest) {
   if (!origin || origin !== new URL(request.url).origin) {
     return NextResponse.json({ error: "Origem não autorizada." }, { status: 403 });
   }
+
+  if (!getTodoistSession(request)) return NextResponse.json({ error: "Não existe sessão Todoist neste navegador." }, { status: 401 });
 
   try {
     await removePersistentTodoistSession();
