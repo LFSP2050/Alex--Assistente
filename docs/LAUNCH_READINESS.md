@@ -232,3 +232,15 @@ Build an agent execution runtime that dispatches only the current read-only allo
 - Corrigida a descrição do cartão de ligação: já não promete analíticas nem edição de publicações que não existem no painel. O escopo apresentado é descoberta de marca/redes, leitura de publicações agendadas e criação de novos agendamentos com confirmação.
 - Testes adicionados para hora DST ambígua, data inválida, URLs locais/credenciais/portas e verificação de redes ligadas à marca. A execução CI para os novos commits ainda tem de concluir.
 - Sem deployment, sem OAuth real, sem criação de publicações, sem merge e sem alteração de Produção.
+
+
+## Metricool OAuth permission disclosure — 2026-12-17
+
+- Live public OAuth metadata confirms resource server `https://ai.metricool.com/mcp`, authorization server `https://ai.metricool.com`, authorization endpoint `https://app.metricool.com/oauth/authorize`, token endpoint `https://app.metricool.com/oauth/token`, and Dynamic Client Registration endpoint `https://app.metricool.com/oauth/register`.
+- Supported scopes are `mcp:read` and `mcp:write`; authorization-code and refresh-token grants are advertised, as are public-client token authentication (`none`) and PKCE S256.
+- The ALEX authorization request now explicitly asks for `mcp:read mcp:write`, matching the current read + scheduling feature set.
+- Official Metricool documentation says MCP authorization grants broad account permissions, including brand/network management, metrics/reports, posts, Smartlinks, Inbox/comments, Google Business Profile reviews, connected Ads campaigns, autolists and linked Canva/Drive files. The ALEX panel currently implements only brand/network discovery, scheduled-post reading and confirmed post creation. The connection UI now discloses this broader permission scope before authorization.
+- Source: [Metricool — How to connect Metricool's MCP](https://help.metricool.com/en/article/how-to-connect-metricools-mcp-1364s63/).
+
+
+- Correction: official Metricool MCP includes broader tools and account permissions than the current ALEX panel. The ALEX panel scope remains brand/network discovery, scheduled-post reading and confirmed post creation; see the OAuth permission disclosure section below.
