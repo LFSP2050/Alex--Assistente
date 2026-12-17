@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alex-browser",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "browser": {
+    "binding": "MYBROWSER"
+  }
+}
