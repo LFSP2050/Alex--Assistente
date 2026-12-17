@@ -115,7 +115,7 @@ jobs:
       - name: Test Enable Banking security helpers and HTTP handlers
         run: node --experimental-strip-types --test tests/enable-banking-*.test.mjs
       - name: Test Metricool OAuth MCP and publishing safeguards
-        run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
+        run: if [ -f tests/metricool-validation.test.mjs ]; then node --experimental-strip-types --test tests/metricool-validation.test.mjs; else echo "Metricool tests are only present in the integration pull request."; fi
       - name: Build application
         run: npm run build
       - name: Test orchestrator authentication and HTTP boundaries
