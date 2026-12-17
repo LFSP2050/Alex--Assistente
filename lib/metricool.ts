@@ -22,7 +22,10 @@ export function normalizeMetricoolNetworks(profile: Record<string, unknown>): st
     pinterestData: "Pinterest", threadsData: "Threads", blueskyData: "Bluesky",
     gmbData: "Google Business Profile",
   };
-  return Object.keys(data as Record<string, unknown>).map(key => names[key]).filter((name): name is string => Boolean(name));
+  return Object.entries(data as Record<string, unknown>)
+    .filter(([, value]) => value !== null && value !== undefined && value !== "" && value !== false)
+    .map(([key]) => names[key])
+    .filter((name): name is string => Boolean(name));
 }
 
 export function isAllowedMetricoolMediaUrl(value: unknown): boolean {
