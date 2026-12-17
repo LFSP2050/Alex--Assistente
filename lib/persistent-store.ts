@@ -11,11 +11,12 @@ type D1DatabaseLike = {
 };
 
 function database(): D1DatabaseLike {
-  const { env } = getCloudflareContext<{ ALEX_DB: D1DatabaseLike }>();
-  if (!env.ALEX_DB) {
+  const { env } = getCloudflareContext();
+  const db = (env as unknown as { ALEX_DB?: D1DatabaseLike }).ALEX_DB;
+  if (!db) {
     throw new Error("ALEX_DB não está configurada. O armazenamento persistente Cloudflare não está disponível.");
   }
-  return env.ALEX_DB;
+  return db;
 }
 
 /** Reads one private JSON record from D1. Values are encrypted by the calling domain module when needed. */
