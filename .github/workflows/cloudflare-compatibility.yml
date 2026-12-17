@@ -13,7 +13,7 @@ jobs:
   opennext-build:
     name: OpenNext Cloudflare adapter build (no deploy)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,3 +31,30 @@ jobs:
         run: test -s .open-next/worker.js
       - name: Report generated output size
         run: du -h .open-next/worker.js
+      - name: Smoke test in local Cloudflare Workers runtime (no deploy)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 > /tmp/alex-cloudflare-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/api/agents -o /tmp/alex-agents.json 2>/dev/null; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then
+              cat /tmp/alex-cloudflare-preview.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/alex-cloudflare-preview.log
+            exit 1
+          fi
+          node -e 'const fs=require("fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); if (!Array.isArray(data.agents) || data.version !== 1) process.exit(1); console.log("Cloudflare runtime /api/agents OK; registered agents:", data.agents.length)'
+          curl --silent --show-error --fail http://127.0.0.1:8787/ -o /tmp/alex-home.html
+          grep -q '<html' /tmp/alex-home.html
+          echo "Cloudflare runtime homepage HTTP 200 OK"
