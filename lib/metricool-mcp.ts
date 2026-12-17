@@ -49,8 +49,8 @@ function safeHttpsUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.hostname.endsWith(".local") &&
-      url.hostname !== "localhost" && !/^127\.|^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(url.hostname);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      (url.hostname === "metricool.com" || url.hostname.endsWith(".metricool.com"));
   } catch { return false; }
 }
 function metadataUrl(issuer: string, suffix: string) {
