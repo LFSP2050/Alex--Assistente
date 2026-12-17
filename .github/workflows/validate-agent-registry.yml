@@ -14,6 +14,7 @@ on:
       - security/enable-banking-owner-bound
       - security/csp-report-only-hardening
       - feature/metricool-integration
+      - feature/metricool-mcp-oauth
   pull_request:
     branches:
       - main
@@ -25,6 +26,7 @@ on:
       - security/enable-banking-owner-bound
       - feature/jarvis-readonly-runtime
       - security/csp-report-only-hardening
+      - feature/metricool-mcp-oauth
 permissions:
   contents: read
 jobs:
