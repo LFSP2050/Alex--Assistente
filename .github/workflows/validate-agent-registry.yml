@@ -35,7 +35,13 @@ jobs:
             if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then break; fi
             sleep 2
           done
-          curl --silent --show-error --fail http://127.0.0.1:3000/ > /dev/null
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/agents)" = "200"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/todoist/status)" = "401"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:3000/api/chat)" = "401"
+          root_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/ || true)
+          agents_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/agents || true)
+          todoist_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/todoist/status || true)
+          chat_code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:3000/api/chat || true)
+          echo "HTTP root=$root_code agents=$agents_code todoist_status=$todoist_code chat_unauthenticated=$chat_code"
+          cat /tmp/alex-next.log
+          test "$root_code" = "200"
+          test "$agents_code" = "200"
+          test "$todoist_code" = "401"
+          test "$chat_code" = "401"
