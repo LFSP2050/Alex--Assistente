@@ -147,77 +147,84 @@ export default function Home(){
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
       let routingNote="";
-      try{
-        const planResponse=await fetch("/api/orchestrator/plan",{
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({message:text}),
-          cache:"no-store"
-        });
-        const planData=await planResponse.json().catch(()=>({}));
-        if(planResponse.ok&&planData.plan){
-          const plan=planData.plan;
-          const agents=Array.isArray(plan.agents)?plan.agents.map((agent:any)=>agent.name).filter(Boolean):[];
-          const steps=Array.isArray(plan.steps)?plan.steps:[];
-          const executionLines:string[]=[];
-          for(const step of steps){
-            if(step.operation!=="read"||step.executionAvailable!==true||step.status!=="ready")continue;
-            try{
-              const executionResponse=await fetch("/api/orchestrator/execute",{
-                method:"POST",
-                headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({
-                  agentId:step.agentId,
-                  operation:"read",
-                  taskId:plan.taskId,
-                  taskToken:step.agentId==="firecrawl"?plan.taskToken:undefined,
-                  query:step.agentId==="firecrawl"?step.objective:undefined
-                }),
-                cache:"no-store"
-              });
-              const executionData=await executionResponse.json().catch(()=>({}));
-              if(!executionResponse.ok)throw new Error(executionData.error||"Falha na execução.");
-              if(step.agentId==="google-calendar"){
-                const events=Array.isArray(executionData.events)?executionData.events:[];
-                executionLines.push(`Google Calendar: ${events.length} evento(s) consultado(s).`);
-                for(const event of events.slice(0,8)){
-                  const when=event.start?new Date(event.start).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:event.start.includes("T")?"short":undefined}):"sem data";
-                  executionLines.push(`• ${event.summary} — ${when}`);
-                }
-              }else if(step.agentId==="todoist"){
-                const tasks=Array.isArray(executionData.tasks)?executionData.tasks:[];
-                executionLines.push(`Todoist: ${tasks.length} tarefa(s) consultada(s).`);
-                for(const task of tasks.slice(0,8)){
-                  executionLines.push(`• ${task.content}${task.due?` — prazo: ${task.due}`:""}${task.isCompleted?" (concluída)":""}`);
-                }
-              }else if(step.agentId==="firecrawl"){
-                const results=Array.isArray(executionData.results)?executionData.results:[];
-                executionLines.push(`Firecrawl: ${results.length} resultado(s) de pesquisa; custo estimado ${executionData.credits?.estimated??"não indicado"} crédito(s).`);
-                for(const result of results.slice(0,5))executionLines.push(`• ${result.title}: ${result.url}`);
+      const shouldRouteToAgents=/\\b(google calendar|calend[aá]rio|agenda|compromissos?|eventos?|turnos?|todoist|tarefas?|pesquis(?:a|ar|e)|procura(?:r)?(?:\\s+(?:na|no)\\s+(?:web|internet))?|na web|na internet|reagend(?:a|ar)|cria(?:r)?\\s+(?:uma?\\s+)?tarefa|adiciona(?:r)?\\s+(?:uma?\\s+)?tarefa|conclui(?:r)?\\s+(?:uma?\\s+)?tarefa|atualiza(?:r)?\\s+(?:uma?\\s+)?tarefa)\\b/i.test(text);
+      if(shouldRouteToAgents){
+        try{
+          const planResponse=await fetch("/api/orchestrator/plan",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({message:text}),
+            cache:"no-store"
+          });
+          const planData=await planResponse.json().catch(()=>({}));
+          if(planResponse.ok&&planData.plan){
+            const plan=planData.plan;
+            const agents=Array.isArray(plan.agents)?plan.agents.map((agent:any)=>agent.name).filter(Boolean):[];
+            const steps=Array.isArray(plan.steps)?plan.steps:[];
+            const executionLines:string[]=[];
+            for(const step of steps){
+              if(step.operation!=="read"||step.executionAvailable!==true||step.status!=="ready")continue;
+              if(step.agentId==="firecrawl"&&!window.confirm("O ALEX pretende pesquisar na Web com Firecrawl. Esta ação pode consumir cerca de 2 créditos. Queres autorizar esta pesquisa agora?")){
+                executionLines.push("Firecrawl: pesquisa cancelada; não foram consumidos créditos nesta etapa.");
+                continue;
               }
-            }catch(executionError){
-              executionLines.push(`${step.agentName||step.agentId}: não foi possível executar a leitura — ${executionError instanceof Error?executionError.message:"erro desconhecido"}`);
+              try{
+                const executionResponse=await fetch("/api/orchestrator/execute",{
+                  method:"POST",
+                  headers:{"Content-Type":"application/json"},
+                  body:JSON.stringify({
+                    agentId:step.agentId,
+                    operation:"read",
+                    taskId:plan.taskId,
+                    taskToken:step.agentId==="firecrawl"?plan.taskToken:undefined,
+                    query:step.agentId==="firecrawl"?step.objective:undefined
+                  }),
+                  cache:"no-store"
+                });
+                const executionData=await executionResponse.json().catch(()=>({}));
+                if(!executionResponse.ok)throw new Error(executionData.error||"Falha na execução.");
+                if(step.agentId==="google-calendar"){
+                  const events=Array.isArray(executionData.events)?executionData.events:[];
+                  executionLines.push(`Google Calendar: ${events.length} evento(s) consultado(s).`);
+                  for(const event of events.slice(0,8)){
+                    const when=event.start?new Date(event.start).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:event.start.includes("T")?"short":undefined}):"sem data";
+                    executionLines.push(`• ${event.summary} — ${when}`);
+                  }
+                }else if(step.agentId==="todoist"){
+                  const tasks=Array.isArray(executionData.tasks)?executionData.tasks:[];
+                  executionLines.push(`Todoist: ${tasks.length} tarefa(s) consultada(s).`);
+                  for(const task of tasks.slice(0,8)){
+                    executionLines.push(`• ${task.content}${task.due?` — prazo: ${task.due}`:""}${task.isCompleted?" (concluída)":""}`);
+                  }
+                }else if(step.agentId==="firecrawl"){
+                  const results=Array.isArray(executionData.results)?executionData.results:[];
+                  executionLines.push(`Firecrawl: ${results.length} resultado(s) de pesquisa; custo estimado ${executionData.credits?.estimated??"não indicado"} crédito(s).`);
+                  for(const result of results.slice(0,5))executionLines.push(`• ${result.title}: ${result.url}`);
+                }
+              }catch(executionError){
+                executionLines.push(`${step.agentName||step.agentId}: não foi possível executar a leitura — ${executionError instanceof Error?executionError.message:"erro desconhecido"}`);
+              }
             }
+            const stepLines=steps.map((step:any,index:number)=>
+              `${index+1}. ${step.agentName}: ${step.objective} [${step.status}]`
+            );
+            routingNote=[
+              "Encaminhamento interno do ALEX:",
+              plan.summary||"Plano preparado.",
+              agents.length?`Agentes selecionados: ${agents.join(", ")}.`:"Não foi selecionado nenhum agente.",
+              ...stepLines,
+              ...executionLines,
+              plan.requiresConfirmation?"As operações de escrita continuam pendentes de confirmação e não foram executadas.":"",
+              executionLines.some(line=>line.startsWith("Firecrawl: pesquisa cancelada"))?"A pesquisa externa não foi executada.":executionLines.length?"Estado: operações de leitura executadas; nenhuma alteração externa foi feita.":"Estado: apenas planeamento; não havia passos de leitura executáveis."
+            ].filter(Boolean).join("\\n");
+          }else if(planResponse.status===401){
+            routingNote="O encaminhamento automático não ficou disponível porque é necessária uma sessão Google ou Todoist válida. A conversa Gemini continua normalmente.";
+          }else{
+            routingNote=planData.error||"O planeador não conseguiu preparar o encaminhamento. A conversa Gemini continua normalmente.";
           }
-          const stepLines=steps.map((step:any,index:number)=>
-            `${index+1}. ${step.agentName}: ${step.objective} [${step.status}]`
-          );
-          routingNote=[
-            "Encaminhamento interno do ALEX:",
-            plan.summary||"Plano preparado.",
-            agents.length?`Agentes selecionados: ${agents.join(", ")}.`:"Não foi selecionado nenhum agente.",
-            ...stepLines,
-            ...executionLines,
-            plan.requiresConfirmation?"As operações de escrita continuam pendentes de confirmação e não foram executadas.":"",
-            executionLines.length?"Estado: operações de leitura executadas; nenhuma alteração externa foi feita.":"Estado: apenas planeamento; não havia passos de leitura executáveis."
-          ].filter(Boolean).join("\n");
-        }else if(planResponse.status===401){
-          routingNote="O encaminhamento automático não ficou disponível porque é necessária uma sessão Google válida. A conversa Gemini continua normalmente.";
-        }else{
-          routingNote=planData.error||"O planeador não conseguiu preparar o encaminhamento. A conversa Gemini continua normalmente.";
+        }catch{
+          routingNote="O encaminhamento automático não ficou disponível nesta tentativa. A conversa Gemini continua normalmente.";
         }
-      }catch{
-        routingNote="O encaminhamento automático não ficou disponível nesta tentativa. A conversa Gemini continua normalmente.";
       }
       const res=await fetch("/api/chat",{
         method:"POST",
