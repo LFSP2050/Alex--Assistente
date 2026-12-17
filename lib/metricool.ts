@@ -25,22 +25,54 @@ export function normalizeMetricoolNetworks(profile: Record<string, unknown>): st
   return Object.keys(data as Record<string, unknown>).map(key => names[key]).filter((name): name is string => Boolean(name));
 }
 
+export function isAllowedMetricoolMediaUrl(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 2_048) return false;
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
+    if (!hostname.includes(".") || hostname === "localhost" || hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") || hostname.endsWith(".internal") || hostname.endsWith(".test") ||
+      hostname.endsWith(".invalid") || hostname.endsWith(".example")) return false;
+    // Reject IP literals: media must be hosted on a public HTTPS hostname, not a local/private address.
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(hostname) || hostname.includes(":")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formatInTimeZone(timestamp: number, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day + "T" + values.hour + ":" + values.minute;
+}
+
+function offsetAt(timestamp: number, timezone: string): number {
+  const label = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "longOffset" })
+    .formatToParts(new Date(timestamp)).find(part => part.type === "timeZoneName")?.value ?? "GMT";
+  const match = label.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  return match ? (match[1] === "+" ? 1 : -1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
+}
+
 export function parseMetricoolLocalDateTime(value: unknown, timezone = "Europe/Lisbon"): number {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return Number.NaN;
   const [datePart, timePart] = value.split("T");
   const [year, month, day] = datePart.split("-").map(Number);
   const [hour, minute] = timePart.split(":").map(Number);
   const wallClockAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-  const offsetLabel = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "longOffset" })
-    .formatToParts(new Date(wallClockAsUtc)).find(part => part.type === "timeZoneName")?.value ?? "GMT";
-  const match = offsetLabel.match(/^GMT([+-])(\d{2}):(\d{2})$/);
-  const offsetMinutes = match ? (match[1] === "+" ? 1 : -1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
-  const timestamp = wallClockAsUtc - offsetMinutes * 60_000;
-  const actual = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date(timestamp));
-  const parts = Object.fromEntries(actual.map(part => [part.type, part.value]));
-  const roundTrip = parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
-  return roundTrip === value ? timestamp : Number.NaN;
+  // Sample offsets on both sides of the local wall time. This finds both candidates
+  // during the autumn DST overlap instead of silently choosing one of them.
+  const offsets = new Set([
+    offsetAt(wallClockAsUtc - 36 * 60 * 60_000, timezone),
+    offsetAt(wallClockAsUtc, timezone),
+    offsetAt(wallClockAsUtc + 36 * 60 * 60_000, timezone),
+  ]);
+  const candidates = [...offsets]
+    .map(offset => wallClockAsUtc - offset * 60_000)
+    .filter(timestamp => formatInTimeZone(timestamp, timezone) === value);
+  return candidates.length === 1 ? candidates[0] : Number.NaN;
 }
