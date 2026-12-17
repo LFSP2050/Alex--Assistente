@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, getTodoistSession } from "@/lib/todoist-auth";
-import { hasAlexProviderSession } from "@/lib/alex-auth-policy.mjs";
+import { hasAlexProviderSession, resolveAlexProviderSessions } from "@/lib/alex-auth-policy.mjs";
 
 /**
  * ALEX API access requires a same-origin request and at least one valid,
- * encrypted provider session. Persistent Todoist storage is used as a fallback
- * when the browser cookie is absent.
+ * encrypted provider session. Persistent provider sessions are fallbacks
+ * when the browser has no connected provider cookie.
  */
 export async function requireAlexRequest(request: NextRequest): Promise<NextResponse | null> {
   const origin = request.headers.get("origin");
@@ -14,20 +14,14 @@ export async function requireAlexRequest(request: NextRequest): Promise<NextResp
     return NextResponse.json({ error: "Pedido de origem não autorizado." }, { status: 403 });
   }
 
-  const googleSession = getGoogleSession(request);
-  const todoistSession = getTodoistSession(request);
-  let persistentGoogleSession = null;
-  let persistentTodoistSession = null;
+  const sessions = await resolveAlexProviderSessions({
+    googleSession: getGoogleSession(request),
+    todoistSession: getTodoistSession(request),
+    loadPersistentGoogleSession: getPersistentGoogleSession,
+    loadPersistentTodoistSession: getPersistentTodoistSession,
+  });
 
-  if (!googleSession && !todoistSession) {
-    try {
-      persistentTodoistSession = await getPersistentTodoistSession();
-    } catch {
-      // A storage outage must not turn a valid provider cookie into a denial.
-    }
-  }
-
-  if (!hasAlexProviderSession({ googleSession, todoistSession, persistentTodoistSession })) {
+  if (!hasAlexProviderSession(sessions)) {
     return NextResponse.json({ error: "Sessão ALEX não autenticada. Liga o Google Calendar ou o Todoist." }, { status: 401 });
   }
 
