@@ -185,7 +185,7 @@ export default function MetricoolManager() {
           ) : <p className="empty calendar-empty">Não existem publicações agendadas neste intervalo.</p>}
         </>
       ) : null}
-      {!loading && status && !status.connected && !status.error ? (
+      {!loading && status && !status.connected ? (
         <div className="metricool-setup">
           <strong>Liga a tua conta Metricool ao website ALEX.</strong>
           <p>Autenticação oficial OAuth através do MCP Metricool. Não precisas de token API nem de mudar de plano.</p>
