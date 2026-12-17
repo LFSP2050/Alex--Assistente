@@ -22,6 +22,7 @@ export default function JarvisPage() {
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
     const loadVoice = () => {
@@ -132,14 +133,18 @@ export default function JarvisPage() {
     const text = input.trim();
     if (!text || busy) return;
     const next = [...messages, { role: "user" as const, content: text }];
+    const pending = pendingIdempotency.current;
+    const idempotencyKey = pending?.message === text ? pending.key : crypto.randomUUID();
+    pendingIdempotency.current = { message: text, key: idempotencyKey };
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
       const response = await fetch("/api/orchestrate", {
-        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ message: text, messages: next }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível contactar o ALEX.");
+      pendingIdempotency.current = null;
       const reply = String(data.reply || "Não recebi uma resposta válida.");
       setMessages([...next, { role: "assistant", content: reply, agent: typeof data.agent === "string" ? data.agent : "ALEX" }]);
       speak(reply);
@@ -161,6 +166,7 @@ export default function JarvisPage() {
           <a href="/#agenda">◷　Agenda</a>
           <a href="/#todoist">✓　Tarefas</a>
           <a href="/#integracoes">⌘　Integrações</a>
+          <a href="/#historico">≡　Histórico de execuções</a>
           <div className="jarvis-side-foot"><span>CORE VERSION</span><strong>0.1.0 / PREVIEW</strong></div>
         </aside>
         <section className="jarvis-main" id="console">

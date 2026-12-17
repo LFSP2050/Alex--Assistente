@@ -82,11 +82,20 @@ export async function consumeActionConfirmationWithStore(
     return false;
   }
   if (
-    claims?.v !== 1 ||
+    !claims ||
+    typeof claims !== "object" ||
+    Array.isArray(claims) ||
+    claims.v !== 1 ||
     claims.action !== action ||
+    typeof claims.owner !== "string" ||
+    claims.owner.length === 0 ||
     claims.owner !== owner ||
+    typeof claims.payloadHash !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(claims.payloadHash) ||
     claims.payloadHash !== digest(payload) ||
     typeof claims.nonce !== "string" ||
+    !/^[A-Za-z0-9_-]{32}$/.test(claims.nonce) ||
+    !Number.isSafeInteger(claims.expiresAt) ||
     claims.expiresAt <= Date.now() ||
     claims.expiresAt > Date.now() + 5 * 60 * 1000
   ) return false;

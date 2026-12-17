@@ -214,3 +214,10 @@ test("browser calendar access never falls back to a persistent server-side Googl
   assert.match(source, /const cookieSession = getGoogleSession\(request\);/);
   assert.match(source, /if \(!cookieSession\) return NextResponse\.json/);
 });
+
+test("run history is not available without an authenticated owner session", async () => {
+  const response = await fetch(baseUrl + "/api/orchestrate/runs");
+  assert.equal(response.status, 401);
+  const body = await response.json();
+  assert.match(body.error, /Liga uma conta Google ou Todoist/i);
+});

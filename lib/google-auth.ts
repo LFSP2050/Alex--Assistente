@@ -94,7 +94,7 @@ export function getGoogleSession(request: NextRequest) {
   return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
 }
 
-export async function getValidGoogleSession(session: GoogleSession): Promise<GoogleSession> {
+export async function getValidGoogleSession(session: GoogleSession, signal?: AbortSignal): Promise<GoogleSession> {
   if (session.expires_at > Date.now() + 60_000) return session;
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
@@ -107,6 +107,7 @@ export async function getValidGoogleSession(session: GoogleSession): Promise<Goo
       grant_type: "refresh_token",
     }),
     cache: "no-store",
+    ...(signal ? { signal } : {}),
   });
   const data = await response.json();
   if (!response.ok || !data.access_token) throw new Error("Não foi possível renovar a ligação ao Google. Liga novamente o calendário.");
@@ -120,7 +121,7 @@ export async function getValidGoogleSession(session: GoogleSession): Promise<Goo
 }
 
 export async function googleCalendarRequest(session: GoogleSession, path: string, init?: RequestInit) {
-  const valid = await getValidGoogleSession(session);
+  const valid = await getValidGoogleSession(session, init?.signal ?? undefined);
   const response = await fetch("https://www.googleapis.com/calendar/v3" + path, {
     ...init,
     headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },

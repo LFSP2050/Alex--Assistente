@@ -1,0 +1,121 @@
+export type CapabilityId =
+  | "model.chat"
+  | "research.search"
+  | "calendar.read"
+  | "agents.list"
+  | "system.status"
+  | "help.show";
+
+export type CapabilityManifest = {
+  id: CapabilityId;
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "ALEX Core";
+  access: "read_only";
+  authentication: "account_required" | "google_required" | "none";
+  metered: boolean;
+  input: "message" | "query" | "calendar_window" | "empty";
+};
+
+export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = {
+  "model.chat": { id: "model.chat", agent: "Gemini", access: "read_only", authentication: "account_required", metered: true, input: "message" },
+  "research.search": { id: "research.search", agent: "Firecrawl", access: "read_only", authentication: "account_required", metered: true, input: "query" },
+  "calendar.read": { id: "calendar.read", agent: "Google Calendar", access: "read_only", authentication: "google_required", metered: false, input: "calendar_window" },
+  "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
+  "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
+  "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
+};
+
+export type CapabilityInput = Readonly<Record<string, unknown>>;
+export type CapabilityExecutionContext = Readonly<{
+  ownerId: string | null;
+  requestId: string | null;
+  signal?: AbortSignal;
+}>;
+
+export type CapabilityHandler<T> = (
+  input: CapabilityInput,
+  context: CapabilityExecutionContext
+) => Promise<T>;
+
+export type CapabilityHandlers<T> = Partial<Record<CapabilityId, CapabilityHandler<T>>>;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function hasOnlyKeys(value: Record<string, unknown>, allowed: string[]) {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
+/** Validates an input object against the fixed schema for a registered capability. */
+export function validateCapabilityInput(
+  capabilityId: string,
+  input: unknown
+): { ok: true; manifest: CapabilityManifest; value: CapabilityInput } | { ok: false; error: string } {
+  if (!Object.prototype.hasOwnProperty.call(READ_ONLY_CAPABILITIES, capabilityId)) {
+    return { ok: false, error: "Capability is not registered." };
+  }
+  if (!isPlainRecord(input)) return { ok: false, error: "Capability input must be an object." };
+
+  const manifest = READ_ONLY_CAPABILITIES[capabilityId as CapabilityId];
+
+  if (manifest.input === "message") {
+    if (!hasOnlyKeys(input, ["message"]) || typeof input.message !== "string" || !input.message.trim() || input.message.length > 2_000) {
+      return { ok: false, error: "Invalid model.chat input." };
+    }
+  } else if (manifest.input === "query") {
+    if (!hasOnlyKeys(input, ["query"]) || typeof input.query !== "string" || input.query.trim().length < 3 || input.query.length > 500) {
+      return { ok: false, error: "Invalid research.search input." };
+    }
+  } else if (manifest.input === "calendar_window") {
+    if (!hasOnlyKeys(input, ["windowDays"]) || (input.windowDays !== undefined && (!Number.isInteger(input.windowDays) || Number(input.windowDays) < 1 || Number(input.windowDays) > 7))) {
+      return { ok: false, error: "Invalid calendar.read input." };
+    }
+  } else if (Object.keys(input).length !== 0) {
+    return { ok: false, error: "This capability does not accept input fields." };
+  }
+
+  return { ok: true, manifest, value: Object.freeze({ ...input }) };
+}
+
+/**
+ * Dispatches only to a server-registered handler for a known read-only capability.
+ * It rejects unknown IDs, invalid inputs and missing handlers; callers cannot supply URLs or code.
+ */
+export async function dispatchReadOnlyCapability<T>(
+  capabilityId: string,
+  input: unknown,
+  handlers: CapabilityHandlers<T>,
+  context: CapabilityExecutionContext,
+  options: { timeoutMs?: number } = {},
+): Promise<T> {
+  const validated = validateCapabilityInput(capabilityId, input);
+  if (!validated.ok) throw new Error(validated.error);
+
+  const handler = handlers[validated.manifest.id];
+  if (typeof handler !== "function") throw new Error("No server handler is registered for this capability.");
+
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    throw new Error("Invalid capability timeout.");
+  }
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = context.signal ? AbortSignal.any([context.signal, timeoutSignal]) : timeoutSignal;
+  const handlerContext = Object.freeze({ ...context, signal });
+  const work = Promise.resolve().then(() => handler(validated.value, handlerContext));
+  let rejectOnAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    rejectOnAbort = () => {
+      const reason = signal.reason;
+      reject(new Error(reason?.name === "TimeoutError" ? "Capability timed out." : "Capability aborted."));
+    };
+    if (signal.aborted) rejectOnAbort();
+    else signal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    if (rejectOnAbort) signal.removeEventListener("abort", rejectOnAbort);
+  }
+}
