@@ -16,6 +16,7 @@ on:
       - feature/metricool-integration
       - feature/metricool-mcp-oauth
       - feature/alex-browser-public-mvp
+      - feature/alex-cloudflare-browser-bridge
   pull_request:
     branches:
       - main
@@ -29,6 +30,7 @@ on:
       - security/csp-report-only-hardening
       - feature/metricool-mcp-oauth
       - feature/alex-browser-public-mvp
+      - feature/alex-cloudflare-browser-bridge
 permissions:
   contents: read
 jobs:
