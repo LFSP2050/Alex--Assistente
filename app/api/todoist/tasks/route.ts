@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { getTodoistSession, getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 import { requireAlexRequest } from "@/lib/alex-auth";
 
@@ -25,7 +26,9 @@ export async function POST(request: NextRequest) {
   const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 16384);
+    if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    const body = parsedBody.data as any;
     const content = typeof body.content === "string" ? body.content.trim().slice(0, 500) : "";
     if (!content) return NextResponse.json({ error: "Escreve o nome da tarefa." }, { status: 400 });
     const payload: Record<string, unknown> = { content };
