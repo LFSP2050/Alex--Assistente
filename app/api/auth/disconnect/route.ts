@@ -6,7 +6,9 @@ export async function POST(request: NextRequest) {
   if (!origin || origin !== new URL(request.url).origin) {
     return NextResponse.json({ error: "Origem não autorizada." }, { status: 403 });
   }
-  try { await removePersistentGoogleSession(); } catch { /* Continue to clear the browser session. */ }
+  try { await removePersistentGoogleSession(); } catch {
+    return NextResponse.json({ error: "Não foi possível remover a sessão Google persistente. A ligação não foi desligada." }, { status: 502 });
+  }
   const response = NextResponse.json({ ok: true });
   clearSessionCookie(response);
   return response;
