@@ -33,6 +33,8 @@ jobs:
         run: npx opennextjs-cloudflare build
       - name: Verify generated Worker entrypoint
         run: test -s .open-next/worker.js
+      - name: Apply D1 migrations to local test database
+        run: npx wrangler d1 migrations apply ALEX_DB --local
       - name: Report generated output size
         run: du -h .open-next/worker.js
       - name: Smoke test in local Cloudflare Workers runtime (no deploy)
