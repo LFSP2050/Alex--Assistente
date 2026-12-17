@@ -62,3 +62,13 @@ test("does not read persistent stores when a browser session already exists", as
   assert.equal(sessions.googleSession.access_token, "google-cookie");
   assert.equal(reads, 0);
 });
+
+
+test("prefers the browser Google session and falls back to the persistent session", async () => {
+  const { selectGoogleSession } = await import("../lib/alex-auth-policy.mjs");
+  const browser = { access_token: "browser" };
+  const persistent = { access_token: "persistent" };
+  assert.equal(selectGoogleSession(browser, persistent), browser);
+  assert.equal(selectGoogleSession(null, persistent), persistent);
+  assert.equal(selectGoogleSession(null, null), null);
+});
