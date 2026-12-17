@@ -40,7 +40,8 @@ export function createJarvisRunId() {
 }
 
 function environmentScope(environment: string | undefined) {
-  if (environment === "production" || environment === "preview") return environment;
+  const scopedEnvironment = environment || process.env.VERCEL_ENV;
+  if (scopedEnvironment === "production" || scopedEnvironment === "preview") return scopedEnvironment;
   return "development";
 }
 
