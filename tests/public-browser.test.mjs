@@ -15,7 +15,7 @@ test("blocks private, loopback, link-local, reserved and documentation IPv4 rang
 });
 
 test("blocks non-global IPv6 ranges and IPv4-mapped addresses", () => {
-  for (const address of ["::", "::1", "fc00::1", "fd00::1", "fe80::1", "2001:db8::1", "::ffff:192.168.1.1"]) {
+  for (const address of ["::", "::1", "fc00::1", "fd00::1", "fe80::1", "2001:db8::1", "2001:20::1", "2002::1", "3fff::1", "::ffff:192.168.1.1"]) {
     assert.equal(isPublicIp(address), false, address);
   }
 });
