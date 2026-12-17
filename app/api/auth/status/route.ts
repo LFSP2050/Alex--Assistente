@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getPersistentGoogleSession } from "@/lib/google-auth";
-import { selectGoogleSession } from "@/lib/alex-auth-policy.mjs";
+import { getGoogleSession } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = selectGoogleSession(getGoogleSession(request), await getPersistentGoogleSession());
+    const session = getGoogleSession(request);
     if (!session) {
       return NextResponse.json({ error: "Não autenticado." }, {
         status: 401,
