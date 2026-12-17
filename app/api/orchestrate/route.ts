@@ -19,7 +19,7 @@ function dispatchWithAudit<T>(
   agent: string,
   execute: () => Promise<T>,
 ): Promise<T> {
-  if (!owner) return execute();
+  if (!owner || process.env.CI === "true" || (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL_ENV !== "production" && process.env.VERCEL_ENV !== "preview")) return execute();
   return executeTrackedReadOnlyRun({
     owner,
     capabilityId,
@@ -152,7 +152,8 @@ export async function POST(request: NextRequest) {
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
         )
-    );    }
+      );
+    }
 
     if (intent === "calendar") {
       return await dispatchWithAudit(
@@ -186,9 +187,10 @@ export async function POST(request: NextRequest) {
             return response;
           }
         },
-        { ownerId: null, requestId: request.headers.get("x-request-id") }
+        { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
-    );    }
+      );
+    }
 
     return await dispatchWithAudit(
       runOwner,
@@ -245,7 +247,8 @@ export async function POST(request: NextRequest) {
       },
       { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
       )
-    );  } catch (error) {
+    );
+  } catch (error) {
     const message = error instanceof Error ? error.message : "";
     return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }
