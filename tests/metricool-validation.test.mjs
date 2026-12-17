@@ -29,6 +29,8 @@ test("Metricool media URLs require HTTPS public hostnames without credentials or
   assert.equal(isAllowedMetricoolMediaUrl("https://localhost/photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://printer.local/photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://127.0.0.1/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://127.1/photo.jpg"), false);
+  assert.equal(isAllowedMetricoolMediaUrl("https://localhost./photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://user:pass@cdn.example.com/photo.jpg"), false);
   assert.equal(isAllowedMetricoolMediaUrl("https://cdn.example.com:8443/photo.jpg"), false);
 });
