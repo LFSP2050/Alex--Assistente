@@ -58,6 +58,13 @@ test("Worker rejects unsafe URL forms before acquiring Browser Run", async () =>
     "https://localhost",
     "https://user:pass@example.com",
     "https://example.com:8443",
+    // WHATWG URL canonicalizes non-standard IPv4 forms to dotted decimal.
+    "https://2130706433",
+    "https://0x7f000001",
+    "https://0177.0.0.1",
+    "https://127.1",
+    "https://[::1]",
+    "https://[::ffff:7f00:1]",
   ]) {
     const response = await worker.fetch(new Request("https://worker.test/", {
       method: "POST",
