@@ -11,11 +11,11 @@ type BrandStatus = {
 };
 type ScheduledPost = Record<string, unknown>;
 const networkOptions = [
-  ["Facebook", "facebook"], ["Instagram", "instagram"], ["TikTok", "tiktok"],
+  ["Facebook", "facebook"], ["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"],
   ["LinkedIn", "linkedin"], ["X", "twitter"], ["Threads", "threads"], ["Bluesky", "bluesky"],
 ] as const;
 const slugByName: Record<string, string> = {
-  Facebook: "facebook", Instagram: "instagram", TikTok: "tiktok", LinkedIn: "linkedin",
+  Facebook: "facebook", Instagram: "instagram", TikTok: "tiktok", YouTube: "youtube", LinkedIn: "linkedin",
   X: "twitter", Threads: "threads", Bluesky: "bluesky",
 };
 
@@ -56,6 +56,9 @@ export default function MetricoolManager() {
   const [caption, setCaption] = useState("");
   const [dateTime, setDateTime] = useState(localDateTimeTomorrow());
   const [mediaText, setMediaText] = useState("");
+  const [youtubeTitle, setYoutubeTitle] = useState("");
+  const [youtubeType, setYoutubeType] = useState<"video" | "short">("video");
+  const [youtubeMadeForKids, setYoutubeMadeForKids] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -133,7 +136,7 @@ export default function MetricoolManager() {
     setMessage("");
     try {
       const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655" };
+      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, youtubeMadeForKids } : {}) };
       const prepared = await fetch("/api/actions/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -189,8 +192,16 @@ export default function MetricoolManager() {
               ))}</div>
               {available.length === 0 ? <small>Não foram detetadas redes compatíveis para agendamento.</small> : null}
             </div>
-            <label>Multimédia — URLs HTTPS, um por linha (obrigatório para Instagram e TikTok)<textarea value={mediaText} onChange={event => setMediaText(event.target.value)} rows={2} placeholder="https://…" /></label>
-            <button disabled={busy || !caption.trim() || !dateTime || selected.length === 0 || available.length === 0}>{busy ? "A agendar…" : "Preparar e agendar publicação"}</button>
+            {selected.includes("youtube") ? (
+              <div className="metricool-youtube-fields">
+                <label>Título do vídeo YouTube<input value={youtubeTitle} onChange={event => setYoutubeTitle(event.target.value)} maxLength={100} required placeholder="Título do vídeo" /></label>
+                <label>Formato YouTube<select value={youtubeType} onChange={event => setYoutubeType(event.target.value as "video" | "short")}><option value="video">Vídeo</option><option value="short">Short</option></select></label>
+                <label><input type="checkbox" checked={youtubeMadeForKids} onChange={event => setYoutubeMadeForKids(event.target.checked)} /> Este conteúdo é destinado a crianças</label>
+                <small>O YouTube exige um vídeo. Usa um URL HTTPS público de um ficheiro de vídeo na secção multimédia.</small>
+              </div>
+            ) : null}
+            <label>Multimédia — URLs HTTPS, um por linha (obrigatório para Instagram, TikTok e YouTube)<textarea value={mediaText} onChange={event => setMediaText(event.target.value)} rows={2} placeholder="https://…" /></label>
+            <button disabled={busy || !caption.trim() || !dateTime || selected.length === 0 || available.length === 0 || (selected.includes("youtube") && !youtubeTitle.trim())}>{busy ? "A agendar…" : "Preparar e agendar publicação"}</button>
           </form>
           <div className="calendar-toolbar"><p>Publicações agendadas — próximos 30 dias</p><button type="button" className="secondary" onClick={() => void loadPosts()}>Atualizar planeador</button></div>
           {postsLoading ? <p className="pending">A carregar publicações…</p> : posts.length ? (
