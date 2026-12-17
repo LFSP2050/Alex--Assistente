@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasAlexProviderSession } from "../lib/alex-auth-policy.mjs";
+import { hasAlexProviderSession, resolveAlexProviderSessions } from "../lib/alex-auth-policy.mjs";
 
 test("accepts a valid Google cookie session", () => {
   assert.equal(hasAlexProviderSession({ googleSession: { access_token: "google" } }), true);
@@ -25,4 +25,40 @@ test("rejects requests without any provider session", () => {
 test("rejects null and invalid session values", () => {
   assert.equal(hasAlexProviderSession({ googleSession: null, todoistSession: null, persistentTodoistSession: null }), false);
   assert.equal(hasAlexProviderSession({ googleSession: false, todoistSession: 0 }), false);
+});
+
+test("loads persistent Google when no browser provider session exists", async () => {
+  const sessions = await resolveAlexProviderSessions({
+    loadPersistentGoogleSession: async () => ({ access_token: "google-stored" }),
+    loadPersistentTodoistSession: async () => null,
+  });
+  assert.equal(sessions.persistentGoogleSession.access_token, "google-stored");
+});
+
+test("loads persistent Todoist when no browser provider session exists", async () => {
+  const sessions = await resolveAlexProviderSessions({
+    loadPersistentGoogleSession: async () => null,
+    loadPersistentTodoistSession: async () => ({ access_token: "todoist-stored" }),
+  });
+  assert.equal(sessions.persistentTodoistSession.access_token, "todoist-stored");
+});
+
+test("keeps checking the other provider if one persistent store fails", async () => {
+  const sessions = await resolveAlexProviderSessions({
+    loadPersistentGoogleSession: async () => { throw new Error("Blob unavailable"); },
+    loadPersistentTodoistSession: async () => ({ access_token: "todoist-stored" }),
+  });
+  assert.equal(sessions.persistentGoogleSession, null);
+  assert.equal(sessions.persistentTodoistSession.access_token, "todoist-stored");
+});
+
+test("does not read persistent stores when a browser session already exists", async () => {
+  let reads = 0;
+  const sessions = await resolveAlexProviderSessions({
+    googleSession: { access_token: "google-cookie" },
+    loadPersistentGoogleSession: async () => { reads++; return null; },
+    loadPersistentTodoistSession: async () => { reads++; return null; },
+  });
+  assert.equal(sessions.googleSession.access_token, "google-cookie");
+  assert.equal(reads, 0);
 });
