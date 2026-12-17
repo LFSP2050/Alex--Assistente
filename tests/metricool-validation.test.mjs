@@ -41,6 +41,8 @@ test("Metricool publishing remains owner-confirmed, same-origin and restricted",
   assert.match(route, /requireSameOrigin\(request\)/);
   assert.match(route, /allowedNetworks/);
   assert.match(route, /parseMetricoolLocalDateTime/);
+  assert.match(route, /create_scheduled_post/);
+  assert.match(route, /get_scheduled_posts/);
   assert.match(oauthStart, /beginMetricoolOAuth/);
   assert.match(oauthCallback, /state !== start.state/);
   assert.match(oauthCallback, /clearMetricoolOAuthCookie/);
