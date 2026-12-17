@@ -1,6 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAlexRequest } from "@/lib/alex-auth";
 export const runtime = "nodejs";
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const authError = await requireAlexRequest(request);
+  if (authError) return authError;
   try {
   const apiKey=process.env.GEMINI_API_KEY;
   if(!apiKey)return NextResponse.json({error:"A chave Gemini não está configurada no servidor."},{status:500});
