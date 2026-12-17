@@ -58,7 +58,7 @@ export default function MetricoolManager() {
   const [mediaText, setMediaText] = useState("");
   const [youtubeTitle, setYoutubeTitle] = useState("");
   const [youtubeType, setYoutubeType] = useState<"video" | "short">("video");
-  const [youtubeMadeForKids, setYoutubeMadeForKids] = useState(false);
+  const [youtubeMadeForKids, setYoutubeMadeForKids] = useState<"" | "yes" | "no">("");
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -136,7 +136,7 @@ export default function MetricoolManager() {
     setMessage("");
     try {
       const media = mediaText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, youtubeMadeForKids } : {}) };
+      const payload = { text: caption.trim(), dateTime, providers: selected, media, brandId: status?.brand?.id || "8979655", ...(selected.includes("youtube") ? { youtubeTitle: youtubeTitle.trim(), youtubeType, youtubeMadeForKids: youtubeMadeForKids === "yes" } : {}) };
       const prepared = await fetch("/api/actions/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -196,12 +196,12 @@ export default function MetricoolManager() {
               <div className="metricool-youtube-fields">
                 <label>Título do vídeo YouTube<input value={youtubeTitle} onChange={event => setYoutubeTitle(event.target.value)} maxLength={100} required placeholder="Título do vídeo" /></label>
                 <label>Formato YouTube<select value={youtubeType} onChange={event => setYoutubeType(event.target.value as "video" | "short")}><option value="video">Vídeo</option><option value="short">Short</option></select></label>
-                <label><input type="checkbox" checked={youtubeMadeForKids} onChange={event => setYoutubeMadeForKids(event.target.checked)} /> Este conteúdo é destinado a crianças</label>
+                <label>Público infantil<select value={youtubeMadeForKids} onChange={event => setYoutubeMadeForKids(event.target.value as "" | "yes" | "no")} required><option value="">Seleciona uma opção</option><option value="yes">Sim, é destinado a crianças</option><option value="no">Não é destinado a crianças</option></select></label>
                 <small>O YouTube exige um vídeo. Usa um URL HTTPS público de um ficheiro de vídeo na secção multimédia.</small>
               </div>
             ) : null}
             <label>Multimédia — URLs HTTPS, um por linha (obrigatório para Instagram, TikTok e YouTube)<textarea value={mediaText} onChange={event => setMediaText(event.target.value)} rows={2} placeholder="https://…" /></label>
-            <button disabled={busy || !caption.trim() || !dateTime || selected.length === 0 || available.length === 0 || (selected.includes("youtube") && !youtubeTitle.trim())}>{busy ? "A agendar…" : "Preparar e agendar publicação"}</button>
+            <button disabled={busy || !caption.trim() || !dateTime || selected.length === 0 || available.length === 0 || (selected.includes("youtube") && (!youtubeTitle.trim() || !youtubeMadeForKids))}>{busy ? "A agendar…" : "Preparar e agendar publicação"}</button>
           </form>
           <div className="calendar-toolbar"><p>Publicações agendadas — próximos 30 dias</p><button type="button" className="secondary" onClick={() => void loadPosts()}>Atualizar planeador</button></div>
           {postsLoading ? <p className="pending">A carregar publicações…</p> : posts.length ? (
