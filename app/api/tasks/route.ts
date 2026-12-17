@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { requireAlexRequest } from "@/lib/alex-auth";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const authError = await requireAlexRequest(request);
+  if (authError) return authError;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
