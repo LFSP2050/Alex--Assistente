@@ -12,7 +12,7 @@ type RescheduleAlert={taskId:string;title:string;previousDue:string;firstDetecte
 const areas=[
   ["◷","Agenda","Compromissos e turnos","Google Calendar"],
   ["✓","Tarefas","Prioridades e tarefas pendentes","Preparado para integrar"],
-  ["€","Finanças","Visão financeira pessoal","Ligação por configurar"],
+  ["€","Finanças","Saldos e movimentos bancários","Open Banking"],
   ["⌂","Casa","Rotinas e automação doméstica","Em preparação"],
   ["✳","Agentes IA","Ferramentas e agentes conectados","Estrutura inicial"],
   ["⚙","Definições","Integrações e preferências","Em preparação"]
@@ -293,6 +293,8 @@ export default function Home(){
       <div className="cards">
         {areas.map(a=><article className="card" key={a[1]}><b>{a[0]}</b><h3>{a[1]}</h3><p>{a[2]}</p><small>•　{a[3]}</small></article>)}
       </div>
+
+      <BankingManager />
 
       <section className="calendar integrations" id="integracoes">
         <div className="eyebrow">CENTRAL DE INTEGRAÇÕES</div>
