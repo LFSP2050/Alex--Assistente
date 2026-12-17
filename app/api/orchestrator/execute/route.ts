@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { createHash } from "node:crypto";
 import { put } from "@vercel/blob";
 import { requireAlexRequest } from "@/lib/alex-auth";
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const body = await request.json();
+    const parsedBody = await readBoundedJson(request, 8192);
+  if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+  const body = parsedBody.data as any;
     if (body?.operation !== "read") {
       return NextResponse.json({ error: "O executor central só permite operações de leitura. As alterações continuam bloqueadas." }, { status: 403 });
     }
