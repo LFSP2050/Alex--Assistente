@@ -38,7 +38,7 @@ function extractJson(value: string): PlannerOutput | null {
 
 /** Plans and validates a multi-agent route. It never executes the plan. */
 export async function POST(request: NextRequest) {
-  const authError = requireAlexRequest(request);
+  const authError = await requireAlexRequest(request);
   if (authError) return authError;
 
   try {
