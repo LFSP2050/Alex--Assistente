@@ -223,3 +223,25 @@ test("JARVIS reservations are isolated between Preview and Production", async ()
   assert.match(paths[1], /\/production\//);
   assert.notEqual(paths[0], paths[1]);
 });
+
+test("run history distinguishes recent active runs from stale interrupted runs", async () => {
+  const ownerHash = hashRunOwner("owner@example.com");
+  const now = Date.now();
+  const recentId = "550e8400-e29b-41d4-a716-446655440127";
+  const staleId = "550e8400-e29b-41d4-a716-446655440128";
+  const records = {
+    recent: { schemaVersion: 1, runId: recentId, ownerHash, eventType: "run.started", capabilityId: "model.chat", agent: "Gemini", occurredAt: new Date(now - 30_000).toISOString() },
+    stale: { schemaVersion: 1, runId: staleId, ownerHash, eventType: "run.started", capabilityId: "research.search", agent: "Firecrawl", occurredAt: new Date(now - 6 * 60_000).toISOString() },
+  };
+  const result = await listRecentRunsWithStore(
+    "owner@example.com",
+    10,
+    async () => [
+      { pathname: "recent", uploadedAt: new Date(now - 30_000) },
+      { pathname: "stale", uploadedAt: new Date(now - 6 * 60_000) },
+    ],
+    async (pathname) => JSON.stringify(records[pathname]),
+  );
+  assert.equal(result.find((run) => run.runId === recentId).status, "running");
+  assert.equal(result.find((run) => run.runId === staleId).status, "interrupted");
+});
