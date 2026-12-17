@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 export async function GET() {
-  const appUrl = (process.env.ALEX_APP_URL || "https://alex-assistente.vercel.app").trim().replace(/\\/+$/, "");
+  const appUrl = (process.env.ALEX_APP_URL || "https://alex-assistente.vercel.app").trim().replace(/\/+$/, "");
   const clientId = process.env.TODOIST_CLIENT_ID?.trim() || `${appUrl}/oauth/client-metadata.json`;
   const redirectUri = process.env.TODOIST_REDIRECT_URI?.trim() || `${appUrl}/api/auth/callback/todoist`;
   return NextResponse.json({
