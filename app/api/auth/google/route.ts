@@ -26,6 +26,6 @@ export async function GET(request: NextRequest) {
     code_challenge_method: "S256",
   }).toString();
   const response = NextResponse.redirect(auth);
-  setOAuthCookie(response, seal({ state, verifier }));
+  setOAuthCookie(response, seal({ state, verifier, createdAt: Date.now() }));
   return response;
 }
