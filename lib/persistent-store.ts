@@ -3,7 +3,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 type D1Statement = {
   bind(...values: unknown[]): D1Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
-  run(): Promise<unknown>;
+  run(): Promise<{ meta?: { changes?: number } }>;
 };
 
 type D1DatabaseLike = {
@@ -26,6 +26,15 @@ export async function readPrivateRecord(key: string): Promise<string | null> {
     .bind(key)
     .first<{ record_value: string }>();
   return typeof row?.record_value === "string" ? row.record_value : null;
+}
+
+/** Inserts a record only if its key is unused; D1 uniqueness makes reservations race-safe. */
+export async function insertPrivateRecordIfAbsent(key: string, value: string): Promise<boolean> {
+  const result = await database()
+    .prepare("INSERT OR IGNORE INTO alex_private_records (record_key, record_value, updated_at) VALUES (?1, ?2, ?3)")
+    .bind(key, value, new Date().toISOString())
+    .run();
+  return result.meta?.changes === 1;
 }
 
 /** Atomically inserts or replaces one private JSON record. */
