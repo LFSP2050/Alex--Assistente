@@ -3,7 +3,7 @@ import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-
 import { getGoogleSession } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
-import { parseMetricoolLocalDateTime } from "@/lib/metricool";
+import { isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 
@@ -63,7 +63,7 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
       (providers.includes("youtube") && typeof input.youtubeMadeForKids !== "boolean") ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
-      media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value)) ||
+      media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value) && isMetricoolMediaCompatible(value, providers as string[])) ||
       (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov)(\?|#|$)/i.test(value))))) return null;
     return { text: postText, dateTime, providers, media, brandId, ...(providers.includes("youtube") ? { youtubeTitle, youtubeType, youtubeMadeForKids } : {}) };
   }
