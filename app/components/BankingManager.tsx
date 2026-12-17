@@ -14,6 +14,7 @@ export default function BankingManager() {
   const [selectedAccount, setSelectedAccount] = useState("");
   const [balances, setBalances] = useState<Balance[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [continuationKey, setContinuationKey] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -73,18 +74,25 @@ export default function BankingManager() {
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao iniciar ligação."); setBusy(false); }
   }
 
-  async function loadAccountData(accountId: string) {
-    setSelectedAccount(accountId); setBalances([]); setTransactions([]); setBusy(true); setError("");
+  async function loadAccountData(accountId: string, nextKey?: string) {
+    const loadingMore = Boolean(nextKey);
+    setSelectedAccount(accountId);
+    if (!loadingMore) { setBalances([]); setTransactions([]); setContinuationKey(null); }
+    setBusy(true); setError("");
     try {
+      const transactionUrl = "/api/banking/enable/accounts/" + encodeURIComponent(accountId) + "/transactions" + (nextKey ? "?continuation_key=" + encodeURIComponent(nextKey) : "");
       const [balanceResponse, transactionResponse] = await Promise.all([
-        fetch("/api/banking/enable/accounts/" + encodeURIComponent(accountId) + "/balances", { cache: "no-store" }),
-        fetch("/api/banking/enable/accounts/" + encodeURIComponent(accountId) + "/transactions", { cache: "no-store" }),
+        loadingMore ? Promise.resolve(null) : fetch("/api/banking/enable/accounts/" + encodeURIComponent(accountId) + "/balances", { cache: "no-store" }),
+        fetch(transactionUrl, { cache: "no-store" }),
       ]);
-      const [balanceData, transactionData] = await Promise.all([balanceResponse.json(), transactionResponse.json()]);
-      if (!balanceResponse.ok) throw new Error(balanceData.error || "Não foi possível consultar os saldos.");
+      const balanceData = balanceResponse ? await balanceResponse.json() : null;
+      const transactionData = await transactionResponse.json();
+      if (balanceResponse && !balanceResponse.ok) throw new Error(balanceData.error || "Não foi possível consultar os saldos.");
       if (!transactionResponse.ok) throw new Error(transactionData.error || "Não foi possível consultar os movimentos.");
-      setBalances(Array.isArray(balanceData.balances) ? balanceData.balances : []);
-      setTransactions(Array.isArray(transactionData.transactions) ? transactionData.transactions : []);
+      if (balanceData) setBalances(Array.isArray(balanceData.balances) ? balanceData.balances : []);
+      const nextTransactions = Array.isArray(transactionData.transactions) ? transactionData.transactions : [];
+      setTransactions(current => loadingMore ? [...current, ...nextTransactions] : nextTransactions);
+      setContinuationKey(typeof transactionData.continuationKey === "string" && transactionData.continuationKey ? transactionData.continuationKey : null);
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao consultar a conta."); }
     finally { setBusy(false); }
   }
@@ -118,12 +126,13 @@ export default function BankingManager() {
       <p className="footnote">A ligação exige autorização no banco. Não introduzas credenciais bancárias no ALEX.</p>
     </> : <>
       <div className="calendar-toolbar"><p>{accounts.length} conta(s) autorizada(s)</p><button type="button" className="secondary" onClick={() => void loadAccounts()} disabled={busy}>Atualizar</button><button type="button" className="danger" onClick={() => void disconnect()} disabled={busy}>Revogar ligação bancária</button></div>
-      <div className="event-form"><label>Conta<select value={selectedAccount} onChange={e => { if (e.target.value) void loadAccountData(e.target.value); else { setSelectedAccount(""); setBalances([]); setTransactions([]); } }}>
+      <div className="event-form"><label>Conta<select value={selectedAccount} onChange={e => { if (e.target.value) void loadAccountData(e.target.value); else { setSelectedAccount(""); setBalances([]); setTransactions([]); setContinuationKey(null); } }}>
         <option value="">Seleciona uma conta</option>
         {accounts.map(account => <option key={account.id} value={account.id}>{account.name} {account.currency ? "· " + account.currency : ""}</option>)}
       </select></label></div>
       {balances.map((balance, index) => <article className="event" key={index}><div><h3>{balance.balance_type || "Saldo"}</h3><p>{balance.reference_date || ""}</p></div><strong>{balance.balance_amount?.amount || "—"} {balance.balance_amount?.currency || ""}</strong></article>)}
       {transactions.length > 0 && <><h3>Movimentos recentes</h3><div className="event-list">{transactions.map((transaction, index) => <article className="event" key={transaction.entry_reference || transaction.transaction_id || index}><div><h3>{transaction.remittance_information?.join(" ") || "Movimento bancário"}</h3><p>{transaction.booking_date || transaction.value_date || "Data não indicada"}</p></div><strong>{transaction.credit_debit_indicator === "DBIT" ? "−" : "+"}{transaction.transaction_amount?.amount || "—"} {transaction.transaction_amount?.currency || ""}</strong></article>)}</div></>}
+      {continuationKey && <button type="button" className="secondary" onClick={() => void loadAccountData(selectedAccount, continuationKey)} disabled={busy}>Carregar mais movimentos</button>}
       {selectedAccount && balances.length === 0 && transactions.length === 0 && !busy && <p className="empty">Não foram devolvidos saldos ou movimentos para esta conta.</p>}
     </>}
     {busy && <p className="pending">A consultar…</p>}
