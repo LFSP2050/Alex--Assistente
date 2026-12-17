@@ -10,6 +10,8 @@ function authError() {
 }
 
 export async function GET(request: NextRequest) {
+  const authError = await requireAlexRequest(request);
+  if (authError) return authError;
   const session = selectGoogleSession(getGoogleSession(request), await getPersistentGoogleSession());
   if (!session) return authError();
   try {
