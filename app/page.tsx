@@ -202,6 +202,16 @@ export default function Home(){
     setConnected(false);setEvents([]);
   }
 
+  async function disconnectTodoist(){
+    setCalendarError("");
+    try{
+      const response=await fetch("/api/auth/todoist/disconnect",{method:"POST"});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"Não foi possível desligar o Todoist.");
+      setTodoistConnected(false);setTodoistTasks([]);setRescheduleAlerts([]);
+    }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao desligar o Todoist.");}
+  }
+
   return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><b>A</b><span>ALEX<small>ASSISTENTE PESSOAL</small></span></div>
@@ -264,7 +274,7 @@ export default function Home(){
 
       <section className="calendar tasks" id="todoist">
         <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
-        <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<span className="connected">● Todoist ligado</span>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
+        <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<div className="event-actions"><span className="connected">● Todoist ligado</span><button type="button" className="secondary" onClick={()=>void disconnectTodoist()}>Desligar Todoist</button></div>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
         <p className="footnote">O Todoist é a base principal das tarefas. O ALEX cruza os prazos com o Google Calendar e, quando uma tarefa fica atrasada, procura um intervalo livre para a reagendar diretamente no Todoist — sem criar eventos duplicados.</p>
         {todoistConnected&&rescheduleAlerts.length>0&&<div className="no-slot-alert" role="alert">
           <div className="no-slot-heading"><strong>É necessária a tua decisão</strong><span>{rescheduleAlerts.length} tarefa(s) sem horário livre</span></div>
