@@ -7,7 +7,8 @@ export type ConfirmableAction =
   | "calendar.delete"
   | "task.create"
   | "task.complete"
-  | "todoist.create";
+  | "todoist.create"
+  | "metricool.post.create";
 
 type ConfirmationClaims = {
   v: 1;
