@@ -159,16 +159,57 @@ export default function Home(){
           const plan=planData.plan;
           const agents=Array.isArray(plan.agents)?plan.agents.map((agent:any)=>agent.name).filter(Boolean):[];
           const steps=Array.isArray(plan.steps)?plan.steps:[];
+          const executionLines:string[]=[];
+          for(const step of steps){
+            if(step.operation!=="read"||step.executionAvailable!==true||step.status!=="ready")continue;
+            try{
+              const executionResponse=await fetch("/api/orchestrator/execute",{
+                method:"POST",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({
+                  agentId:step.agentId,
+                  operation:"read",
+                  taskId:plan.taskId,
+                  taskToken:step.agentId==="firecrawl"?plan.taskToken:undefined,
+                  query:step.agentId==="firecrawl"?step.objective:undefined
+                }),
+                cache:"no-store"
+              });
+              const executionData=await executionResponse.json().catch(()=>({}));
+              if(!executionResponse.ok)throw new Error(executionData.error||"Falha na execução.");
+              if(step.agentId==="google-calendar"){
+                const events=Array.isArray(executionData.events)?executionData.events:[];
+                executionLines.push(`Google Calendar: ${events.length} evento(s) consultado(s).`);
+                for(const event of events.slice(0,8)){
+                  const when=event.start?new Date(event.start).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:event.start.includes("T")?"short":undefined}):"sem data";
+                  executionLines.push(`• ${event.summary} — ${when}`);
+                }
+              }else if(step.agentId==="todoist"){
+                const tasks=Array.isArray(executionData.tasks)?executionData.tasks:[];
+                executionLines.push(`Todoist: ${tasks.length} tarefa(s) consultada(s).`);
+                for(const task of tasks.slice(0,8)){
+                  executionLines.push(`• ${task.content}${task.due?` — prazo: ${task.due}`:""}${task.isCompleted?" (concluída)":""}`);
+                }
+              }else if(step.agentId==="firecrawl"){
+                const results=Array.isArray(executionData.results)?executionData.results:[];
+                executionLines.push(`Firecrawl: ${results.length} resultado(s) de pesquisa; custo estimado ${executionData.credits?.estimated??"não indicado"} crédito(s).`);
+                for(const result of results.slice(0,5))executionLines.push(`• ${result.title}: ${result.url}`);
+              }
+            }catch(executionError){
+              executionLines.push(`${step.agentName||step.agentId}: não foi possível executar a leitura — ${executionError instanceof Error?executionError.message:"erro desconhecido"}`);
+            }
+          }
           const stepLines=steps.map((step:any,index:number)=>
             `${index+1}. ${step.agentName}: ${step.objective} [${step.status}]`
           );
           routingNote=[
-            "Encaminhamento interno preparado pelo ALEX (não executado):",
+            "Encaminhamento interno do ALEX:",
             plan.summary||"Plano preparado.",
             agents.length?`Agentes selecionados: ${agents.join(", ")}.`:"Não foi selecionado nenhum agente.",
             ...stepLines,
-            plan.requiresConfirmation?"Este pedido inclui operações que exigem confirmação.":"",
-            "Estado: planeamento apenas; nenhuma ação externa foi executada."
+            ...executionLines,
+            plan.requiresConfirmation?"As operações de escrita continuam pendentes de confirmação e não foram executadas.":"",
+            executionLines.length?"Estado: operações de leitura executadas; nenhuma alteração externa foi feita.":"Estado: apenas planeamento; não havia passos de leitura executáveis."
           ].filter(Boolean).join("\n");
         }else if(planResponse.status===401){
           routingNote="O encaminhamento automático não ficou disponível porque é necessária uma sessão Google válida. A conversa Gemini continua normalmente.";
