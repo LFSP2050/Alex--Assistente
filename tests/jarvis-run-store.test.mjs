@@ -43,7 +43,7 @@ test("tracked execution writes start and completion events without recording req
     agent: "Firecrawl",
     runId,
     now: () => tick,
-    append: async (event) => { events.push(event); },
+    append: async (_runId, event) => { events.push(event); },
     execute: async () => { tick = 145; return { status: 200, body: "private search content" }; },
   });
   assert.equal(result.status, 200);
