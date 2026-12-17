@@ -38,10 +38,10 @@ export async function POST(request: NextRequest) {
         language: "pt",
       }),
     });
-    if (typeof data?.url !== "string" || !data.url.startsWith("https://")) {
+    let authorizationUrl: URL | null = null;\n    try { authorizationUrl = new URL(data?.url); } catch { authorizationUrl = null; }\n    if (!authorizationUrl || authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "auth.enablebanking.com" || authorizationUrl.username || authorizationUrl.password) {
       return NextResponse.json({ error: "O fornecedor não devolveu um endereço seguro de autorização." }, { status: 502 });
     }
-    const response = NextResponse.json({ url: data.url });
+    const response = NextResponse.json({ url: authorizationUrl.toString() });
     response.cookies.set("alex_enable_banking_oauth", seal({ state, createdAt: Date.now() }), {
       httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
       path: "/api/banking/enable/callback", maxAge: 600,
