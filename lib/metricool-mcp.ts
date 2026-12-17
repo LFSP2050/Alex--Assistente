@@ -127,7 +127,16 @@ async function discoverAuthorizationServer(issuer: string): Promise<OAuthMetadat
   }
   throw new Error("O servidor de autorização Metricool não anunciou endpoints OAuth e registo dinâmico compatíveis.");
 }
-function alexOAuthBaseUrl() {\n  if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";\n  if (process.env.VERCEL_ENV === "preview") {\n    const host = (process.env.VERCEL_URL || "").trim().toLowerCase();\n    if (!host || !/^[a-z0-9.-]+\\.vercel\\.app$/.test(host)) throw new Error("O domínio Preview do ALEX não está disponível para OAuth.");\n    return "https://" + host;\n  }\n  throw new Error("OAuth Metricool requer um domínio HTTPS publicado do ALEX.");\n}\nfunction setOAuthCookie(response: NextResponse, value: string) {
+function alexOAuthBaseUrl() {
+  if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
+  if (process.env.VERCEL_ENV === "preview") {
+    const host = (process.env.VERCEL_URL || "").trim().toLowerCase();
+    if (!host || !/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("O domínio Preview do ALEX não está disponível para OAuth.");
+    return "https://" + host;
+  }
+  throw new Error("OAuth Metricool requer um domínio HTTPS publicado do ALEX.");
+}
+function setOAuthCookie(response: NextResponse, value: string) {
   response.cookies.set(COOKIE, value, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
     path: "/api/auth/callback/metricool", maxAge: 600,
@@ -143,37 +152,47 @@ export function getMetricoolOAuthCookie(request: NextRequest) {
 export async function beginMetricoolOAuth(request: NextRequest, response: NextResponse) {
   const { issuer } = await discoverResourceMetadata();
   const metadata = await discoverAuthorizationServer(issuer);
-  if (!metadata.registration_endpoint) {
-    const method = metadata.client_id_metadata_document_supported ? "Client ID Metadata Documents (CIMD)" : "credenciais OAuth pré-registadas";
-    throw new Error("O servidor OAuth Metricool não anuncia Dynamic Client Registration. O ALEX precisa de implementar " + method + " antes de iniciar a autorização; não foi usado nenhum endpoint inventado.");
+  const baseUrl = alexOAuthBaseUrl();
+  const redirectUri = new URL("/api/auth/callback/metricool", baseUrl).toString();
+  let clientId: string;
+  let clientSecret: string | undefined;
+  let tokenEndpointAuthMethod = "none";
+
+  if (metadata.client_id_metadata_document_supported) {
+    clientId = new URL("/api/oauth/metricool/client-metadata", baseUrl).toString();
+  } else if (metadata.registration_endpoint) {
+    const registrationResponse = await fetch(metadata.registration_endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        client_name: "ALEX — Assistente pessoal",
+        application_type: "web",
+        redirect_uris: [redirectUri],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!registrationResponse.ok) throw new Error("Metricool recusou o registo OAuth do ALEX (" + registrationResponse.status + ").");
+    const registration = await readJson(registrationResponse);
+    if (typeof registration.client_id !== "string") throw new Error("O registo OAuth Metricool não devolveu um client_id válido.");
+    clientId = registration.client_id;
+    clientSecret = typeof registration.client_secret === "string" ? registration.client_secret : undefined;
+    tokenEndpointAuthMethod = typeof registration.token_endpoint_auth_method === "string" ? registration.token_endpoint_auth_method : "none";
+  } else {
+    throw new Error("O servidor OAuth Metricool não anuncia suporte CIMD nem Dynamic Client Registration. É necessária uma credencial OAuth pré-registada; não foi usado nenhum endpoint inventado.");
   }
-  const redirectUri = new URL("/api/auth/callback/metricool", request.nextUrl.origin).toString();
-  const registrationResponse = await fetch(metadata.registration_endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Accept": "application/json" },
-    body: JSON.stringify({
-      client_name: "ALEX — Assistente pessoal",\n      application_type: "web",
-      redirect_uris: [redirectUri],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!registrationResponse.ok) throw new Error("Metricool recusou o registo OAuth do ALEX (" + registrationResponse.status + ").");
-  const registration = await readJson(registrationResponse);
-  if (typeof registration.client_id !== "string") {
-    throw new Error("O registo OAuth Metricool não devolveu um client_id válido.");
-  }
+
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const start: OAuthStart = {
     state, verifier, redirectUri, resource: RESOURCE, metadata,
-    clientId: registration.client_id,
-    ...(typeof registration.client_secret === "string" ? { clientSecret: registration.client_secret } : {}),
-    tokenEndpointAuthMethod: typeof registration.token_endpoint_auth_method === "string" ? registration.token_endpoint_auth_method : "none",
+    clientId,
+    ...(clientSecret ? { clientSecret } : {}),
+    tokenEndpointAuthMethod,
   };
   setOAuthCookie(response, seal(start));
   const authorization = new URL(metadata.authorization_endpoint);
