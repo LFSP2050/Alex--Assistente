@@ -21,7 +21,8 @@ export default function JarvisPage() {
   const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);\n  const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
     const loadVoice = () => {
