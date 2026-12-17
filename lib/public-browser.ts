@@ -54,7 +54,8 @@ export function isPublicIp(address: string): boolean {
     const specialPurpose = groups[0] === 0x2001 && groups[1] <= 0x01ff;
     const documentation = groups[0] === 0x2001 && groups[1] === 0x0db8;
     const sixToFour = groups[0] === 0x2002;
-    return globalUnicast && !specialPurpose && !documentation && !sixToFour;
+    const ipv6Documentation = groups[0] === 0x3fff && groups[1] <= 0x0fff;
+    return globalUnicast && !specialPurpose && !documentation && !sixToFour && !ipv6Documentation;
   }
   return false;
 }
