@@ -97,9 +97,12 @@ export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession = await getPersistentTodoistSession();
-    if (!googleSession || !todoistSession) {
-      console.info("ALEX cross-app rescheduler skipped", { googleConnected: Boolean(googleSession), todoistConnected: Boolean(todoistSession) });
+    if (!googleSession) {
+      console.info("ALEX rescheduler skipped: Google Calendar is not connected.");
       return;
+    }
+    if (!todoistSession) {
+      console.info("ALEX Todoist rescheduling skipped: Todoist is not connected; Google Calendar tasks remain enabled.");
     }
 
     const now = Date.now();
@@ -141,7 +144,9 @@ export const POST = handleSchedule(async () => {
       legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
     }
 
-    const todoist = await loadTodoistTasks(todoistSession);
+    const todoist = todoistSession
+      ? await loadTodoistTasks(todoistSession)
+      : { session: null, tasks: [] as any[] };
     todoistSession = todoist.session;
 
     const overdue = todoist.tasks
@@ -170,7 +175,9 @@ export const POST = handleSchedule(async () => {
       });
     }
 
-    await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    if (todoistSession) {
+      await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    }
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX cross-app task rescheduler completed", {
       calendarEvents: calendar.events.length,
