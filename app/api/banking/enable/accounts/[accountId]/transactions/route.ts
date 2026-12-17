@@ -26,14 +26,21 @@ export async function GET(
 
   const dateFrom = request.nextUrl.searchParams.get("date_from");
   const dateTo = request.nextUrl.searchParams.get("date_to");
+  const continuationKey = request.nextUrl.searchParams.get("continuation_key");
   const datePattern = /^\d{4}-\d{2}-\d{2}$/;
   if ((dateFrom && !datePattern.test(dateFrom)) || (dateTo && !datePattern.test(dateTo))) {
     return NextResponse.json({ error: "Intervalo de datas inválido." }, { status: 400 });
   }
+  if (continuationKey && (continuationKey.length > 4096 || /[\r\n]/.test(continuationKey))) {
+    return NextResponse.json({ error: "Chave de paginação inválida." }, { status: 400 });
+  }
 
   const query = new URLSearchParams();
-  if (dateFrom) query.set("date_from", dateFrom);
-  if (dateTo) query.set("date_to", dateTo);
+  if (continuationKey) query.set("continuation_key", continuationKey);
+  else {
+    if (dateFrom) query.set("date_from", dateFrom);
+    if (dateTo) query.set("date_to", dateTo);
+  }
   try {
     const suffix = query.size ? "?" + query.toString() : "";
     const data = await enableBankingFetch("/accounts/" + encodeURIComponent(accountId) + "/transactions" + suffix);
