@@ -53,14 +53,18 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   if (action === "metricool.post.create") {
     const postText = text(input.text, 5_000);
     const dateTime = typeof input.dateTime === "string" && Number.isFinite(parseMetricoolLocalDateTime(input.dateTime)) ? input.dateTime : "";
-    const allowed = new Set(["facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky"]);
+    const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "threads", "bluesky"]);
     const brandId = typeof input.brandId === "string" && /^\d+$/.test(input.brandId) ? input.brandId : "8979655";
     const providers = Array.isArray(input.providers) ? input.providers : [];
     const media = Array.isArray(input.media) ? input.media : [];
+    const youtubeTitle = text(input.youtubeTitle, 100);
+    const youtubeType = input.youtubeType === "short" ? "short" : "video";
+    const youtubeMadeForKids = input.youtubeMadeForKids === true;
     if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
-      media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value))) return null;
-    return { text: postText, dateTime, providers, media, brandId };
+      media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value)) ||
+      (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(value))))) return null;
+    return { text: postText, dateTime, providers, media, brandId, ...(providers.includes("youtube") ? { youtubeTitle, youtubeType, youtubeMadeForKids } : {}) };
   }
   if (action === "todoist.create") {
     const content = text(input.content, 500);
@@ -81,7 +85,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
-    case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
+    case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
 
