@@ -269,6 +269,19 @@ export async function completeMetricoolOAuth(code: string, state: string, start:
   await saveMetricoolMcpSession(session);
   return session;
 }
+const refreshesInFlight = new Map<string, Promise<MetricoolMcpSession>>();
+
+async function readFreshSessionAfterConflict(owner: string): Promise<MetricoolMcpSession | null> {
+  // Blob metadata can briefly lag a conditional write. Re-read before
+  // reporting a conflict; never fall back to the token we just rotated.
+  for (const delay of [0, 100, 250, 500, 900]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const latest = await readStoredSession(owner);
+    if (latest && latest.session.expiresAt > Date.now() + 60_000) return latest.session;
+  }
+  return null;
+}
+
 async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSession> {
   const current = snapshot.session;
   if (!current.refreshToken) throw new Error("A autorização Metricool expirou. Liga novamente a conta.");
@@ -298,9 +311,9 @@ async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSe
       access: "private", addRandomSuffix: false, allowOverwrite: true, ifMatch: snapshot.etag, contentType: "application/json",
     });
   } catch {
-    const latest = await readStoredSession(current.owner);
-    if (latest && latest.session.expiresAt > Date.now() + 60_000) return latest.session;
-    throw new Error("A ligação Metricool mudou durante a renovação. Tenta novamente.");
+    const latest = await readFreshSessionAfterConflict(current.owner);
+    if (latest) return latest;
+    throw new Error("A renovação Metricool entrou em conflito e a sessão atualizada ainda não ficou disponível. Tenta atualizar novamente; não é necessário desligar a conta.");
   }
   return next;
 }
@@ -308,7 +321,19 @@ async function getValidSession(owner: string) {
   const snapshot = await readStoredSession(owner);
   if (!snapshot) throw new Error("Metricool ainda não está ligado ao website ALEX.");
   if (snapshot.session.expiresAt > Date.now() + 60_000) return snapshot.session;
-  return refreshSession(snapshot);
+
+  // Coalesce refreshes within this serverless instance to avoid rotating
+  // the same refresh token from parallel status and scheduler requests.
+  const active = refreshesInFlight.get(owner);
+  if (active) return active;
+
+  const pending = refreshSession(snapshot);
+  refreshesInFlight.set(owner, pending);
+  try {
+    return await pending;
+  } finally {
+    if (refreshesInFlight.get(owner) === pending) refreshesInFlight.delete(owner);
+  }
 }
 type RpcResponse = { result?: Record<string, unknown>; error?: { message?: string; code?: number } };
 function parseRpc(text: string): RpcResponse {
