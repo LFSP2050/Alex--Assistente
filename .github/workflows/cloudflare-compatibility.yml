@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx opennextjs-cloudflare preview --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret --var ALEX_APP_URL:https://alex-smoke.example --var GOOGLE_CLIENT_ID:alex-smoke-client --var GOOGLE_CLIENT_SECRET:local-smoke-secret --var AUTH_SECRET:local-smoke-auth-secret-at-least-32-chars --var ALEX_OWNER_EMAIL:owner@example.test > /tmp/alex-cloudflare-preview.log 2>&1 &
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 --var CRON_SECRET:local-cloudflare-smoke-secret --var ALEX_APP_URL:https://alex-smoke.example --var GOOGLE_CLIENT_ID:alex-smoke-client --var GOOGLE_CLIENT_SECRET:local-smoke-secret --var AUTH_SECRET:local-smoke-auth-secret-at-least-32-chars --var ALEX_OWNER_EMAIL:owner@example.test > /tmp/alex-cloudflare-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
