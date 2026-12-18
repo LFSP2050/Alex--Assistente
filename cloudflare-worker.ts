@@ -9,11 +9,19 @@ type WorkerEnv = {
   ALEX_DB?: D1Database;
   CRON_SECRET?: string;
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
+  ALEX_APP_URL?: string;
+  CLOUDFLARE_AI_ENABLED?: string;
+  CLOUDFLARE_AI_MODEL?: string;
 };
 
 function configureRuntime(env: WorkerEnv) {
   if (!env.ALEX_DB) throw new Error("ALEX_DB binding is required; refusing to serve requests without persistent storage.");
   configureD1PrivateStore(env.ALEX_DB);
+  // OpenNext exposes Worker secrets through process.env, but plain Wrangler vars
+  // are only guaranteed on env. Mirror the small, non-secret runtime settings.
+  if (env.ALEX_APP_URL) process.env.ALEX_APP_URL = env.ALEX_APP_URL;
+  if (env.CLOUDFLARE_AI_ENABLED) process.env.CLOUDFLARE_AI_ENABLED = env.CLOUDFLARE_AI_ENABLED;
+  if (env.CLOUDFLARE_AI_MODEL) process.env.CLOUDFLARE_AI_MODEL = env.CLOUDFLARE_AI_MODEL;
 }
 
 export default {
