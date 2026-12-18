@@ -34,4 +34,5 @@ test("Cloudflare runtime requires and exposes the configured D1 binding", async 
   assert.equal((await store.read("runtime/check"))?.version, 2);
   assert.equal(await store.delete("runtime/check", 1), false);
   assert.equal(await store.delete("runtime/check", 2), true);
+  assert.equal(await store.delete("runtime/missing"), false);
 });
