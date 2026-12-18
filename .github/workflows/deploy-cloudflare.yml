@@ -274,7 +274,7 @@ jobs:
           }
           const agentsResponse = results["/api/agents"];
           if (agentsResponse.status !== 200) throw new Error("Live agent API returned HTTP " + agentsResponse.status);
-          const agents = JSON.parse(agentsResponse.body);
+          const agents = await (await fetch(base + "/api/agents")).json();
           if (!Array.isArray(agents.agents) || !agents.agents.some(agent => agent?.id === "alex-core")) throw new Error("Live agent API is missing the ALEX core agent.");
           const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata");
           const metricool = await metricoolResponse.json();
