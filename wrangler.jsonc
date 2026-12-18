@@ -1,9 +1,11 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "alex-assistente-app",
+  "name": "alex-assistente-metricool",
   "main": "cloudflare-worker.ts",
   "compatibility_date": "2026-12-18",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -11,13 +13,16 @@
   "d1_databases": [
     {
       "binding": "ALEX_DB",
-      "database_name": "alex-assistente-app",
+      "database_name": "alex-assistente-metricool",
       "database_id": "00000000-0000-0000-0000-000000000001",
       "migrations_dir": "migrations"
     }
   ],
   "triggers": {
-    "crons": ["*/30 * * * *", "*/15 * * * *"]
+    "crons": [
+      "*/30 * * * *",
+      "*/15 * * * *"
+    ]
   },
   "observability": {
     "enabled": true
