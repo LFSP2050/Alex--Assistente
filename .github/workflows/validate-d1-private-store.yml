@@ -1,0 +1,27 @@
+name: Validate D1 private store
+
+on:
+  push:
+    branches:
+      - cloudflare/metricool-port
+  pull_request:
+    paths:
+      - "lib/d1-private-store.ts"
+      - "tests/d1-private-store.test.mjs"
+      - "migrations/**"
+      - ".github/workflows/validate-d1-private-store.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  d1-private-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run D1 store contract tests
+        run: node --experimental-strip-types --test tests/d1-private-store.test.mjs
