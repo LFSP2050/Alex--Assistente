@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - cloudflare/metricool-port
+      - cloudflare/metricool-staging
   pull_request:
     paths:
       - "app/**"
@@ -20,7 +20,7 @@ on:
       - ".github/workflows/validate-cloudflare-port.yml"
 
 concurrency:
-  group: cloudflare-port-validation
+  group: cloudflare-metricool-staging-validation
   cancel-in-progress: true
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
       - name: Build Cloudflare Worker adapter
         run: npx opennextjs-cloudflare build
       - name: Apply D1 migrations to a local database
-        run: npx wrangler d1 migrations apply alex-assistente-app --local --force
+        run: npx wrangler d1 migrations apply alex-assistente-metricool-staging --local --force
       - name: Smoke test the local Cloudflare Worker and D1 binding
         shell: bash
         run: |
