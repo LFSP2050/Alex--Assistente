@@ -2,8 +2,8 @@
 import handler from "./.open-next/worker.js";
 import { configureD1PrivateStore } from "./lib/d1-runtime.ts";
 import type { D1Database } from "./lib/d1-private-store.ts";
-import { runScheduledReminders } from "./app/api/cron/reminders/route.ts";
-import { runScheduledReschedule } from "./app/api/cron/reschedule/route.ts";
+import { runScheduledReminders } from "./lib/cron-reminders.ts";
+import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
