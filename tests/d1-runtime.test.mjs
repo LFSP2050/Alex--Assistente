@@ -28,5 +28,10 @@ test("Cloudflare runtime requires and exposes the configured D1 binding", async 
   const store = getD1PrivateStore();
   assert.ok(store);
   assert.equal(await store.createOnly("runtime/check", "ready"), true);
-  assert.equal((await store.read("runtime/check"))?.value, "ready");
+  const first = await store.read("runtime/check");
+  assert.equal(first?.value, "ready");
+  assert.equal(await store.compareAndSwap("runtime/check", first?.version ?? null, "updated"), true);
+  assert.equal((await store.read("runtime/check"))?.version, 2);
+  assert.equal(await store.delete("runtime/check", 1), false);
+  assert.equal(await store.delete("runtime/check", 2), true);
 });
