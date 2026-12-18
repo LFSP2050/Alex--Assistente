@@ -255,7 +255,7 @@ jobs:
         run: |
           {
             echo "## ALEX Cloudflare Free deployment"
-            echo "- Worker deployment command completed."
+            echo "- Worker deployment command completed for the isolated Metricool instance."
             echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
             echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
