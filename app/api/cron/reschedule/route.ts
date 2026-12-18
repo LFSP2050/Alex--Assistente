@@ -91,7 +91,7 @@ async function loadTodoistTasks(initial: any) {
   return { session, tasks };
 }
 
-export const POST = handleSchedule(async () => {
+export async function runScheduledReschedule() {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession: Awaited<ReturnType<typeof getPersistentTodoistSession>> = null;
@@ -210,4 +210,6 @@ export const POST = handleSchedule(async () => {
     console.error("ALEX task rescheduler failed", error);
     throw error;
   }
-});
+}
+
+export const POST = handleSchedule(async () => runScheduledReschedule());

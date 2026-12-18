@@ -42,7 +42,7 @@ async function loadTasks(initial: any) {
   return { session, tasks };
 }
 
-export const POST = handleSchedule(async () => {
+export async function runScheduledReminders() {
   try {
     let googleSession = await getPersistentGoogleSession();
     if (!googleSession) {
@@ -72,4 +72,6 @@ export const POST = handleSchedule(async () => {
     console.error("ALEX automatic push reminders failed", error);
     throw error;
   }
-});
+}
+
+export const POST = handleSchedule(async () => runScheduledReminders());

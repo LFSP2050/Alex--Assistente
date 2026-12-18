@@ -2,6 +2,8 @@
 import handler from "./.open-next/worker.js";
 import { configureD1PrivateStore } from "./lib/d1-runtime.ts";
 import type { D1Database } from "./lib/d1-private-store.ts";
+import { runScheduledReminders } from "./app/api/cron/reminders/route.ts";
+import { runScheduledReschedule } from "./app/api/cron/reschedule/route.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -19,30 +21,27 @@ export default {
     return handler.fetch(request, env, ctx);
   },
 
-  async scheduled(controller: any, env: WorkerEnv, ctx: any) {
+  async scheduled(controller: any, env: WorkerEnv) {
     configureRuntime(env);
     if (!env.CRON_SECRET) {
       console.error("ALEX cron skipped: CRON_SECRET is not configured.");
       return;
     }
-    const path = controller.cron === "*/15 * * * *"
-      ? "/api/cron/reminders"
+    const job = controller.cron === "*/15 * * * *"
+      ? runScheduledReminders
       : controller.cron === "*/30 * * * *"
-        ? "/api/cron/reschedule"
+        ? runScheduledReschedule
         : null;
-    if (!path) {
+    if (!job) {
       console.error("ALEX cron skipped: unknown schedule", controller.cron);
       return;
     }
-    const request = new Request("https://alex-assistente-app.internal" + path, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${env.CRON_SECRET}`,
-        "x-alex-cron": controller.cron,
-      },
-    });
-    const response = await handler.fetch(request, env, ctx);
-    if (!response.ok) console.error("ALEX cron invocation failed", response.status, await response.text());
-    else console.info("ALEX cron invocation completed", await response.text());
+    try {
+      await job();
+      console.info("ALEX cron completed", controller.cron);
+    } catch (error) {
+      console.error("ALEX cron failed", controller.cron, error);
+      throw error;
+    }
   },
 };
