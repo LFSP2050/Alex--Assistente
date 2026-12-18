@@ -16,7 +16,7 @@ export type PrivateRecord = {
 };
 
 function assertKey(key: string) {
-  if (typeof key !== "string" || key.length < 1 || key.length > 512 || key.includes("\\0")) {
+  if (typeof key !== "string" || key.length < 1 || key.length > 512 || key.includes(String.fromCharCode(0))) {
     throw new Error("Invalid private record key.");
   }
 }
@@ -104,7 +104,7 @@ export function createD1PrivateStore(db: D1Database) {
     },
 
     async listPrefix(prefix: string, limit = 100, afterKey?: string): Promise<PrivateRecord[]> {
-      if (typeof prefix !== "string" || prefix.length > 512 || prefix.includes("\\0")) throw new Error("Invalid private record prefix.");
+      if (typeof prefix !== "string" || prefix.length > 512 || prefix.includes(String.fromCharCode(0))) throw new Error("Invalid private record prefix.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Invalid private record page size.");
       const statement = afterKey
         ? db.prepare("SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE substr(record_key, 1, length(?1)) = ?1 AND record_key > ?2 ORDER BY record_key ASC LIMIT ?3").bind(prefix, afterKey, limit)
