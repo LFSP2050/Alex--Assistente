@@ -8,6 +8,7 @@ import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 type WorkerEnv = {
   ALEX_DB?: D1Database;
   CRON_SECRET?: string;
+  AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
 };
 
 function configureRuntime(env: WorkerEnv) {
