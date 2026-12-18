@@ -110,7 +110,7 @@ jobs:
             if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
               throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
             }
-            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(selected.ALEX_OWNER_EMAIL)) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(selected.ALEX_OWNER_EMAIL)) {
               throw new Error("The configured ALEX owner email is invalid.");
             }
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
@@ -118,7 +118,7 @@ jobs:
             selected.ALEX_OWNER_EMAIL = selected.ALEX_OWNER_EMAIL;
             selected.ALEX_ALLOWED_GOOGLE_EMAIL = selected.ALEX_OWNER_EMAIL;
             for (const [key, value] of Object.entries(selected)) {
-              if (/[\\r\\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
+              if (/[\r\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
               console.log(`::add-mask::${value}`);
               fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
               console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
