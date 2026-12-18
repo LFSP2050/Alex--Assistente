@@ -147,7 +147,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar marcas e redes ligadas", "consultar analíticas", "consultar publicações agendadas", "criar e editar publicações agendadas com confirmação"],
     permissions: "write_with_confirmation_and_scheduled",
     endpoint: "/api/metricool/status",
-    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados em Vercel Blob privado, separados entre Preview e Production. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
+    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados na base D1 privada e isolada do Worker Cloudflare. A ligação requer nova autorização nesta instalação. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
   },
   {
     id: "home-assistant",
