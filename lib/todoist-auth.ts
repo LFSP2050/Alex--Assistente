@@ -242,7 +242,7 @@ export async function getPersistentTodoistSession(): Promise<TodoistSession | nu
 }
 
 export async function removePersistentTodoistSession() {
-  if (process.env.VERCEL_ENV !== "production") return;
+  if (!isPersistentRuntime()) return;
   await transitionPersistentState(current => ({
     version: 2, status: "revoked", generation: (current?.state.generation || 0) + 1,
     updatedAt: new Date().toISOString(),
@@ -282,7 +282,7 @@ export async function getValidTodoistSession(session: TodoistSession): Promise<T
   const persistent = isPersistentRuntime();
   const snapshot = persistent ? await readPersistentState() : undefined;
   let current = session;
-  if (isPersistentRuntime()) {
+  if (persistent) {
     const persisted = snapshot ? sessionFromState(snapshot.state) : null;
     if (!snapshot || snapshot.state.status !== "connected" || !persisted ||
         persisted.owner_email.toLowerCase() !== session.owner_email.toLowerCase()) {
@@ -303,9 +303,10 @@ async function sendTodoistRequest(session: TodoistSession, path: string, init?: 
 }
 
 export async function todoistRequest(session: TodoistSession, path: string, init?: RequestInit) {
+  const persistent = isPersistentRuntime();
   let current = session;
   let snapshot: StateSnapshot | undefined;
-  if (isPersistentRuntime()) {
+  if (persistent) {
     snapshot = await readPersistentState() || undefined;
     if (!snapshot || snapshot.state.status !== "connected") {
       throw new Error("A ligação Todoist está desligada. Volta a autorizar a conta para continuar.");
