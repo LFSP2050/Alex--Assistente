@@ -14,7 +14,7 @@ function configureRuntime(env: WorkerEnv) {
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
+  async fetch(request: Request, env: WorkerEnv, ctx: any) {
     configureRuntime(env);
     return handler.fetch(request, env, ctx);
   },
