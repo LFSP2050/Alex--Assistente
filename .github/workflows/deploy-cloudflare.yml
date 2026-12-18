@@ -79,8 +79,8 @@ jobs:
           const project = process.env.VERCEL_PROJECT_ID;
           const team = process.env.VERCEL_TEAM_ID;
           const token = process.env.VERCEL_TOKEN;
-          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_OWNER_EMAIL", "GEMINI_API_KEY"];
-          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_OWNER_EMAIL"];
+          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           async function getJson(url) {
             const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}.`);
@@ -179,8 +179,8 @@ jobs:
           trap 'rm -f "$SECRETS_FILE"' EXIT
           node <<'NODE'
           const fs = require("node:fs");
-          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY"];
-          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           const secrets = {};
           for (const key of required) {
             const value = process.env[key];
