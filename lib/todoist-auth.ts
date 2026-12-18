@@ -28,7 +28,7 @@ const SESSION_COOKIE = "alex_todoist_session";
 const BLOB = "alex/private/todoist-session.json";
 const LEGACY_APP_URL = "https://alex-assistente.vercel.app";
 function appBaseUrl() {
-  const raw = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim().replace(/\\/+$/, "");
+  const raw = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim();
   let parsed: URL;
   try { parsed = new URL(raw); } catch { throw new Error("ALEX_APP_URL não é um URL válido."); }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
