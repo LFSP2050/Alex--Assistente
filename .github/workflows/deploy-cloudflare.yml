@@ -28,10 +28,15 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ALEX_APP_URL: ""
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
-      VERCEL_TEAM_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
+      AUTH_SECRET: ${{ secrets.ALEX_CLOUDFLARE_AUTH_SECRET }}
+      CRON_SECRET: ${{ secrets.ALEX_CLOUDFLARE_CRON_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.ALEX_CLOUDFLARE_GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.ALEX_CLOUDFLARE_GOOGLE_CLIENT_SECRET }}
+      ALEX_OWNER_EMAIL: ${{ secrets.ALEX_CLOUDFLARE_OWNER_EMAIL }}
+      ALEX_ALLOWED_GOOGLE_EMAIL: ${{ secrets.ALEX_CLOUDFLARE_OWNER_EMAIL }}
+      VAPID_PUBLIC_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.ALEX_CLOUDFLARE_VAPID_SUBJECT }}
     steps:
       - name: Checkout isolated prototype
         uses: actions/checkout@v4
@@ -42,10 +47,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN VERCEL_TOKEN; do
-            if [ -z "${!name:-}" ]; then echo "Missing required GitHub secret: $name"; exit 1; fi
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN AUTH_SECRET CRON_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ALEX_OWNER_EMAIL VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub secret or variable: $name"; exit 1; fi
           done
-          echo "Cloudflare and Vercel credentials present; secret values are not printed."
+          if [ "${#AUTH_SECRET}" -lt 32 ] || [ "${#CRON_SECRET}" -lt 32 ]; then
+            echo "AUTH_SECRET and CRON_SECRET must each contain at least 32 characters."; exit 1
+          fi
+          echo "Isolated Cloudflare credentials present; no Vercel credentials are requested or read."
 
       - name: Discover Cloudflare workers.dev subdomain
         shell: bash
@@ -102,90 +110,6 @@ jobs:
           curl --silent --show-error --fail --get --data-urlencode "cron=*/15 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reminders-cron.json
           curl --silent --show-error --fail --get --data-urlencode "cron=*/30 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reschedule-cron.json
           node -e 'const fs=require("node:fs"); for(const file of ["/tmp/alex-reminders-cron.json","/tmp/alex-reschedule-cron.json"]){const result=JSON.parse(fs.readFileSync(file,"utf8"));if(result.outcome!=="ok")throw new Error("Scheduled handler failed: "+file+" "+JSON.stringify(result));} console.log("Both scheduled handlers passed against local D1.");'
-
-      - name: Retrieve application credentials from Vercel securely
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'NODE'
-          const fs = require("node:fs");
-          const project = process.env.VERCEL_PROJECT_ID;
-          const team = process.env.VERCEL_TEAM_ID;
-          const token = process.env.VERCEL_TOKEN;
-          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_OWNER_EMAIL"];
-          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY", "ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
-          async function getJson(url) {
-            const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-            if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}.`);
-            return response.json();
-          }
-          (async () => {
-            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?decrypt=true&teamId=${team}`);
-            const envs = list.envs || list;
-            if (!Array.isArray(envs)) throw new Error("Unexpected Vercel environment response.");
-            const selected = {};
-            for (const key of [...required, ...optional]) {
-              const matches = envs.filter(x => x.key === key && (x.target || []).includes(key === "ALEX_OWNER_EMAIL" ? "preview" : "production") && (key !== "ALEX_OWNER_EMAIL" || x.gitBranch === "fix/orchestration-cost-consent"));
-              const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-              if (!item) continue;
-              const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?decrypt=true&teamId=${team}`);
-              const detailValue = detail.value || detail.env?.value || "";
-              const listValue = item.value || "";
-              if (key === "ALEX_OWNER_EMAIL") {
-                const shape = value => ({
-                  type: typeof value,
-                  length: typeof value === "string" ? value.length : 0,
-                  hasAt: typeof value === "string" && value.includes("@"),
-                  hasDomainDot: typeof value === "string" && value.split("@")[1]?.includes(".") === true
-                });
-                console.log("Owner email source metadata (values hidden):", JSON.stringify({
-                  listType: item.type, listDecrypted: item.decrypted, listValue: shape(listValue),
-                  detailType: detail.type, detailDecrypted: detail.decrypted, detailValue: shape(detailValue)
-                }));
-              }
-              const value = detailValue || listValue;
-              if (value) selected[key] = value;
-            }
-            if (!selected.GEMINI_API_KEY && process.env.GEMINI_API_KEY) selected.GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-            for (const key of required) {
-              if (!selected[key]) throw new Error(`Required credential missing or unreadable: ${key}`);
-            }
-            if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
-              throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
-            }
-            let ownerEmail = String(selected.ALEX_OWNER_EMAIL).trim();
-            if ((ownerEmail.startsWith('"') && ownerEmail.endsWith('"')) || (ownerEmail.startsWith("'") && ownerEmail.endsWith("'"))) {
-              ownerEmail = ownerEmail.slice(1, -1).trim();
-            }
-            const atIndex = ownerEmail.indexOf("@");
-            const domain = atIndex >= 0 ? ownerEmail.slice(atIndex + 1) : "";
-            const ownerEmailValid = atIndex > 0 && atIndex === ownerEmail.lastIndexOf("@") &&
-              domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".") &&
-              ![...ownerEmail].some(character => character.charCodeAt(0) <= 32);
-            console.log("Owner identity metadata (value hidden):", JSON.stringify({
-              type: typeof selected.ALEX_OWNER_EMAIL,
-              length: ownerEmail.length,
-              atCount: (ownerEmail.match(/@/g) || []).length,
-              domainHasDot: domain.includes("."),
-              hasOuterWhitespace: String(selected.ALEX_OWNER_EMAIL) !== String(selected.ALEX_OWNER_EMAIL).trim(),
-              wrappedInQuotes: (ownerEmail.startsWith('"') && ownerEmail.endsWith('"')) || (ownerEmail.startsWith("'") && ownerEmail.endsWith("'"))
-            }));
-            if (!ownerEmailValid) throw new Error("The configured ALEX owner email is invalid.");
-            selected.ALEX_OWNER_EMAIL = ownerEmail.toLowerCase();
-            if (selected.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY) selected.VAPID_PUBLIC_KEY = selected.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY;
-            if (selected.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY) selected.VAPID_PRIVATE_KEY = selected.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY;
-            selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
-            selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
-            selected.ALEX_OWNER_EMAIL = selected.ALEX_OWNER_EMAIL;
-            selected.ALEX_ALLOWED_GOOGLE_EMAIL = selected.ALEX_OWNER_EMAIL;
-            for (const [key, value] of Object.entries(selected)) {
-              if (value.includes("\r") || value.includes("\n")) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
-              console.log(`::add-mask::${value}`);
-              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
-              console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
-            }
-          })().catch(error => { console.error(error.message); process.exit(1); });
-          NODE
 
       - name: Find or create EU D1 database and bind it
         shell: bash
