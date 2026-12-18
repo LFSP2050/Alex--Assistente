@@ -1,20 +1,6 @@
 name: Deploy ALEX to Cloudflare Free
 
 on:
-  push:
-    branches:
-      - cloudflare/opennext-prototype
-    paths:
-      - ".github/workflows/deploy-cloudflare.yml"
-      - "app/**"
-      - "lib/**"
-      - "components/**"
-      - "migrations/**"
-      - "cloudflare-worker.ts"
-      - "wrangler.jsonc"
-      - "open-next.config.ts"
-      - "package.json"
-      - "package-lock.json"
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -32,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && (github.event_name == 'push' || inputs.confirm_deploy == true)
+    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && inputs.confirm_deploy == true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -92,8 +78,8 @@ jobs:
           const project = process.env.VERCEL_PROJECT_ID;
           const team = process.env.VERCEL_TEAM_ID;
           const token = process.env.VERCEL_TOKEN;
-          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_ALLOWED_GOOGLE_EMAIL"];
-          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_ALLOWED_GOOGLE_EMAIL", "GEMINI_API_KEY"];
+          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           async function getJson(url) {
             const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}.`);
@@ -108,8 +94,7 @@ jobs:
               const matches = envs.filter(x => x.key === key && (x.target || []).includes("production"));
               const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
               if (!item) continue;
-              // Read the individual variable endpoint so encrypted values are decrypted.
-              const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?teamId=${team}`);
+              const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?decrypt=true&teamId=${team}`);
               const value = item.value || detail.value || detail.env?.value || "";
               if (value) selected[key] = value;
             }
@@ -119,16 +104,16 @@ jobs:
             if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
               throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
             }
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(selected.ALEX_ALLOWED_GOOGLE_EMAIL)) {
+            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(selected.ALEX_ALLOWED_GOOGLE_EMAIL)) {
               throw new Error("The configured ALEX owner email is invalid.");
             }
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
             selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
             selected.ALEX_OWNER_EMAIL = selected.ALEX_ALLOWED_GOOGLE_EMAIL;
             for (const [key, value] of Object.entries(selected)) {
-              if (/[\r\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
+              if (/[\\r\\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
               console.log(`::add-mask::${value}`);
-              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
+              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\\n`);
               console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
             }
           })().catch(error => { console.error(error.message); process.exit(1); });
@@ -177,7 +162,7 @@ jobs:
             db.database_id=process.env.DB_ID;
             c.workers_dev=true;
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
-            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
+            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");
           '
           echo "EU D1 database found or created and bound (identifier hidden)."
 
@@ -192,8 +177,8 @@ jobs:
           trap 'rm -f "$SECRETS_FILE"' EXIT
           node <<'NODE'
           const fs = require("node:fs");
-          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
-          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY"];
+          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           const secrets = {};
           for (const key of required) {
             const value = process.env[key];
