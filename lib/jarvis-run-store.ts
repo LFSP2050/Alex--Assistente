@@ -41,7 +41,7 @@ export function createJarvisRunId() {
 
 function environmentScope(environment: string | undefined) {
   const scopedEnvironment = environment || process.env.VERCEL_ENV;
-  if (scopedEnvironment === "production" || scopedEnvironment === "preview") return scopedEnvironment;
+  if (scopedEnvironment === "production" || scopedEnvironment === "preview" || scopedEnvironment === "cloudflare") return scopedEnvironment;
   return "development";
 }
 
@@ -211,11 +211,11 @@ export async function listRecentRunsWithStore(
   readEvent: (pathname: string) => Promise<string>,
   listReservations?: (prefix: string, maxItems: number) => Promise<Array<{ pathname: string; uploadedAt: string | Date }>>,
   readReservation?: (pathname: string) => Promise<string>,
-  options: { now?: number; reservationLookbackMs?: number } = {},
+  options: { now?: number; reservationLookbackMs?: number; environment?: string } = {},
 ): Promise<RunSummary[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid run history limit.");
   const ownerHash = hashRunOwner(owner);
-  const environment = environmentScope(process.env.VERCEL_ENV);
+  const environment = environmentScope(options.environment || process.env.VERCEL_ENV);
   const prefix = "alex/private/jarvis/runs/" + environment + "/" + ownerHash + "/";
   const items = await listEvents(prefix, 5_000);
   const uploadedAtMs = (value: string | Date) => value instanceof Date ? value.getTime() : Date.parse(value);
