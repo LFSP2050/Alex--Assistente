@@ -35,7 +35,7 @@ jobs:
       - name: Install application dependencies
         run: npm ci --no-audit --no-fund
       - name: Install isolated Cloudflare build tools
-        run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.1 wrangler@4.176.0
+        run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.0 wrangler@4.176.0
       - name: Run application and D1 contract tests
         run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Build Next.js application
