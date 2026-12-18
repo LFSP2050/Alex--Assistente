@@ -126,7 +126,21 @@ jobs:
               const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
               if (!item) continue;
               const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?decrypt=true&teamId=${team}`);
-              const value = item.value || detail.value || detail.env?.value || "";
+              const detailValue = detail.value || detail.env?.value || "";
+              const listValue = item.value || "";
+              if (key === "ALEX_OWNER_EMAIL") {
+                const shape = value => ({
+                  type: typeof value,
+                  length: typeof value === "string" ? value.length : 0,
+                  hasAt: typeof value === "string" && value.includes("@"),
+                  hasDomainDot: typeof value === "string" && value.split("@")[1]?.includes(".") === true
+                });
+                console.log("Owner email source metadata (values hidden):", JSON.stringify({
+                  listType: item.type, listDecrypted: item.decrypted, listValue: shape(listValue),
+                  detailType: detail.type, detailDecrypted: detail.decrypted, detailValue: shape(detailValue)
+                }));
+              }
+              const value = detailValue || listValue;
               if (value) selected[key] = value;
             }
             if (!selected.GEMINI_API_KEY && process.env.GEMINI_API_KEY) selected.GEMINI_API_KEY = process.env.GEMINI_API_KEY;
