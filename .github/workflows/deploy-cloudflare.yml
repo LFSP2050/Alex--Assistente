@@ -1,6 +1,9 @@
 name: Deploy ALEX to Cloudflare Free — Metricool port
 
 on:
+  push:
+    branches:
+      - cloudflare/metricool-port
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -18,7 +21,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/metricool-port' && inputs.confirm_deploy == true
+    if: github.ref == 'refs/heads/cloudflare/metricool-port' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-isolated-metricool]')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -73,6 +76,29 @@ jobs:
         run: |
           node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
           npm audit --audit-level=high
+
+      - name: Apply D1 migrations to a local database
+        run: npx wrangler d1 migrations apply alex-assistente-metricool --local --force
+
+      - name: Smoke test local Worker and scheduled handlers before remote deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'CRON_SECRET=local-test-secret\n' > .dev.vars
+          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/api/agents -o /tmp/alex-agents.json; then READY=1; break; fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/alex-wrangler.log; exit 1; fi
+          curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
+          node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if(!Array.isArray(agents)||!agents.some(agent=>agent?.id==="alex-core")) throw new Error("ALEX core agent missing"); console.log("Worker homepage and agent API passed; "+agents.length+" agents available.");'
+          curl --silent --show-error --fail --get --data-urlencode "cron=*/15 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reminders-cron.json
+          curl --silent --show-error --fail --get --data-urlencode "cron=*/30 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reschedule-cron.json
+          node -e 'const fs=require("node:fs"); for(const file of ["/tmp/alex-reminders-cron.json","/tmp/alex-reschedule-cron.json"]){const result=JSON.parse(fs.readFileSync(file,"utf8"));if(result.outcome!=="ok")throw new Error("Scheduled handler failed: "+file+" "+JSON.stringify(result));} console.log("Both scheduled handlers passed against local D1.");'
 
       - name: Retrieve application credentials from Vercel securely
         shell: bash
@@ -202,7 +228,10 @@ jobs:
             echo "- Worker deployment command completed."
             echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
-            echo "- Google OAuth callback must be registered in Google Cloud Console before interactive sign-in."
+            echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
+            echo "- Metricool OAuth callback: ${ALEX_APP_URL}/api/auth/callback/metricool"
+            echo "- Metricool OAuth client metadata: ${ALEX_APP_URL}/api/oauth/metricool/client-metadata"
+            echo "- Add the Google redirect URI above in Google Cloud Console before interactive sign-in."
             echo "- Google, Todoist and Metricool must be reauthorized on the isolated Cloudflare store; Vercel sessions are not copied."
             echo "- Vercel production remains unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
