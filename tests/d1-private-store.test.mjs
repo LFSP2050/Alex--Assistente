@@ -96,6 +96,8 @@ test("prefix listing is ordered, bounded and supports pagination", async () => {
 test("invalid inputs and malformed row versions fail closed", async () => {
   const store = createD1PrivateStore(memoryD1());
   await assert.rejects(store.read(""));
+  await assert.rejects(store.read("bad" + String.fromCharCode(0) + "key"));
+  await assert.rejects(store.listPrefix("bad" + String.fromCharCode(0)));
   await assert.rejects(store.write("key", "x".repeat(1_000_001)));
   await assert.rejects(store.listPrefix("x", 1001));
 });
