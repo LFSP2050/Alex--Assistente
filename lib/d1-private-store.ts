@@ -108,7 +108,7 @@ export function createD1PrivateStore(db: D1Database) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Invalid private record page size.");
       const order = newestFirst ? "DESC" : "ASC";
       const statement = afterKey
-        ? db.prepare("SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE substr(record_key, 1, length(?1)) = ?1 AND record_key > ?2 ORDER BY record_key " + order + " LIMIT ?3").bind(prefix, afterKey, limit)
+        ? db.prepare("SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE substr(record_key, 1, length(?1)) = ?1 AND record_key " + (newestFirst ? "<" : ">") + " ?2 ORDER BY record_key " + order + " LIMIT ?3").bind(prefix, afterKey, limit)
         : db.prepare("SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE substr(record_key, 1, length(?1)) = ?1 ORDER BY record_key " + order + " LIMIT ?2").bind(prefix, limit);
       const result = await statement.all<D1Record>();
       return (result.results || []).map(row => {
