@@ -163,7 +163,7 @@ jobs:
             db.database_id=process.env.DB_ID;
             c.workers_dev=true;
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
-            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");
+            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
           '
           echo "EU D1 database found or created and bound (identifier hidden)."
 
