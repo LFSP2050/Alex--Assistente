@@ -156,6 +156,7 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
 export { REDIRECT_URI };
 
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
+type GoogleStoredSession = { status?: "connected" | "revoked"; sealed?: string; updatedAt: string };
 
 /**
  * Keep Preview and Production credentials in separate private Blob objects.
@@ -174,7 +175,7 @@ export async function savePersistentGoogleSession(session: GoogleSession): Promi
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return false;
   const d1 = getD1PrivateStore();
-  const value = JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() });
+  const value = JSON.stringify({ status: "connected", sealed: seal(session), updatedAt: new Date().toISOString() } satisfies GoogleStoredSession);
   if (d1) {
     await d1.write(blobPath, value);
     return true;
@@ -195,6 +196,12 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
   if (d1) {
     const stored = await d1.read(blobPath);
     if (!stored) return null;
+    let parsed: GoogleStoredSession;
+    try { parsed = JSON.parse(stored.value) as GoogleStoredSession; } catch { throw new Error("A sessão Google guardada em D1 está inválida."); }
+    if (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked") {
+      throw new Error("A sessão Google guardada em D1 tem um estado inválido.");
+    }
+    if (parsed.status === "revoked") return null;
     return decodePersistentSession<GoogleSession>(
       stored.value,
       value => unseal<GoogleSession>(value),
@@ -230,7 +237,8 @@ export async function removePersistentGoogleSession() {
   if (!blobPath) return;
   const d1 = getD1PrivateStore();
   if (d1) {
-    await d1.delete(blobPath);
+    // Preserve a versioned tombstone so a stale callback cannot reuse a deleted key version.
+    await d1.write(blobPath, JSON.stringify({ status: "revoked", updatedAt: new Date().toISOString() } satisfies GoogleStoredSession));
     return;
   }
   await del(blobPath);
