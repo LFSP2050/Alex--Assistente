@@ -78,7 +78,7 @@ jobs:
           const project = process.env.VERCEL_PROJECT_ID;
           const team = process.env.VERCEL_TEAM_ID;
           const token = process.env.VERCEL_TOKEN;
-          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_ALLOWED_GOOGLE_EMAIL", "GEMINI_API_KEY"];
+          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_OWNER_EMAIL", "GEMINI_API_KEY"];
           const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           async function getJson(url) {
             const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
@@ -91,7 +91,7 @@ jobs:
             if (!Array.isArray(envs)) throw new Error("Unexpected Vercel environment response.");
             const selected = {};
             for (const key of [...required, ...optional]) {
-              const matches = envs.filter(x => x.key === key && (x.target || []).includes("production"));
+              const matches = envs.filter(x => x.key === key && (x.target || []).includes(key === "ALEX_OWNER_EMAIL" ? "preview" : "production") && (key !== "ALEX_OWNER_EMAIL" || x.gitBranch === "fix/orchestration-cost-consent"));
               const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
               if (!item) continue;
               const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?decrypt=true&teamId=${team}`);
@@ -104,12 +104,12 @@ jobs:
             if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
               throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
             }
-            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(selected.ALEX_ALLOWED_GOOGLE_EMAIL)) {
+            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(selected.ALEX_OWNER_EMAIL)) {
               throw new Error("The configured ALEX owner email is invalid.");
             }
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
             selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
-            selected.ALEX_OWNER_EMAIL = selected.ALEX_ALLOWED_GOOGLE_EMAIL;
+            selected.ALEX_OWNER_EMAIL = selected.ALEX_OWNER_EMAIL;
             for (const [key, value] of Object.entries(selected)) {
               if (/[\\r\\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
               console.log(`::add-mask::${value}`);
