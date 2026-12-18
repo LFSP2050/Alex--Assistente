@@ -69,14 +69,14 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "gemini",
     name: "Gemini",
-    description: "Motor de conversação atualmente utilizado pelo ALEX.",
+    description: "Modelo alternativo de conversação, disponível quando existe uma chave Gemini configurada.",
     category: "orchestration",
     implementation: "partial",
     connection: "server",
     capabilities: ["conversação", "síntese de texto"],
     permissions: "read",
     endpoint: "/api/chat",
-    notes: "Disponível quando GEMINI_API_KEY estiver configurada; Cloudflare Workers AI assume como alternativa gratuita quando a chave não existe."
+    notes: "GEMINI_API_KEY não foi transferida para o Worker Cloudflare. Cloudflare Workers AI é o modelo predefinido gratuito nesta instalação."
   },
   {
     id: "cloudflare-ai",
@@ -95,12 +95,12 @@ export const ALEX_AGENTS: AlexAgent[] = [
     name: "Firecrawl",
     description: "Pesquisa páginas e conteúdos públicos na Web.",
     category: "research",
-    implementation: "active",
+    implementation: "partial",
     connection: "server",
     capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "Encaminhado pelo orquestrador para pedidos explícitos de pesquisa pública; apenas leitura."
+    notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
   },
   {
     id: "tinyfish",
