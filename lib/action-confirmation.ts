@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { put } from "@vercel/blob";
-import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 export type ConfirmableAction =
   | "calendar.create"
