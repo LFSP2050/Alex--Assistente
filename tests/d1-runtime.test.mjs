@@ -18,6 +18,18 @@ test("Cloudflare runtime requires and exposes the configured D1 binding", async 
             values.set(args[0], { record_key: args[0], record_value: args[1], version: 1, updated_at: args[2] });
             return { meta: { changes: 1 } };
           }
+          if (sql.startsWith("UPDATE")) {
+            const row = values.get(args[2]);
+            if (!row || row.version !== args[3]) return { meta: { changes: 0 } };
+            values.set(args[2], { ...row, record_value: args[0], version: row.version + 1, updated_at: args[1] });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE")) {
+            const row = values.get(args[0]);
+            if (!row || (args.length > 1 && row.version !== args[1])) return { meta: { changes: 0 } };
+            values.delete(args[0]);
+            return { meta: { changes: 1 } };
+          }
           throw new Error("Unexpected query.");
         },
       };
