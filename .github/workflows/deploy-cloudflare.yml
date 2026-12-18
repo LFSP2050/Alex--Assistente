@@ -1,10 +1,13 @@
 name: Deploy ALEX to Cloudflare Free
 
 on:
+  push:
+    branches:
+      - cloudflare/opennext-prototype
   workflow_dispatch:
     inputs:
       confirm_deploy:
-        description: "Confirmar criação/uso da D1 remota e publicação do Worker no plano Free"
+        description: "Confirmar publicação do ALEX no Cloudflare Workers Free"
         required: true
         type: boolean
         default: false
@@ -18,86 +21,121 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && inputs.confirm_deploy == true
+    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && (github.event_name == 'push' || inputs.confirm_deploy == true)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ALEX_APP_URL: ${{ secrets.ALEX_APP_URL || vars.ALEX_APP_URL }}
-      AUTH_SECRET: ${{ secrets.ALEX_AUTH_SECRET }}
-      ALEX_OWNER_EMAIL: ${{ secrets.ALEX_OWNER_EMAIL }}
-      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-      CRON_SECRET: ${{ secrets.ALEX_CRON_SECRET }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
-      ENABLE_BANKING_APP_ID: ${{ secrets.ENABLE_BANKING_APP_ID }}
-      ENABLE_BANKING_PRIVATE_KEY: ${{ secrets.ENABLE_BANKING_PRIVATE_KEY }}
-      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
-      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
+      VERCEL_TEAM_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
     steps:
       - name: Checkout isolated prototype
         uses: actions/checkout@v4
         with:
           ref: cloudflare/opennext-prototype
 
-      - name: Validate credentials and free-plan deployment target
+      - name: Validate deployment credentials and target
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN ALEX_APP_URL AUTH_SECRET ALEX_OWNER_EMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CRON_SECRET; do
-            if [ -z "${!name:-}" ]; then echo "Missing required GitHub variable/secret: $name"; exit 1; fi
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN ALEX_APP_URL VERCEL_TOKEN; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub secret: $name"; exit 1; fi
           done
           if [[ "$ALEX_APP_URL" != https://*.workers.dev ]]; then
             echo "ALEX_APP_URL must be the exact HTTPS workers.dev URL for this Worker."
             exit 1
           fi
-          if [ "${#AUTH_SECRET}" -lt 32 ] || [ "${#CRON_SECRET}" -lt 32 ]; then
-            echo "ALEX_AUTH_SECRET and ALEX_CRON_SECRET must each contain at least 32 characters."
+          if [[ "$ALEX_APP_URL" != https://alex-assistente-app.*.workers.dev ]]; then
+            echo "ALEX_APP_URL does not match the pre-created alex-assistente-app Worker."
             exit 1
           fi
-          echo "Required configuration present. No secret values will be printed."
+          echo "Cloudflare and Vercel credentials present; secret values are not printed."
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install application and Cloudflare deployment tools
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@latest wrangler@latest
 
-      - name: Run unit tests
-        run: npm test
+      - name: Run unit tests and dependency audit
+        run: |
+          npm test
+          npm audit --audit-level=high
 
-      - name: Audit dependencies
-        run: npm audit --audit-level=high
+      - name: Retrieve required application secrets from Vercel securely
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const project = process.env.VERCEL_PROJECT_ID;
+          const team = process.env.VERCEL_TEAM_ID;
+          const token = process.env.VERCEL_TOKEN;
+          const required = ["AUTH_SECRET", "CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY"];
+          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          async function getJson(url) {
+            const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            const body = await response.text();
+            if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}`);
+            return JSON.parse(body);
+          }
+          (async () => {
+            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?decrypt=true&teamId=${team}`);
+            const envs = list.envs || list;
+            if (!Array.isArray(envs)) throw new Error("Unexpected Vercel environment response.");
+            const selected = {};
+            for (const key of [...required, ...optional, "ALEX_ALLOWED_GOOGLE_EMAIL", "ALEX_OWNER_EMAIL"]) {
+              const matches = envs.filter(x => x.key === key && (x.target || []).includes("production"));
+              const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+              if (!item) continue;
+              let value = item.value || "";
+              if (!value && item.id) {
+                const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?teamId=${team}`);
+                value = detail.value || detail.env?.value || "";
+              }
+              if (value) selected[key] = value;
+            }
+            if (!selected.ALEX_OWNER_EMAIL && selected.ALEX_ALLOWED_GOOGLE_EMAIL) {
+              selected.ALEX_OWNER_EMAIL = selected.ALEX_ALLOWED_GOOGLE_EMAIL;
+            }
+            for (const key of required) {
+              if (!selected[key]) throw new Error(`Required Vercel production variable missing or unreadable: ${key}`);
+            }
+            if (selected.AUTH_SECRET.length < 32 || selected.CRON_SECRET.length < 32) {
+              throw new Error("Existing AUTH_SECRET or CRON_SECRET is shorter than 32 characters.");
+            }
+            if (!selected.ALEX_OWNER_EMAIL) throw new Error("No production owner email is configured in Vercel.");
+            const output = process.env.GITHUB_ENV;
+            for (const [key, value] of Object.entries(selected)) {
+              if (/[\r\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
+              fs.appendFileSync(output, `${key}=${value.replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A") }\n`);
+              fs.appendFileSync(process.env.GITHUB_ENV, `ALEX_TRANSFERRED_${key}=1\n`);
+              console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
+            }
+          })().catch(error => { console.error(error.message); process.exit(1); });
+          NODE
 
       - name: Build Next.js and OpenNext Worker
         run: |
           npm run build
           npx opennextjs-cloudflare build
 
-      - name: Ensure EU D1 database exists and bind it
+      - name: Create EU D1 database and bind it
         shell: bash
         run: |
           set -euo pipefail
-          RESPONSE=$(curl --silent --show-error --fail \
+          CREATED=$(curl --silent --show-error --fail -X POST \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")
-          DB_ID=$(printf '%s' "$RESPONSE" | node -e '
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
+            --data '{"name":"alex-assistente-app","jurisdiction":"eu","primary_location_hint":"weur"}')
+          DB_ID=$(printf '%s' "$CREATED" | node -e '
             let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const j=JSON.parse(s); if(!j.success) process.exit(2);
-              const db=(j.result||[]).find(x=>x.name==="alex-assistente-app");
-              if(db) process.stdout.write(db.uuid);
+              const j=JSON.parse(s); if(!j.success || !j.result?.uuid) process.exit(2);
+              process.stdout.write(j.result.uuid);
             });')
-          if [ -z "$DB_ID" ]; then
-            CREATED=$(curl --silent --show-error --fail -X POST \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H "Content-Type: application/json" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
-              --data '{"name":"alex-assistente-app","jurisdiction":"eu","primary_location_hint":"weur"}')
-            DB_ID=$(printf '%s' "$CREATED" | node -e '
-              let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-                const j=JSON.parse(s); if(!j.success || !j.result?.uuid) process.exit(2);
-                process.stdout.write(j.result.uuid);
-              });')
-          fi
           DB_ID="$DB_ID" node -e '
             const fs=require("fs");
             const p="wrangler.jsonc";
@@ -110,7 +148,7 @@ jobs:
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
             fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
           '
-          echo "D1 database ready and bound (identifier hidden)."
+          echo "D1 database created and bound (identifier hidden)."
 
       - name: Apply D1 migrations to remote EU database
         run: npx wrangler d1 migrations apply alex-assistente-app --remote
@@ -118,7 +156,7 @@ jobs:
       - name: Deploy Worker
         run: npx wrangler deploy
 
-      - name: Set encrypted Worker secrets
+      - name: Set encrypted Worker secrets from Vercel
         shell: bash
         run: |
           set -euo pipefail
@@ -127,28 +165,27 @@ jobs:
             local secret_value="$2"
             if [ -n "$secret_value" ]; then
               printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name alex-assistente-app
-              echo "Configured encrypted secret: $secret_name"
+              echo "Configured encrypted Worker secret: $secret_name"
             fi
           }
           put_secret AUTH_SECRET "$AUTH_SECRET"
+          put_secret CRON_SECRET "$CRON_SECRET"
           put_secret ALEX_OWNER_EMAIL "$ALEX_OWNER_EMAIL"
           put_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
           put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
-          put_secret CRON_SECRET "$CRON_SECRET"
           put_secret GEMINI_API_KEY "$GEMINI_API_KEY"
-          put_secret FIRECRAWL_API_KEY "$FIRECRAWL_API_KEY"
-          put_secret ENABLE_BANKING_APP_ID "$ENABLE_BANKING_APP_ID"
-          put_secret ENABLE_BANKING_PRIVATE_KEY "$ENABLE_BANKING_PRIVATE_KEY"
-          put_secret VAPID_PUBLIC_KEY "$VAPID_PUBLIC_KEY"
-          put_secret VAPID_PRIVATE_KEY "$VAPID_PRIVATE_KEY"
+          put_secret FIRECRAWL_API_KEY "${FIRECRAWL_API_KEY:-}"
+          put_secret VAPID_PUBLIC_KEY "${VAPID_PUBLIC_KEY:-}"
+          put_secret VAPID_PRIVATE_KEY "${VAPID_PRIVATE_KEY:-}"
+          put_secret VAPID_SUBJECT "${VAPID_SUBJECT:-}"
 
       - name: Deployment summary
         run: |
           {
-            echo "## ALEX Cloudflare deployment"
+            echo "## ALEX Cloudflare Free deployment"
             echo "- Worker deployment command completed."
             echo "- D1 database: alex-assistente-app (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
-            echo "- OAuth provider callback URLs still need to be registered and tested."
-            echo "- This workflow does not change Vercel production."
+            echo "- Google OAuth callback must be registered before interactive sign-in."
+            echo "- Vercel production remains unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
