@@ -1,6 +1,20 @@
 name: Deploy ALEX to Cloudflare Free
 
 on:
+  push:
+    branches:
+      - cloudflare/opennext-prototype
+    paths:
+      - ".github/workflows/deploy-cloudflare.yml"
+      - "app/**"
+      - "lib/**"
+      - "components/**"
+      - "migrations/**"
+      - "cloudflare-worker.ts"
+      - "wrangler.jsonc"
+      - "open-next.config.ts"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -18,7 +32,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && inputs.confirm_deploy == true
+    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && (github.event_name == 'push' || inputs.confirm_deploy == true)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
