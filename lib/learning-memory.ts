@@ -22,7 +22,7 @@ export async function retrieveLearningContext(owner: string | null, message: str
   const store = getD1PrivateStore();
   if (!store || !owner || !message.trim()) return "";
   try {
-    const records = await store.listPrefix("learning:" + ownerHash(owner) + ":", 50);
+    const records = await store.listPrefix("learning:" + ownerHash(owner) + ":", 50, undefined, true);
     const queryTerms = terms(message);
     if (!queryTerms.size) return "";
     const candidates = records.flatMap(record => {
