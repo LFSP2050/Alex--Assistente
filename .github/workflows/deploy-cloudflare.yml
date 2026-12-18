@@ -180,8 +180,8 @@ jobs:
           trap 'rm -f "$SECRETS_FILE"' EXIT
           node <<'NODE'
           const fs = require("node:fs");
-          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
-          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "ALEX_ALLOWED_GOOGLE_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
           const secrets = {};
           for (const key of required) {
             const value = process.env[key];
