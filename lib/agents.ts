@@ -71,11 +71,24 @@ export const ALEX_AGENTS: AlexAgent[] = [
     name: "Gemini",
     description: "Motor de conversação atualmente utilizado pelo ALEX.",
     category: "orchestration",
-    implementation: "active",
+    implementation: "partial",
     connection: "server",
     capabilities: ["conversação", "síntese de texto"],
     permissions: "read",
-    endpoint: "/api/chat"
+    endpoint: "/api/chat",
+    notes: "Disponível quando GEMINI_API_KEY estiver configurada; Cloudflare Workers AI assume como alternativa gratuita quando a chave não existe."
+  },
+  {
+    id: "cloudflare-ai",
+    name: "Cloudflare Workers AI",
+    description: "Modelo de conversação de reserva alojado no Cloudflare Workers Free.",
+    category: "orchestration",
+    implementation: "active",
+    connection: "server",
+    capabilities: ["conversação", "raciocínio", "respostas em português"],
+    permissions: "read",
+    endpoint: "/api/chat",
+    notes: "Usa @cf/zai-org/glm-4.7-flash com 10.000 Neurons gratuitos por dia. No plano Free, pedidos que excedam o limite falham sem ativar faturação paga."
   },
   {
     id: "firecrawl",
