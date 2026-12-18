@@ -170,31 +170,29 @@ jobs:
       - name: Apply D1 migrations to remote EU database
         run: npx wrangler d1 migrations apply alex-assistente-app --remote
 
-      - name: Deploy Worker
-        run: npx wrangler deploy
-
-      - name: Set encrypted Worker secrets from Vercel
+      - name: Deploy Worker with encrypted secrets in one version
         shell: bash
         run: |
           set -euo pipefail
-          put_secret() {
-            local secret_name="$1"
-            local secret_value="$2"
-            if [ -n "$secret_value" ]; then
-              printf '%s' "$secret_value" | npx wrangler secret put "$secret_name" --name alex-assistente-app
-              echo "Configured encrypted Worker secret: $secret_name"
-            fi
+          SECRETS_FILE=".cloudflare-secrets.json"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          node <<'NODE'
+          const fs = require("node:fs");
+          const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const secrets = {};
+          for (const key of required) {
+            const value = process.env[key];
+            if (!value) throw new Error(`Required Worker secret is missing: ${key}`);
+            secrets[key] = value;
           }
-          put_secret AUTH_SECRET "$AUTH_SECRET"
-          put_secret CRON_SECRET "$CRON_SECRET"
-          put_secret ALEX_OWNER_EMAIL "$ALEX_OWNER_EMAIL"
-          put_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
-          put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
-          put_secret GEMINI_API_KEY "${GEMINI_API_KEY:-}"
-          put_secret FIRECRAWL_API_KEY "${FIRECRAWL_API_KEY:-}"
-          put_secret VAPID_PUBLIC_KEY "${VAPID_PUBLIC_KEY:-}"
-          put_secret VAPID_PRIVATE_KEY "${VAPID_PRIVATE_KEY:-}"
-          put_secret VAPID_SUBJECT "${VAPID_SUBJECT:-}"
+          for (const key of optional) {
+            if (process.env[key]) secrets[key] = process.env[key];
+          }
+          fs.writeFileSync(".cloudflare-secrets.json", JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
+          console.log(`Prepared ${Object.keys(secrets).length} encrypted Worker secrets; values hidden.`);
+          NODE
+          npx wrangler deploy --secrets-file "$SECRETS_FILE"
 
       - name: Deployment summary
         run: |
