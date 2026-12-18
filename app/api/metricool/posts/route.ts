@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
       ...(uniqueProviders.includes("threads") ? { threadsData: {} } : {}),
       ...(uniqueProviders.includes("bluesky") ? { blueskyData: {} } : {}),
     };
-    const info = JSON.stringify({
+    const info = ({
       autoPublish: true,
       text,
       providers: uniqueProviders.map(network => ({ network })),
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
       publicationDate: { dateTime: dateTime + ":00", timezone: "Europe/Lisbon" },
       ...networkData,
     });
-    const { result } = await callMetricoolToolByAliases(google.sub, ["create_scheduled_post", "schedule_post", "create_schedule_post", "createScheduledPost"], {
+    const { result } = await callMetricoolToolByAliases(google.sub, ["post_schedule_post", "create_scheduled_post", "schedule_post", "create_schedule_post", "createScheduledPost"], {
       blogId: brandId, brandId, date: new Date(timestamp).toISOString(), info,
     });
     return NextResponse.json({ ok: true, result: extractMetricoolToolContent(result), brandId }, { status: 201, headers: { "Cache-Control": "no-store" } });
