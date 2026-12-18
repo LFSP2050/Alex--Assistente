@@ -100,7 +100,7 @@ jobs:
             return response.json();
           }
           (async () => {
-            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?teamId=${team}`);
+            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?decrypt=true&teamId=${team}`);
             const envs = list.envs || list;
             if (!Array.isArray(envs)) throw new Error("Unexpected Vercel environment response.");
             const selected = {};
@@ -110,7 +110,7 @@ jobs:
               if (!item) continue;
               // Read the individual variable endpoint so encrypted values are decrypted.
               const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?teamId=${team}`);
-              const value = detail.value || detail.env?.value || "";
+              const value = item.value || detail.value || detail.env?.value || "";
               if (value) selected[key] = value;
             }
             for (const key of required) {
