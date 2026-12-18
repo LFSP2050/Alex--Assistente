@@ -1,4 +1,4 @@
-import { createD1PrivateStore, type D1Database, type D1PrivateStore } from "@/lib/d1-private-store";
+import { createD1PrivateStore, type D1Database, type D1PrivateStore } from "./d1-private-store.ts";
 
 let activeStore: D1PrivateStore | null = null;
 
