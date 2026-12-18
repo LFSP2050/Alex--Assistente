@@ -136,9 +136,25 @@ jobs:
             if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
               throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
             }
-            if (!/^[^ @]+@[^ @]+[.][^ @]+$/.test(selected.ALEX_OWNER_EMAIL) || selected.ALEX_OWNER_EMAIL.includes("\n") || selected.ALEX_OWNER_EMAIL.includes("\r")) {
+            let ownerEmail = String(selected.ALEX_OWNER_EMAIL).trim();
+            if ((ownerEmail.startsWith('"') && ownerEmail.endsWith('"')) || (ownerEmail.startsWith("'") && ownerEmail.endsWith("'"))) {
+              ownerEmail = ownerEmail.slice(1, -1).trim();
+            }
+            const atIndex = ownerEmail.indexOf("@");
+            const domain = atIndex >= 0 ? ownerEmail.slice(atIndex + 1) : "";
+            const ownerEmailValid = atIndex > 0 && atIndex === ownerEmail.lastIndexOf("@") &&
+              domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".") &&
+              !ownerEmail.includes(" ") && !ownerEmail.includes("\n") && !ownerEmail.includes("\r");
+            if (!ownerEmailValid) {
+              console.error("Owner email validation diagnostics (value hidden):", JSON.stringify({
+                length: ownerEmail.length,
+                atCount: (ownerEmail.match(/@/g) || []).length,
+                domainHasDot: domain.includes("."),
+                containsWhitespace: /[ \t\r\n]/.test(ownerEmail)
+              }));
               throw new Error("The configured ALEX owner email is invalid.");
             }
+            selected.ALEX_OWNER_EMAIL = ownerEmail.toLowerCase();
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
             selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
             selected.ALEX_OWNER_EMAIL = selected.ALEX_OWNER_EMAIL;
