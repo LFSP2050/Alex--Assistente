@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, TODOIST_CLIENT_ID, TODOIST_REDIRECT_URI, type TodoistSession } from "@/lib/todoist-auth";
+import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, todoistClientId, todoistRedirectUri, type TodoistSession } from "@/lib/todoist-auth";
 import { isAllowedOwnerEmail, unseal } from "@/lib/google-auth";
 import { enforceRateLimit } from "@/lib/api-security";
 
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, code, grant_type: "authorization_code", redirect_uri: TODOIST_REDIRECT_URI, code_verifier: saved.verifier }),
+    body: new URLSearchParams({ client_id: todoistClientId(), code, grant_type: "authorization_code", redirect_uri: todoistRedirectUri(), code_verifier: saved.verifier }),
     cache: "no-store"
   });
   const tokens = await responseToken.json();

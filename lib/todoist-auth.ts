@@ -5,6 +5,7 @@ import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 import { decodePersistentSession } from "@/lib/persistent-session";
 import { persistTodoistRefresh } from "@/lib/todoist-token-refresh";
 import { getD1PrivateStore } from "./d1-runtime.ts";
+import { resolvePublicAppBaseUrl } from "./public-app-url.ts";
 
 export type TodoistSession = {
   access_token: string;
@@ -26,18 +27,20 @@ type StateSnapshot = { state: TodoistState; etag: string; legacy: boolean };
 const COOKIE = "alex_todoist_oauth";
 const SESSION_COOKIE = "alex_todoist_session";
 const BLOB = "alex/private/todoist-session.json";
-const LEGACY_APP_URL = "https://alex-assistente.vercel.app";
 function appBaseUrl() {
-  const raw = (process.env.ALEX_APP_URL || LEGACY_APP_URL).trim();
-  let parsed: URL;
-  try { parsed = new URL(raw); } catch { throw new Error("ALEX_APP_URL não é um URL válido."); }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
-    throw new Error("ALEX_APP_URL tem de ser uma origem HTTPS válida.");
-  }
-  return parsed.origin;
+  return resolvePublicAppBaseUrl({
+    d1Enabled: Boolean(getD1PrivateStore()),
+    alexAppUrl: process.env.ALEX_APP_URL,
+    vercelEnv: process.env.VERCEL_ENV,
+    vercelBranchUrl: process.env.VERCEL_BRANCH_URL,
+  });
 }
-export const TODOIST_CLIENT_ID = process.env.TODOIST_CLIENT_ID?.trim() || appBaseUrl() + "/oauth/client-metadata.json";
-export const TODOIST_REDIRECT_URI = process.env.TODOIST_REDIRECT_URI?.trim() || appBaseUrl() + "/api/auth/callback/todoist";
+export function todoistClientId() {
+  return process.env.TODOIST_CLIENT_ID?.trim() || appBaseUrl() + "/oauth/client-metadata.json";
+}
+export function todoistRedirectUri() {
+  return process.env.TODOIST_REDIRECT_URI?.trim() || appBaseUrl() + "/api/auth/callback/todoist";
+}
 
 function isPersistentRuntime() {
   return Boolean(getD1PrivateStore()) || process.env.VERCEL_ENV === "production";
@@ -57,11 +60,11 @@ export function createTodoistAuthorization() {
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const url = new URL("https://app.todoist.com/oauth/authorize");
   url.search = new URLSearchParams({
-    client_id: TODOIST_CLIENT_ID,
+    client_id: todoistClientId(),
     scope: "data:read_write",
     state,
     response_type: "code",
-    redirect_uri: TODOIST_REDIRECT_URI,
+    redirect_uri: todoistRedirectUri(),
     code_challenge: challenge,
     code_challenge_method: "S256"
   }).toString();
@@ -254,7 +257,7 @@ async function refreshTodoistSession(session: TodoistSession, snapshot?: StateSn
   const response = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: TODOIST_CLIENT_ID, grant_type: "refresh_token", refresh_token: session.refresh_token }),
+    body: new URLSearchParams({ client_id: todoistClientId(), grant_type: "refresh_token", refresh_token: session.refresh_token }),
     cache: "no-store"
   });
   const data = await response.json().catch(() => ({}));
