@@ -2,9 +2,6 @@ name: Validate D1 private store
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - cloudflare/metricool-port
   pull_request:
     paths:
       - "lib/d1-private-store.ts"
