@@ -144,16 +144,16 @@ jobs:
             const domain = atIndex >= 0 ? ownerEmail.slice(atIndex + 1) : "";
             const ownerEmailValid = atIndex > 0 && atIndex === ownerEmail.lastIndexOf("@") &&
               domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".") &&
-              !ownerEmail.includes(" ") && !ownerEmail.includes("\n") && !ownerEmail.includes("\r");
-            if (!ownerEmailValid) {
-              console.error("Owner email validation diagnostics (value hidden):", JSON.stringify({
-                length: ownerEmail.length,
-                atCount: (ownerEmail.match(/@/g) || []).length,
-                domainHasDot: domain.includes("."),
-                containsWhitespace: /[ \t\r\n]/.test(ownerEmail)
-              }));
-              throw new Error("The configured ALEX owner email is invalid.");
-            }
+              ![...ownerEmail].some(character => character.charCodeAt(0) <= 32);
+            console.log("Owner identity metadata (value hidden):", JSON.stringify({
+              type: typeof selected.ALEX_OWNER_EMAIL,
+              length: ownerEmail.length,
+              atCount: (ownerEmail.match(/@/g) || []).length,
+              domainHasDot: domain.includes("."),
+              hasOuterWhitespace: String(selected.ALEX_OWNER_EMAIL) !== String(selected.ALEX_OWNER_EMAIL).trim(),
+              wrappedInQuotes: (ownerEmail.startsWith('"') && ownerEmail.endsWith('"')) || (ownerEmail.startsWith("'") && ownerEmail.endsWith("'"))
+            }));
+            if (!ownerEmailValid) throw new Error("The configured ALEX owner email is invalid.");
             selected.ALEX_OWNER_EMAIL = ownerEmail.toLowerCase();
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
             selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
