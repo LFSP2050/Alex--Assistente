@@ -36,9 +36,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install isolated Cloudflare build tools
         run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.0 wrangler@4.176.0
-      - name: Run application and D1 contract tests
-        run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Build Next.js application
         run: npm run build
+      - name: Run application and D1 contract tests
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
       - name: Build Cloudflare Worker adapter
         run: npx opennextjs-cloudflare build
