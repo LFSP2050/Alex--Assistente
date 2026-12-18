@@ -1,0 +1,41 @@
+name: Validate Cloudflare port
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "lib/**"
+      - "tests/**"
+      - "migrations/**"
+      - "cloudflare-worker.ts"
+      - "open-next.config.ts"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - ".github/workflows/validate-cloudflare-port.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install isolated Cloudflare build tools
+        run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.1 wrangler@4.176.0
+      - name: Run application and D1 contract tests
+        run: node --experimental-strip-types --test tests/*.test.mjs
+      - name: Build Next.js application
+        run: npm run build
+      - name: Build Cloudflare Worker adapter
+        run: npx opennextjs-cloudflare build
