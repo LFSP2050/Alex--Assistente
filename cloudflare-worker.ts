@@ -19,7 +19,7 @@ export default {
     return handler.fetch(request, env, ctx);
   },
 
-  async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+  async scheduled(controller: any, env: WorkerEnv, ctx: any) {
     configureRuntime(env);
     if (!env.CRON_SECRET) {
       console.error("ALEX cron skipped: CRON_SECRET is not configured.");
