@@ -63,6 +63,9 @@ jobs:
           echo "ALEX_APP_URL=$APP_URL" >> "$GITHUB_ENV"
           echo "Discovered the Worker hostname from the authenticated Cloudflare account (hostname hidden)."
 
+      - name: Synchronize dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install application and Cloudflare deployment tools
         run: |
           npm ci --no-audit --no-fund
