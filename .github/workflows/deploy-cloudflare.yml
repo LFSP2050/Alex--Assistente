@@ -256,6 +256,7 @@ jobs:
         run: |
           set -euo pipefail
           node <<'NODE'
+          (async () => {
           const base = process.env.ALEX_APP_URL;
           const routes = ["/", "/api/agents", "/api/oauth/metricool/client-metadata", "/oauth/client-metadata.json", "/api/auth/google"];
           const results = {};
@@ -286,6 +287,7 @@ jobs:
           const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
           console.log("Live homepage, agent API, Google OAuth, Metricool metadata and Todoist metadata passed.");
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
 
       - name: Deployment summary
