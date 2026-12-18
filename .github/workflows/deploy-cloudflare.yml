@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: alex-cloudflare-deploy
+  group: alex-cloudflare-metricool-deploy
   cancel-in-progress: false
 
 jobs:
