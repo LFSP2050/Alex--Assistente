@@ -2,6 +2,9 @@ name: Validate Cloudflare port
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - cloudflare/metricool-port
   pull_request:
     paths:
       - "app/**"
