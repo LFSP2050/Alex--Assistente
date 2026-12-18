@@ -113,7 +113,7 @@ jobs:
             for (const [key, value] of Object.entries(selected)) {
               if (/[\\r\\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
               console.log(`::add-mask::${value}`);
-              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\\n`);
+              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
               console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
             }
           })().catch(error => { console.error(error.message); process.exit(1); });
@@ -162,7 +162,7 @@ jobs:
             db.database_id=process.env.DB_ID;
             c.workers_dev=true;
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
-            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");
+            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
           '
           echo "EU D1 database found or created and bound (identifier hidden)."
 
