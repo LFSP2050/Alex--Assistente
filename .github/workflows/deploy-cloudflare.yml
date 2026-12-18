@@ -286,7 +286,7 @@ jobs:
           if (results["/api/auth/google"].status !== 307 && results["/api/auth/google"].status !== 302) throw new Error("Google OAuth start did not return a redirect.");
           const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
-          const { createCipheriv, createHash, randomBytes } = require("node:crypto");
+          const { createCipheriv, createHash, randomBytes } = await import("node:crypto");
 const authSecret = process.env.AUTH_SECRET;
 const ownerEmail = process.env.ALEX_ALLOWED_GOOGLE_EMAIL;
 if (!authSecret || !ownerEmail) throw new Error("Owner session smoke-test configuration is missing.");
