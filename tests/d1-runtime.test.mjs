@@ -39,6 +39,8 @@ test("Cloudflare runtime requires and exposes the configured D1 binding", async 
   configureD1PrivateStore(db);
   const store = getD1PrivateStore();
   assert.ok(store);
+  assert.equal((globalThis)[Symbol.for("alex.d1-private-store")], store,
+    "D1 binding must be visible through the shared runtime registry used by independently bundled route modules");
   assert.equal(await store.createOnly("runtime/check", "ready"), true);
   const first = await store.read("runtime/check");
   assert.equal(first?.value, "ready");
