@@ -110,7 +110,7 @@ jobs:
           const team = process.env.VERCEL_TEAM_ID;
           const token = process.env.VERCEL_TOKEN;
           const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_OWNER_EMAIL"];
-          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
+          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY", "ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
           async function getJson(url) {
             const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}.`);
@@ -169,6 +169,8 @@ jobs:
             }));
             if (!ownerEmailValid) throw new Error("The configured ALEX owner email is invalid.");
             selected.ALEX_OWNER_EMAIL = ownerEmail.toLowerCase();
+            if (selected.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY) selected.VAPID_PUBLIC_KEY = selected.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY;
+            if (selected.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY) selected.VAPID_PRIVATE_KEY = selected.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY;
             selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
             selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
             selected.ALEX_OWNER_EMAIL = selected.ALEX_OWNER_EMAIL;
@@ -258,7 +260,7 @@ jobs:
           node <<'NODE'
           (async () => {
           const base = process.env.ALEX_APP_URL;
-          const routes = ["/", "/api/agents", "/api/oauth/metricool/client-metadata", "/oauth/client-metadata.json", "/api/auth/google"];
+          const routes = ["/", "/api/agents", "/api/oauth/metricool/client-metadata", "/oauth/client-metadata.json", "/api/auth/google", "/api/push/key"];
           const results = {};
           for (const route of routes) {
             try {
@@ -279,6 +281,9 @@ jobs:
           const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata");
           const metricool = await metricoolResponse.json();
           if (!metricoolResponse.ok || metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
+          const pushResponse = await fetch(base + "/api/push/key");
+          const push = await pushResponse.json();
+          if (!pushResponse.ok || typeof push.publicKey !== "string" || push.publicKey.length < 80) throw new Error("Live Web Push public key is missing.");
           const todoistResponse = await fetch(base + "/oauth/client-metadata.json");
           const todoist = await todoistResponse.json();
           if (!todoistResponse.ok || todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
@@ -330,7 +335,7 @@ jobs:
             echo "- Worker deployment command completed for the isolated Metricool instance."
             echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
-            echo "- Cloudflare runtime variables and Workers AI binding configured."
+            echo "- Cloudflare runtime variables, Workers AI binding and dedicated Web Push key pair configured."
             echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
             echo "- Metricool OAuth callback: ${ALEX_APP_URL}/api/auth/callback/metricool"
             echo "- Metricool OAuth client metadata: ${ALEX_APP_URL}/api/oauth/metricool/client-metadata"
