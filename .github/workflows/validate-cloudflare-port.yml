@@ -19,6 +19,10 @@ on:
       - "tsconfig.json"
       - ".github/workflows/validate-cloudflare-port.yml"
 
+concurrency:
+  group: cloudflare-port-validation
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
