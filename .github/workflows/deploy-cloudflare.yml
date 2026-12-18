@@ -64,7 +64,7 @@ jobs:
           npm test
           npm audit --audit-level=high
 
-      - name: Retrieve required application secrets from Vercel securely
+      - name: Retrieve application credentials from Vercel securely
         shell: bash
         run: |
           set -euo pipefail
@@ -73,45 +73,43 @@ jobs:
           const project = process.env.VERCEL_PROJECT_ID;
           const team = process.env.VERCEL_TEAM_ID;
           const token = process.env.VERCEL_TOKEN;
-          const required = ["AUTH_SECRET", "CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY"];
-          const optional = ["FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+          const required = ["ALEX_CLOUDFLARE_AUTH_SECRET", "ALEX_CLOUDFLARE_CRON_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALEX_ALLOWED_GOOGLE_EMAIL"];
+          const optional = ["GEMINI_API_KEY", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
           async function getJson(url) {
             const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-            const body = await response.text();
-            if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}`);
-            return JSON.parse(body);
+            if (!response.ok) throw new Error(`Vercel API returned HTTP ${response.status}.`);
+            return response.json();
           }
           (async () => {
-            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?decrypt=true&teamId=${team}`);
+            const list = await getJson(`https://api.vercel.com/v10/projects/${project}/env?teamId=${team}`);
             const envs = list.envs || list;
             if (!Array.isArray(envs)) throw new Error("Unexpected Vercel environment response.");
             const selected = {};
-            for (const key of [...required, ...optional, "ALEX_ALLOWED_GOOGLE_EMAIL", "ALEX_OWNER_EMAIL"]) {
+            for (const key of [...required, ...optional]) {
               const matches = envs.filter(x => x.key === key && (x.target || []).includes("production"));
               const item = matches.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
               if (!item) continue;
-              let value = item.value || "";
-              if (!value && item.id) {
-                const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?teamId=${team}`);
-                value = detail.value || detail.env?.value || "";
-              }
+              // Read the individual variable endpoint so encrypted values are decrypted.
+              const detail = await getJson(`https://api.vercel.com/v1/projects/${project}/env/${item.id}?teamId=${team}`);
+              const value = detail.value || detail.env?.value || "";
               if (value) selected[key] = value;
             }
-            if (!selected.ALEX_OWNER_EMAIL && selected.ALEX_ALLOWED_GOOGLE_EMAIL) {
-              selected.ALEX_OWNER_EMAIL = selected.ALEX_ALLOWED_GOOGLE_EMAIL;
-            }
             for (const key of required) {
-              if (!selected[key]) throw new Error(`Required Vercel production variable missing or unreadable: ${key}`);
+              if (!selected[key]) throw new Error(`Required Vercel variable missing or unreadable: ${key}`);
             }
-            if (selected.AUTH_SECRET.length < 32 || selected.CRON_SECRET.length < 32) {
-              throw new Error("Existing AUTH_SECRET or CRON_SECRET is shorter than 32 characters.");
+            if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
+              throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
             }
-            if (!selected.ALEX_OWNER_EMAIL) throw new Error("No production owner email is configured in Vercel.");
-            const output = process.env.GITHUB_ENV;
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(selected.ALEX_ALLOWED_GOOGLE_EMAIL)) {
+              throw new Error("The configured ALEX owner email is invalid.");
+            }
+            selected.AUTH_SECRET = selected.ALEX_CLOUDFLARE_AUTH_SECRET;
+            selected.CRON_SECRET = selected.ALEX_CLOUDFLARE_CRON_SECRET;
+            selected.ALEX_OWNER_EMAIL = selected.ALEX_ALLOWED_GOOGLE_EMAIL;
             for (const [key, value] of Object.entries(selected)) {
               if (/[\r\n]/.test(value)) throw new Error(`Unexpected multiline value for ${key}; refusing unsafe transfer.`);
-              fs.appendFileSync(output, `${key}=${value.replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A") }\n`);
-              fs.appendFileSync(process.env.GITHUB_ENV, `ALEX_TRANSFERRED_${key}=1\n`);
+              console.log(`::add-mask::${value}`);
+              fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
               console.log(`Retrieved Vercel variable: ${key} (value hidden)`);
             }
           })().catch(error => { console.error(error.message); process.exit(1); });
