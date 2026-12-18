@@ -38,15 +38,15 @@ export async function POST(request: NextRequest) {
     if (modelLimit) return modelLimit;
 
     const choice = chooseModel(lastUserMessage);
-    let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" };
+    let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" | "cloudflare" };
     let fallbackUsed = false;
 
     try {
       result = await callSelectedModel({ provider: choice.provider, transcript, system });
     } catch (providerError) {
-      if (choice.provider === "gemini") {
+      if (choice.provider === "gemini" || choice.provider === "cloudflare") {
         const errorMessage = providerError instanceof Error ? providerError.message : "Erro interno.";
-        const status = errorMessage.includes("não está configurada") || errorMessage.includes("não configurado") ? 500 : 502;
+        const status = choice.provider === "gemini" && (errorMessage.includes("não está configurada") || errorMessage.includes("não configurado")) ? 500 : 502;
         return NextResponse.json({ error: errorMessage }, { status });
       }
 
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       reply: result.text,
-      agent: result.provider === "gemini" ? "Gemini" : result.provider === "claude" ? "Claude" : result.provider === "muse" ? "Muse" : "Groq",
+      agent: result.provider === "cloudflare" ? "Cloudflare Workers AI" : result.provider === "gemini" ? "Gemini" : result.provider === "claude" ? "Claude" : result.provider === "muse" ? "Muse" : "Groq",
       model: result.provider,
       selectedModel: choice.provider,
       routingReason: choice.reason,
