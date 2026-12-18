@@ -52,9 +52,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          printf 'CRON_SECRET=local-test-secret\n' > .dev.vars
+          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
           READY=0
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:8787/api/agents -o /tmp/alex-agents.json; then
@@ -69,3 +70,6 @@ jobs:
           fi
           curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
           node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || !agents.some(agent => agent?.id === "alex-core")) throw new Error("ALEX core agent missing from /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; "+agents.length+" agents available.");'
+          curl --silent --show-error --fail --get --data-urlencode "cron=*/15 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reminders-cron.json
+          curl --silent --show-error --fail --get --data-urlencode "cron=*/30 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reschedule-cron.json
+          node -e 'const fs=require("node:fs"); for (const file of ["/tmp/alex-reminders-cron.json","/tmp/alex-reschedule-cron.json"]) { const result=JSON.parse(fs.readFileSync(file,"utf8")); if (result.outcome !== "ok") throw new Error("Scheduled handler did not complete successfully: "+file+" "+JSON.stringify(result)); } console.log("Both Cloudflare scheduled handlers completed successfully against local D1.");'
