@@ -45,7 +45,7 @@ export function unseal<T>(value: string): T | null {
 export function googleRedirectUri() {
   const d1 = getD1PrivateStore();
   if (d1) {
-    const raw = (process.env.ALEX_APP_URL || "").trim().replace(/\\/+$/, "");
+    const raw = (process.env.ALEX_APP_URL || "").trim();
     let base: URL;
     try { base = new URL(raw); } catch { throw new Error("ALEX_APP_URL não está configurado para OAuth Google no Cloudflare."); }
     if (base.protocol !== "https:" || base.username || base.password || base.pathname !== "/" || base.search || base.hash) {
