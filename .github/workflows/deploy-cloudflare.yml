@@ -286,7 +286,40 @@ jobs:
           if (results["/api/auth/google"].status !== 307 && results["/api/auth/google"].status !== 302) throw new Error("Google OAuth start did not return a redirect.");
           const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
-          console.log("Live homepage, agent API, Google OAuth, Metricool metadata and Todoist metadata passed.");
+          const { createCipheriv, createHash, randomBytes } = require("node:crypto");
+const authSecret = process.env.AUTH_SECRET;
+const ownerEmail = process.env.ALEX_ALLOWED_GOOGLE_EMAIL;
+if (!authSecret || !ownerEmail) throw new Error("Owner session smoke-test configuration is missing.");
+const key = createHash("sha256").update(authSecret).digest();
+const iv = randomBytes(12);
+const cipher = createCipheriv("aes-256-gcm", key, iv);
+const session = {
+  access_token: "ci-smoke-test-token",
+  refresh_token: "ci-smoke-test-refresh",
+  expires_at: Date.now() + 60 * 60 * 1000,
+  email: ownerEmail,
+  sub: "alex-cloudflare-ai-smoke-test"
+};
+const encrypted = Buffer.concat([cipher.update(JSON.stringify(session), "utf8"), cipher.final()]);
+const sealed = [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+const aiResponse = await fetch(base + "/api/chat", {
+  method: "POST",
+  headers: {
+    origin: base,
+    "content-type": "application/json",
+    cookie: "alex_google_session=" + sealed,
+    "x-forwarded-for": "127.0.0.1"
+  },
+  body: JSON.stringify({ messages: [{ role: "user", content: "Responde apenas: ALEX online." }] }),
+  signal: AbortSignal.timeout(45000)
+});
+const aiBody = await aiResponse.json();
+if (!aiResponse.ok) throw new Error("Live ALEX chat failed: HTTP " + aiResponse.status + " — " + (aiBody.error || "unknown error"));
+if (aiBody.model !== "cloudflare" || aiBody.agent !== "Cloudflare Workers AI" || typeof aiBody.reply !== "string" || !aiBody.reply.trim()) {
+  throw new Error("Live ALEX chat did not use the configured Cloudflare AI fallback.");
+}
+console.log("Live Cloudflare AI chat passed; model=cloudflare; response characters=" + aiBody.reply.length);
+console.log("Live homepage, agent API, Google OAuth, Metricool metadata, Todoist metadata and AI inference passed.");
           })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
 
