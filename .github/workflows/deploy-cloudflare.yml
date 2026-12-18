@@ -1,9 +1,6 @@
 name: Deploy ALEX to Cloudflare Free
 
 on:
-  push:
-    branches:
-      - cloudflare/opennext-prototype
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -27,7 +24,7 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      ALEX_APP_URL: ${{ secrets.ALEX_APP_URL || vars.ALEX_APP_URL }}
+      ALEX_APP_URL: ""
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
       VERCEL_TEAM_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
@@ -41,18 +38,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN ALEX_APP_URL VERCEL_TOKEN; do
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN VERCEL_TOKEN; do
             if [ -z "${!name:-}" ]; then echo "Missing required GitHub secret: $name"; exit 1; fi
           done
-          if [[ "$ALEX_APP_URL" != https://*.workers.dev ]]; then
-            echo "ALEX_APP_URL must be the exact HTTPS workers.dev URL for this Worker."
-            exit 1
-          fi
-          if [[ "$ALEX_APP_URL" != https://alex-assistente-app.*.workers.dev ]]; then
-            echo "ALEX_APP_URL does not match the pre-created alex-assistente-app Worker."
-            exit 1
-          fi
           echo "Cloudflare and Vercel credentials present; secret values are not printed."
+
+      - name: Discover Cloudflare workers.dev subdomain
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          SUBDOMAIN=$(printf '%s' "$RESPONSE" | node -e '
+            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+              const j=JSON.parse(s); if(!j.success || !j.result?.subdomain) process.exit(2);
+              process.stdout.write(j.result.subdomain);
+            });')
+          APP_URL="https://alex-assistente-app.$SUBDOMAIN.workers.dev"
+          echo "ALEX_APP_URL=$APP_URL" >> "$GITHUB_ENV"
+          echo "Discovered the Worker hostname from the authenticated Cloudflare account (hostname hidden)."
 
       - name: Install application and Cloudflare deployment tools
         run: |
