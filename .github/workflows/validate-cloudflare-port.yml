@@ -20,7 +20,7 @@ on:
       - ".github/workflows/validate-cloudflare-port.yml"
 
 concurrency:
-  group: cloudflare-port-validation
+  group: cloudflare-port-validation-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
