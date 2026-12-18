@@ -26,6 +26,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ALEX_APP_URL: ""
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       VERCEL_PROJECT_ID: prj_HHCae5iyyfNBTRPLg2by6fILG2rJ
       VERCEL_TEAM_ID: team_fk1qg5PB0xIQngxUaMhGkP4A
     steps:
@@ -98,8 +99,9 @@ jobs:
               const value = item.value || detail.value || detail.env?.value || "";
               if (value) selected[key] = value;
             }
+            if (!selected.GEMINI_API_KEY && process.env.GEMINI_API_KEY) selected.GEMINI_API_KEY = process.env.GEMINI_API_KEY;
             for (const key of required) {
-              if (!selected[key]) throw new Error(`Required Vercel variable missing or unreadable: ${key}`);
+              if (!selected[key]) throw new Error(`Required credential missing or unreadable: ${key}`);
             }
             if (selected.ALEX_CLOUDFLARE_AUTH_SECRET.length < 32 || selected.ALEX_CLOUDFLARE_CRON_SECRET.length < 32) {
               throw new Error("Cloudflare AUTH/CRON secrets must each contain at least 32 characters.");
