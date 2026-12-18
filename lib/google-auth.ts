@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { decodePersistentSession } from "@/lib/persistent-session";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 export type GoogleSession = {
   access_token: string;
@@ -42,6 +43,16 @@ export function unseal<T>(value: string): T | null {
 }
 
 export function googleRedirectUri() {
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    const raw = (process.env.ALEX_APP_URL || "").trim().replace(/\\/+$/, "");
+    let base: URL;
+    try { base = new URL(raw); } catch { throw new Error("ALEX_APP_URL não está configurado para OAuth Google no Cloudflare."); }
+    if (base.protocol !== "https:" || base.username || base.password || base.pathname !== "/" || base.search || base.hash) {
+      throw new Error("ALEX_APP_URL tem de ser uma origem HTTPS válida para OAuth Google.");
+    }
+    return base.origin + "/api/auth/callback/google";
+  }
   // Preview may use a dedicated OAuth client and its fixed, pre-authorized
   // callback URI. Keep the callback on the same host as the session cookie.
   if (process.env.VERCEL_ENV === "preview") {
@@ -152,6 +163,7 @@ const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
  * Local development deliberately has no persistent session store.
  */
 function persistentGoogleSessionBlobPath() {
+  if (getD1PrivateStore()) return "alex/private/google-calendar-session-cloudflare.json";
   const environment = process.env.VERCEL_ENV;
   if (environment === "production") return GOOGLE_SESSION_BLOB;
   if (environment === "preview") return "alex/private/google-calendar-session-preview.json";
@@ -161,7 +173,13 @@ function persistentGoogleSessionBlobPath() {
 export async function savePersistentGoogleSession(session: GoogleSession): Promise<boolean> {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return false;
-  await put(blobPath, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
+  const d1 = getD1PrivateStore();
+  const value = JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() });
+  if (d1) {
+    await d1.write(blobPath, value);
+    return true;
+  }
+  await put(blobPath, value, {
     access: "private",
     addRandomSuffix: false,
     allowOverwrite: true,
@@ -173,6 +191,23 @@ export async function savePersistentGoogleSession(session: GoogleSession): Promi
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return null;
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    const stored = await d1.read(blobPath);
+    if (!stored) return null;
+    return decodePersistentSession<GoogleSession>(
+      stored.value,
+      value => unseal<GoogleSession>(value),
+      (value): value is GoogleSession => Boolean(
+        value && typeof value === "object" &&
+        typeof (value as GoogleSession).access_token === "string" &&
+        typeof (value as GoogleSession).refresh_token === "string" &&
+        Number.isFinite((value as GoogleSession).expires_at) &&
+        isAllowedOwnerEmail((value as GoogleSession).email) &&
+        typeof (value as GoogleSession).sub === "string"
+      ),
+    );
+  }
   const result = await get(blobPath, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
@@ -193,5 +228,10 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
 export async function removePersistentGoogleSession() {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return;
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    await d1.delete(blobPath);
+    return;
+  }
   await del(blobPath);
 }
