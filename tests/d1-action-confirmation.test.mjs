@@ -34,9 +34,10 @@ test("Cloudflare action confirmations consume D1 nonce exactly once", async () =
   const payload = { title: "Test", start: "2026-12-18T10:00:00Z" };
   const token = issueActionConfirmation("calendar.create", payload, "owner@example.test");
 
-  assert.equal(await consumeActionConfirmation(token, "calendar.create", payload, "owner@example.test"), true);
-  await assert.rejects(
+  const attempts = await Promise.allSettled([
     consumeActionConfirmation(token, "calendar.create", payload, "owner@example.test"),
-    /already been consumed/,
-  );
+    consumeActionConfirmation(token, "calendar.create", payload, "owner@example.test"),
+  ]);
+  assert.equal(attempts.filter(result => result.status === "fulfilled" && result.value === true).length, 1);
+  assert.equal(attempts.filter(result => result.status === "rejected" && /already been consumed/.test(String(result.reason))).length, 1);
 });
