@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && (github.event_name == 'push' || inputs.confirm_deploy == true)
+    if: github.ref == 'refs/heads/cloudflare/opennext-prototype' && inputs.confirm_deploy == true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -125,20 +125,34 @@ jobs:
           npm run build
           npx opennextjs-cloudflare build
 
-      - name: Create EU D1 database and bind it
+      - name: Find or create EU D1 database and bind it
         shell: bash
         run: |
           set -euo pipefail
-          CREATED=$(curl --silent --show-error --fail -X POST \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            -H "Content-Type: application/json" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
-            --data '{"name":"alex-assistente-app","jurisdiction":"eu","primary_location_hint":"weur"}')
-          DB_ID=$(printf '%s' "$CREATED" | node -e '
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          LIST=$(curl --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=alex-assistente-app&per_page=100")
+          DB_ID=$(printf '%s' "$LIST" | node -e '
             let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const j=JSON.parse(s); if(!j.success || !j.result?.uuid) process.exit(2);
-              process.stdout.write(j.result.uuid);
+              const j=JSON.parse(s); if(!j.success) process.exit(2);
+              const matches=(j.result||[]).filter(x=>x.name==="alex-assistente-app");
+              if(matches.length>1) throw new Error("More than one D1 database has the target name.");
+              if(matches.length===1) {
+                if(matches[0].jurisdiction!=="eu") throw new Error("Existing D1 database is not EU-restricted; refusing to bind it.");
+                process.stdout.write(matches[0].uuid || matches[0].id);
+              }
             });')
+          if [ -z "$DB_ID" ]; then
+            CREATED=$(curl --silent --show-error --fail -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" "$API" \
+              --data '{"name":"alex-assistente-app","jurisdiction":"eu"}')
+            DB_ID=$(printf '%s' "$CREATED" | node -e '
+              let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+                const j=JSON.parse(s); if(!j.success || !j.result?.uuid || j.result.jurisdiction!=="eu") process.exit(2);
+                process.stdout.write(j.result.uuid);
+              });')
+          fi
           DB_ID="$DB_ID" node -e '
             const fs=require("fs");
             const p="wrangler.jsonc";
@@ -149,9 +163,9 @@ jobs:
             db.database_id=process.env.DB_ID;
             c.workers_dev=true;
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
-            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
+            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");
           '
-          echo "D1 database created and bound (identifier hidden)."
+          echo "EU D1 database found or created and bound (identifier hidden)."
 
       - name: Apply D1 migrations to remote EU database
         run: npx wrangler d1 migrations apply alex-assistente-app --remote
@@ -176,7 +190,7 @@ jobs:
           put_secret ALEX_OWNER_EMAIL "$ALEX_OWNER_EMAIL"
           put_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
           put_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
-          put_secret GEMINI_API_KEY "$GEMINI_API_KEY"
+          put_secret GEMINI_API_KEY "${GEMINI_API_KEY:-}"
           put_secret FIRECRAWL_API_KEY "${FIRECRAWL_API_KEY:-}"
           put_secret VAPID_PUBLIC_KEY "${VAPID_PUBLIC_KEY:-}"
           put_secret VAPID_PRIVATE_KEY "${VAPID_PRIVATE_KEY:-}"
