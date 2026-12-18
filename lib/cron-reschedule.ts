@@ -210,4 +210,3 @@ export async function runScheduledReschedule() {
   }
 }
 
-export const POST = handleSchedule(async () => runScheduledReschedule());

@@ -72,4 +72,3 @@ export async function runScheduledReminders() {
   }
 }
 
-export const POST = handleSchedule(async () => runScheduledReminders());
