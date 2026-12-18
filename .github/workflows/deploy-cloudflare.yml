@@ -56,7 +56,7 @@ jobs:
               const j=JSON.parse(s); if(!j.success || !j.result?.subdomain) process.exit(2);
               process.stdout.write(j.result.subdomain);
             });')
-          APP_URL="https://alex-assistente-app.$SUBDOMAIN.workers.dev"
+          APP_URL="https://alex-assistente-metricool.$SUBDOMAIN.workers.dev"
           echo "ALEX_APP_URL=$APP_URL" >> "$GITHUB_ENV"
           echo "Discovered the Worker hostname from the authenticated Cloudflare account (hostname hidden)."
 
@@ -132,11 +132,11 @@ jobs:
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
           LIST=$(curl --silent --show-error --fail \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=alex-assistente-app&per_page=100")
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=alex-assistente-metricool&per_page=100")
           DB_ID=$(printf '%s' "$LIST" | node -e '
             let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
               const j=JSON.parse(s); if(!j.success) process.exit(2);
-              const matches=(j.result||[]).filter(x=>x.name==="alex-assistente-app");
+              const matches=(j.result||[]).filter(x=>x.name==="alex-assistente-metricool");
               if(matches.length>1) throw new Error("More than one D1 database has the target name.");
               if(matches.length===1) {
                 if(matches[0].jurisdiction!=="eu") throw new Error("Existing D1 database is not EU-restricted; refusing to bind it.");
@@ -147,7 +147,7 @@ jobs:
             CREATED=$(curl --silent --show-error --fail -X POST \
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" "$API" \
-              --data '{"name":"alex-assistente-app","jurisdiction":"eu"}')
+              --data '{"name":"alex-assistente-metricool","jurisdiction":"eu"}')
             DB_ID=$(printf '%s' "$CREATED" | node -e '
               let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
                 const j=JSON.parse(s); if(!j.success || !j.result?.uuid || j.result.jurisdiction!=="eu") process.exit(2);
@@ -160,7 +160,7 @@ jobs:
             const c=JSON.parse(fs.readFileSync(p,"utf8"));
             const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");
             if(!db) throw new Error("ALEX_DB binding not found");
-            db.database_name="alex-assistente-app";
+            db.database_name="alex-assistente-metricool";
             db.database_id=process.env.DB_ID;
             c.workers_dev=true;
             c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
@@ -169,7 +169,7 @@ jobs:
           echo "EU D1 database found or created and bound (identifier hidden)."
 
       - name: Apply D1 migrations to remote EU database
-        run: npx wrangler d1 migrations apply alex-assistente-app --remote --force
+        run: npx wrangler d1 migrations apply alex-assistente-metricool --remote --force
 
       - name: Deploy Worker with encrypted secrets in one version
         shell: bash
@@ -200,7 +200,7 @@ jobs:
           {
             echo "## ALEX Cloudflare Free deployment"
             echo "- Worker deployment command completed."
-            echo "- D1 database: alex-assistente-app (EU jurisdiction)."
+            echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
             echo "- Google OAuth callback must be registered in Google Cloud Console before interactive sign-in."
             echo "- Google, Todoist and Metricool must be reauthorized on the isolated Cloudflare store; Vercel sessions are not copied."
