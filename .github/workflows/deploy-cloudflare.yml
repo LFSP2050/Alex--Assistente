@@ -22,9 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      ALEX_APP_URL: ${{ vars.ALEX_APP_URL }}
+      ALEX_APP_URL: ${{ secrets.ALEX_APP_URL || vars.ALEX_APP_URL }}
       AUTH_SECRET: ${{ secrets.ALEX_AUTH_SECRET }}
       ALEX_OWNER_EMAIL: ${{ secrets.ALEX_OWNER_EMAIL }}
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
