@@ -119,7 +119,7 @@ test("Todoist OAuth callbacks are bound to the generation observed when authoriz
 
 test("production session validation always prefers the canonical persistent token", async () => {
   const auth = await readFile(new URL("../lib/todoist-auth.ts", import.meta.url), "utf8");
-  assert.match(auth, /const snapshot = process\.env\.VERCEL_ENV === "production" \? await readPersistentState\(\) : undefined/);
+  assert.match(auth, /const persistent = isPersistentRuntime\(\);\s*const snapshot = persistent \? await readPersistentState\(\) : undefined/);
   assert.match(auth, /current = persisted/);
   assert.match(auth, /if \(current\.expires_at > Date\.now\(\) \+ 60_000\) return current/);
 });
