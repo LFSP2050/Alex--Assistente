@@ -264,13 +264,13 @@ jobs:
             try {
               const response = await fetch(base + route, { redirect: "manual", signal: AbortSignal.timeout(20000) });
               const body = await response.text();
-              results[route] = { status: response.status, location: response.headers.get("location"), body: body.slice(0, 400) };
+              results[route] = { status: response.status, location: response.headers.get("location"), body };
             } catch (error) {
               results[route] = { error: error.message };
             }
           }
           for (const [route, result] of Object.entries(results)) {
-            console.log("Live endpoint diagnostic:", route, JSON.stringify(result));
+            console.log("Live endpoint diagnostic:", route, JSON.stringify({ ...result, body: typeof result.body === "string" ? result.body.slice(0, 400) : result.body }));
           }
           const agentsResponse = results["/api/agents"];
           if (agentsResponse.status !== 200) throw new Error("Live agent API returned HTTP " + agentsResponse.status);
