@@ -39,7 +39,7 @@ export type MetricoolMcpSession = {
   resource: string;
   updatedAt: string;
 };
-type StoredSession = { version: 1; sealed: string; updatedAt: string };
+type StoredSession = { version: 1; status?: "connected" | "revoked"; sealed?: string; updatedAt: string };
 type SessionSnapshot = { session: MetricoolMcpSession; etag: string };
 
 function blobPath() {
@@ -232,7 +232,11 @@ async function readStoredSession(owner: string): Promise<SessionSnapshot | null>
     const stored = await d1.read(path);
     if (!stored) return null;
     const parsed = JSON.parse(stored.value) as StoredSession;
-    if (parsed.version !== 1 || typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
+    if (parsed.version !== 1 || (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked")) {
+      throw new Error("A sessão Metricool guardada está inválida.");
+    }
+    if (parsed.status === "revoked") return null;
+    if (typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
     const session = unseal<MetricoolMcpSession>(parsed.sealed);
     if (!validSession(session) || session.owner !== owner) return null;
     return { session, etag: String(stored.version) };
@@ -241,7 +245,11 @@ async function readStoredSession(owner: string): Promise<SessionSnapshot | null>
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
   const parsed = JSON.parse(raw) as StoredSession;
-  if (parsed.version !== 1 || typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
+  if (parsed.version !== 1 || (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked")) {
+    throw new Error("A sessão Metricool guardada está inválida.");
+  }
+  if (parsed.status === "revoked") return null;
+  if (typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
   const session = unseal<MetricoolMcpSession>(parsed.sealed);
   if (!validSession(session) || session.owner !== owner) return null;
   return { session, etag: result.blob.etag };
@@ -249,7 +257,7 @@ async function readStoredSession(owner: string): Promise<SessionSnapshot | null>
 export async function saveMetricoolMcpSession(session: MetricoolMcpSession) {
   const path = blobPath();
   if (!path) throw new Error("A ligação persistente Metricool só pode ser guardada num runtime persistente suportado.");
-  const value = JSON.stringify({ version: 1, sealed: seal(session), updatedAt: new Date().toISOString() } satisfies StoredSession);
+  const value = JSON.stringify({ version: 1, status: "connected", sealed: seal(session), updatedAt: new Date().toISOString() } satisfies StoredSession);
   const d1 = getD1PrivateStore();
   if (d1) {
     await d1.write(path, value);
@@ -268,7 +276,8 @@ export async function removeMetricoolMcpSession() {
   if (!path) return;
   const d1 = getD1PrivateStore();
   if (d1) {
-    await d1.delete(path);
+    // Keep a versioned tombstone so an in-flight refresh with an older CAS version cannot resurrect a revoked token.
+    await d1.write(path, JSON.stringify({ version: 1, status: "revoked", updatedAt: new Date().toISOString() } satisfies StoredSession));
     return;
   }
   await del(path);
@@ -346,7 +355,7 @@ async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSe
   const path = blobPath();
   if (!path) throw new Error("O armazenamento seguro Metricool não está disponível.");
   try {
-    const value = JSON.stringify({ version: 1, sealed: seal(next), updatedAt: next.updatedAt } satisfies StoredSession);
+    const value = JSON.stringify({ version: 1, status: "connected", sealed: seal(next), updatedAt: next.updatedAt } satisfies StoredSession);
     const d1 = getD1PrivateStore();
     if (d1) {
       const expectedVersion = Number(snapshot.etag);
