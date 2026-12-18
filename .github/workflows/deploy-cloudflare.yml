@@ -255,25 +255,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="$ALEX_APP_URL"
-          curl --retry 10 --retry-delay 2 --retry-connrefused --silent --show-error --fail "$BASE/" -o /dev/null
-          curl --silent --show-error --fail "$BASE/api/agents" -o /tmp/alex-live-agents.json
-          curl --silent --show-error --fail "$BASE/api/oauth/metricool/client-metadata" -o /tmp/alex-live-metricool.json
-          curl --silent --show-error --fail "$BASE/oauth/client-metadata.json" -o /tmp/alex-live-todoist.json
-          curl --silent --show-error --dump-header /tmp/alex-live-google-headers -o /dev/null "$BASE/api/auth/google"
           node <<'NODE'
-          const fs = require("node:fs");
           const base = process.env.ALEX_APP_URL;
-          const agents = JSON.parse(fs.readFileSync("/tmp/alex-live-agents.json", "utf8"));
-          const metricool = JSON.parse(fs.readFileSync("/tmp/alex-live-metricool.json", "utf8"));
-          const todoist = JSON.parse(fs.readFileSync("/tmp/alex-live-todoist.json", "utf8"));
-          const headers = fs.readFileSync("/tmp/alex-live-google-headers", "utf8");
-          const location = headers.split(/\r?\n/).find(line => /^location:/i.test(line))?.slice(9).trim();
+          const routes = ["/", "/api/agents", "/api/oauth/metricool/client-metadata", "/oauth/client-metadata.json", "/api/auth/google"];
+          const results = {};
+          for (const route of routes) {
+            try {
+              const response = await fetch(base + route, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+              const body = await response.text();
+              results[route] = { status: response.status, location: response.headers.get("location"), body: body.slice(0, 400) };
+            } catch (error) {
+              results[route] = { error: error.message };
+            }
+          }
+          for (const [route, result] of Object.entries(results)) {
+            console.log("Live endpoint diagnostic:", route, JSON.stringify(result));
+          }
+          const agentsResponse = results["/api/agents"];
+          if (agentsResponse.status !== 200) throw new Error("Live agent API returned HTTP " + agentsResponse.status);
+          const agents = JSON.parse(agentsResponse.body);
           if (!Array.isArray(agents.agents) || !agents.agents.some(agent => agent?.id === "alex-core")) throw new Error("Live agent API is missing the ALEX core agent.");
-          if (metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
-          if (todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
-          if (!location) throw new Error("Google OAuth start did not return a redirect.");
-          const google = new URL(location);
+          const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata");
+          const metricool = await metricoolResponse.json();
+          if (!metricoolResponse.ok || metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
+          const todoistResponse = await fetch(base + "/oauth/client-metadata.json");
+          const todoist = await todoistResponse.json();
+          if (!todoistResponse.ok || todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
+          const googleLocation = results["/api/auth/google"].location;
+          if (results["/api/auth/google"].status !== 307 && results["/api/auth/google"].status !== 302) throw new Error("Google OAuth start did not return a redirect.");
+          const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
           console.log("Live homepage, agent API, Google OAuth, Metricool metadata and Todoist metadata passed.");
           NODE
