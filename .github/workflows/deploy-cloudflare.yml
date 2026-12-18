@@ -297,6 +297,7 @@ jobs:
             echo "- Worker deployment command completed for the isolated Metricool instance."
             echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
+            echo "- Cloudflare runtime variables and Workers AI binding configured."
             echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
             echo "- Metricool OAuth callback: ${ALEX_APP_URL}/api/auth/callback/metricool"
             echo "- Metricool OAuth client metadata: ${ALEX_APP_URL}/api/oauth/metricool/client-metadata"
