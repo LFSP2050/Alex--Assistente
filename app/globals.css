@@ -112,3 +112,10 @@ button:hover:not(:disabled),.connect:hover{filter:brightness(1.12);transform:tra
 .metricool-setup{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:18px 0}
 .metricool-setup p{color:var(--muted);font-size:13px;line-height:1.6}
 @media(max-width:600px){.metricool-form{grid-template-columns:1fr}.metricool-form>label,.metricool-network-picker,.metricool-form>button{grid-column:1}.metricool-brand{align-items:flex-start;flex-direction:column}.metricool-brand button{width:100%}}
+
+.learning-trigger{margin-top:8px;padding:7px 10px;border:1px solid rgba(112,193,177,.35);border-radius:9px;background:rgba(112,193,177,.08);color:#a9e3d6;font-size:11px}
+.learning-editor{display:grid;gap:10px;margin-top:12px;padding:13px;border:1px solid rgba(112,193,177,.22);border-radius:12px;background:rgba(7,14,19,.72)}
+.learning-editor label{display:grid;gap:7px;color:var(--muted);font-size:12px}
+.learning-editor select,.learning-editor textarea{width:100%;min-width:0;background:#090d12;border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--text);font:13px 'DM Sans',sans-serif}
+.learning-editor textarea{min-height:84px;resize:vertical;line-height:1.5}
+.learning-editor button{justify-self:start}
