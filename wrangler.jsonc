@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "alex-assistente-app",
+  "name": "alex-assistente-metricool-staging",
   "main": "cloudflare-worker.ts",
   "compatibility_date": "2026-12-18",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,7 +11,7 @@
   "d1_databases": [
     {
       "binding": "ALEX_DB",
-      "database_name": "alex-assistente-app",
+      "database_name": "alex-assistente-metricool-staging",
       "database_id": "00000000-0000-0000-0000-000000000001",
       "migrations_dir": "migrations"
     }
