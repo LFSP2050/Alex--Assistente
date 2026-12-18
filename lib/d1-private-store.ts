@@ -47,26 +47,34 @@ function mapRecord(row: D1Record | null): PrivateRecord | null {
 export function createD1PrivateStore(db: D1Database) {
   if (!db || typeof db.prepare !== "function") throw new Error("ALEX_DB is not configured.");
 
+  async function createOnly(key: string, value: string): Promise<boolean> {
+    assertKey(key); assertValue(value);
+    const result = await db.prepare(
+      "INSERT OR IGNORE INTO alex_private_records (record_key, record_value, version, updated_at) VALUES (?1, ?2, 1, ?3)"
+    ).bind(key, value, new Date().toISOString()).run();
+    return result.meta?.changes === 1;
+  }
+
+  async function read(key: string): Promise<PrivateRecord | null> {
+    assertKey(key);
+    const row = await db.prepare(
+      "SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE record_key = ?1"
+    ).bind(key).first<D1Record>();
+    return mapRecord(row);
+  }
+
   return {
     async read(key: string): Promise<PrivateRecord | null> {
-      assertKey(key);
-      const row = await db.prepare(
-        "SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE record_key = ?1"
-      ).bind(key).first<D1Record>();
-      return mapRecord(row);
+      return read(key);
     },
 
     async createOnly(key: string, value: string): Promise<boolean> {
-      assertKey(key); assertValue(value);
-      const result = await db.prepare(
-        "INSERT OR IGNORE INTO alex_private_records (record_key, record_value, version, updated_at) VALUES (?1, ?2, 1, ?3)"
-      ).bind(key, value, new Date().toISOString()).run();
-      return result.meta?.changes === 1;
+      return createOnly(key, value);
     },
 
     async compareAndSwap(key: string, expectedVersion: number | null, value: string): Promise<boolean> {
       assertKey(key); assertValue(value);
-      if (expectedVersion === null) return this.createOnly(key, value);
+      if (expectedVersion === null) return createOnly(key, value);
       if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new Error("Invalid expected record version.");
       const result = await db.prepare(
         "UPDATE alex_private_records SET record_value = ?1, version = version + 1, updated_at = ?2 WHERE record_key = ?3 AND version = ?4"
@@ -79,7 +87,7 @@ export function createD1PrivateStore(db: D1Database) {
       await db.prepare(
         "INSERT INTO alex_private_records (record_key, record_value, version, updated_at) VALUES (?1, ?2, 1, ?3) ON CONFLICT(record_key) DO UPDATE SET record_value = excluded.record_value, version = alex_private_records.version + 1, updated_at = excluded.updated_at"
       ).bind(key, value, new Date().toISOString()).run();
-      const saved = await this.read(key);
+      const saved = await read(key);
       if (!saved) throw new Error("D1 write could not be verified.");
       return saved;
     },
@@ -96,7 +104,7 @@ export function createD1PrivateStore(db: D1Database) {
     },
 
     async listPrefix(prefix: string, limit = 100, afterKey?: string): Promise<PrivateRecord[]> {
-      if (typeof prefix !== "string" || prefix.length > 512) throw new Error("Invalid private record prefix.");
+      if (typeof prefix !== "string" || prefix.length > 512 || prefix.includes("\\0")) throw new Error("Invalid private record prefix.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Invalid private record page size.");
       const statement = afterKey
         ? db.prepare("SELECT record_key, record_value, version, updated_at FROM alex_private_records WHERE substr(record_key, 1, length(?1)) = ?1 AND record_key > ?2 ORDER BY record_key ASC LIMIT ?3").bind(prefix, afterKey, limit)
