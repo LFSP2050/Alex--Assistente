@@ -64,4 +64,4 @@ jobs:
             exit 1
           fi
           curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
-          node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); if (!Array.isArray(data) || data.length !== 7) throw new Error("Expected 7 agents from /api/agents."); console.log("Worker homepage and D1-backed runtime passed; 7 agents available.");'
+          node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || agents.length !== 7) throw new Error("Expected 7 agents in /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; 7 agents available.");'
