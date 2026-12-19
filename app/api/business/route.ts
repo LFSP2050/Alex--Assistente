@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { callCloudflareAi } from "@/lib/cloudflare-ai";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function ownerFor(request: NextRequest) {
-  const google = getGoogleSession(request);
+  const google = await getGoogleSessionOrPersistent(request);
   const todoist = getTodoistSession(request);
   return google?.email || todoist?.owner_email || null;
 }
