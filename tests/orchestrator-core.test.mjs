@@ -8,8 +8,6 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["estado do sistema", "status", "system.status", "none", false],
     ["ajuda", "help", "help.show", "none", false],
     ["consulta a minha agenda", "calendar", "calendar.read", "google_required", false],
-    ["mostra as minhas tarefas", "tasks", "todoist.read", "account_required", false],
-    ["abre o Todoist", "tasks", "todoist.read", "account_required", false],
     ["pesquisa energia solar", "research", "research.search", "account_required", true],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
   ];

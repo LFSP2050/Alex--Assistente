@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
                 projectId: typeof task.project_id === "string" ? task.project_id : undefined,
                 isCompleted: Boolean(task.is_completed ?? task.isCompleted),
               }));
-              return NextResponse.json({ reply: tasks.length ? "Tarefas Todoist (consulta real, apenas leitura):\\n" + tasks.map((task: any) => "• " + task.content + (task.due ? " — prazo: " + task.due : "")).join("\\n") : "Não encontrei tarefas ativas no Todoist.", agent: "Todoist", intent, resultCount: tasks.length, tasks, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+              return NextResponse.json({ reply: tasks.length ? "Tarefas Todoist (consulta real, apenas leitura):\n" + tasks.map((task: any) => "• " + task.content + (task.due ? " — prazo: " + task.due : "")).join("\n") : "Não encontrei tarefas ativas no Todoist.", agent: "Todoist", intent, resultCount: tasks.length, tasks, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
             }
           },
           { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
