@@ -50,6 +50,50 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Escreve uma mensagem para o ALEX." }, { status: 400 });
     }
 
+    // Server-side compatibility path for older cached Safari clients that still POST URLs to /api/chat.
+    const lastUserMessage = [...safe].reverse().find((item: any) => item.role === "user")?.content || "";
+    const urlMatch = lastUserMessage.match(/https?:[^\\s<>"']+/i);
+    const publicUrl = urlMatch?.[0].replace(/[),.;!?]+$/, "");
+    if (publicUrl) {
+      try {
+        const browserHeaders = new Headers(request.headers);
+        browserHeaders.set("content-type", "application/json");
+        const browserResponse = await fetch(new URL("/api/browser/read", request.url), {
+          method: "POST",
+          headers: browserHeaders,
+          body: JSON.stringify({ url: publicUrl }),
+          redirect: "manual",
+        });
+        const browserData = await browserResponse.json().catch(() => ({})) as any;
+        if (!browserResponse.ok) {
+          return NextResponse.json(
+            { error: browserData.error || "A leitura pelo Browser Run falhou; não foi usada uma resposta do modelo." },
+            { status: browserResponse.status, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+        const links = Array.isArray(browserData.links)
+          ? browserData.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\\n")
+          : "";
+        const reply = [
+          "Página consultada: " + String(browserData.title || "Sem título"),
+          "URL: " + String(browserData.url || publicUrl),
+          "Estado HTTP: " + String(browserData.status ?? "não indicado"),
+          "Modo: leitura apenas",
+          "",
+          typeof browserData.text === "string" && browserData.text ? browserData.text.slice(0, 12000) : "Não foi possível extrair texto visível.",
+          links ? "\\nLigações encontradas:\\n" + links : "",
+        ].join("\\n");
+        return NextResponse.json({ reply, agent: "Cloudflare Browser Run", model: "browser", browserRead: true }, {
+          headers: { "Cache-Control": "no-store", "X-ALEX-Browser-Run": "used" },
+        });
+      } catch {
+        return NextResponse.json(
+          { error: "Não foi possível encaminhar o pedido ao Browser Run. Não foi usada uma resposta do modelo." },
+          { status: 502, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
+
     const transcript = safe
       .map((item: any) => (item.role === "assistant" ? "ALEX: " : "UTILIZADOR: ") + item.content.slice(0, 4_000))
       .join("\n\n");
