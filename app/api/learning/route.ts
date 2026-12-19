@@ -2,7 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSessionOrPersistent, seal, unseal } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 
 export const runtime = "nodejs";
@@ -15,7 +15,7 @@ const MAX_TEXT = 1200;
 
 async function ownerId(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
-  const todoist = getTodoistSession(request);
+  const todoist = await getTodoistSessionOrPersistent(request);
   const owner = google?.sub || todoist?.owner_email?.toLowerCase();
   return owner ? createHash("sha256").update(owner).digest("hex") : null;
 }
