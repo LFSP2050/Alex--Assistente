@@ -7,6 +7,7 @@ on:
       - cloudflare/metricool-port
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
+      - feature/agent-planner-v1
   pull_request:
     paths:
       - "app/**"
