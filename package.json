@@ -2,6 +2,7 @@
   "name": "alex-assistente",
   "version": "0.3.6",
   "private": true,
+  "description": "ALEX personal assistant application",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -21,7 +22,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5.8.3",
-    "@types/web-push": "^3.6.4"
+    "@types/web-push": "^3.6.4",
+    "@opennextjs/cloudflare": "1.21.0"
   },
   "overrides": {
     "postcss": "8.5.35",

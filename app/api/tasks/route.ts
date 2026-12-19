@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
@@ -21,7 +21,7 @@ function authError() {
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "task-read", 30, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const from = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -38,8 +38,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const limited = await enforceDistributedRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const body = await readBoundedJson(request, 16_384) as Record<string, unknown>;

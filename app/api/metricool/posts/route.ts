@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
 import {
@@ -26,7 +26,7 @@ const networkSlugByLabel: Record<string, MetricoolNetwork> = {
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "metricool-posts-read", 20, 60_000);
   if (limited) return limited;
-  const google = getGoogleSession(request);
+  const google = await getGoogleSessionOrPersistent(request);
   if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
   const from = request.nextUrl.searchParams.get("from");
   const to = request.nextUrl.searchParams.get("to");
@@ -48,9 +48,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  const limited = enforceRateLimit(request, "metricool-posts-write", 5, 60_000);
+  const limited = await enforceDistributedRateLimit(request, "metricool-posts-write", 5, 60_000);
   if (limited) return limited;
-  const google = getGoogleSession(request);
+  const google = await getGoogleSessionOrPersistent(request);
   if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
 
   try {

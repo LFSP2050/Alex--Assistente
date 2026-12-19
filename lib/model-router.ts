@@ -1,4 +1,4 @@
-export type ModelProvider = "gemini" | "claude" | "muse" | "groq";
+export type ModelProvider = "gemini" | "claude" | "muse" | "groq" | "cloudflare";
 export type ModelTask = "general" | "reasoning" | "coding";
 
 export type ModelChoice = {
@@ -12,6 +12,8 @@ const has = (key: string) => Boolean(process.env[key]?.trim());
 const hasMuseKey = () => process.env.MUSE_ENABLED === "true" && has("MODEL_API_KEY");
 const hasGroqKey = () => process.env.GROQ_ENABLED === "true" && has("GROQ_API_KEY");
 const hasClaudeKey = () => process.env.CLAUDE_ENABLED === "true" && has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
+const hasCloudflareAi = () => process.env.CLOUDFLARE_AI_ENABLED === "true";
+const defaultProvider = (): ModelProvider => has("GEMINI_API_KEY") ? "gemini" : hasCloudflareAi() ? "cloudflare" : "gemini";
 
 export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -19,15 +21,23 @@ export function chooseModel(message: string): ModelChoice {
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
     if (hasGroqKey()) return { provider: "groq", task: "coding", reason: "Groq selecionado para programação.", configured: true };
-    const configured = hasClaudeKey();
-    return { provider: configured ? "claude" : "gemini", task: "coding", reason: configured ? "Claude selecionado para programação." : "Claude não configurado; Gemini mantém-se ativo.", configured };
+    if (hasClaudeKey()) return { provider: "claude", task: "coding", reason: "Claude selecionado para programação.", configured: true };
+    const provider = defaultProvider();
+    return { provider, task: "coding", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Gemini não está configurado." : "Claude não configurado; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
   }
   if (reasoning) {
     if (hasGroqKey()) return { provider: "groq", task: "reasoning", reason: "Groq selecionado para raciocínio.", configured: true };
-    const configured = hasMuseKey();
-    return { provider: configured ? "muse" : "gemini", task: "reasoning", reason: configured ? "Muse selecionado para raciocínio e análise complexa." : "Muse não configurado; Gemini mantém-se ativo.", configured };
+    if (hasMuseKey()) return { provider: "muse", task: "reasoning", reason: "Muse selecionado para raciocínio e análise complexa.", configured: true };
+    const provider = defaultProvider();
+    return { provider, task: "reasoning", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Muse e Gemini não estão configurados." : "Muse não configurado; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
   }
-  return { provider: "gemini", task: "general", reason: "Gemini selecionado para conversação geral e tarefas rápidas.", configured: has("GEMINI_API_KEY") };
+  const provider = defaultProvider();
+  return {
+    provider,
+    task: "general",
+    reason: provider === "cloudflare" ? "Cloudflare Workers AI selecionado no plano gratuito; Gemini não está configurado." : "Gemini selecionado para conversação geral e tarefas rápidas.",
+    configured: provider === "cloudflare" || has("GEMINI_API_KEY"),
+  };
 }
 
 export async function callSelectedModel(input: {
@@ -91,6 +101,12 @@ export async function callSelectedModel(input: {
     const text = data?.choices?.[0]?.message?.content?.trim();
     if (typeof text !== "string" || !text) throw new Error("Muse devolveu uma resposta vazia.");
     return { text, provider: "muse" };
+  }
+
+  if (input.provider === "cloudflare") {
+    const { callCloudflareAi } = await import("./cloudflare-ai.ts");
+    const text = await callCloudflareAi({ transcript: input.transcript, system: input.system });
+    return { text, provider: "cloudflare" };
   }
 
   const key = process.env.GEMINI_API_KEY;

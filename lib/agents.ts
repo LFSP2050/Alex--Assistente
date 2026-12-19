@@ -34,6 +34,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda. As rotas de escrita exigem confirmação explícita, validada no servidor."
   },
   {
+    id: "alex-business-manager",
+    name: "ALEX Business Manager",
+    description: "Planeamento de micro-negócios digitais, criação de produtos em rascunho e acompanhamento da operação.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["gerar plano de negócio", "guardar produtos digitais em rascunho", "preparar validação de mercado"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/business",
+    notes: "Fase 1 ativa em instalação Cloudflare: plano gerado com Workers AI e dados cifrados em D1. Não publica, não cobra, não compra e não contacta clientes."
+  },
+  {
     id: "claude",
     name: "Claude",
     description: "Modelo alternativo para raciocínio complexo, análise e programação.",
@@ -69,25 +81,38 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "gemini",
     name: "Gemini",
-    description: "Motor de conversação atualmente utilizado pelo ALEX.",
+    description: "Modelo alternativo de conversação, disponível quando existe uma chave Gemini configurada.",
     category: "orchestration",
-    implementation: "active",
+    implementation: "partial",
     connection: "server",
     capabilities: ["conversação", "síntese de texto"],
     permissions: "read",
-    endpoint: "/api/chat"
+    endpoint: "/api/chat",
+    notes: "GEMINI_API_KEY não foi transferida para o Worker Cloudflare. Cloudflare Workers AI é o modelo predefinido gratuito nesta instalação."
+  },
+  {
+    id: "cloudflare-ai",
+    name: "Cloudflare Workers AI",
+    description: "Modelo de conversação de reserva alojado no Cloudflare Workers Free.",
+    category: "orchestration",
+    implementation: "active",
+    connection: "server",
+    capabilities: ["conversação", "raciocínio", "respostas em português"],
+    permissions: "read",
+    endpoint: "/api/chat",
+    notes: "Usa @cf/zai-org/glm-4.7-flash com 10.000 Neurons gratuitos por dia. No plano Free, pedidos que excedam o limite falham sem ativar faturação paga."
   },
   {
     id: "firecrawl",
     name: "Firecrawl",
     description: "Pesquisa páginas e conteúdos públicos na Web.",
     category: "research",
-    implementation: "active",
+    implementation: "partial",
     connection: "server",
     capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "Encaminhado pelo orquestrador para pedidos explícitos de pesquisa pública; apenas leitura."
+    notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
   },
   {
     id: "tinyfish",
@@ -134,7 +159,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar marcas e redes ligadas", "consultar analíticas", "consultar publicações agendadas", "criar e editar publicações agendadas com confirmação"],
     permissions: "write_with_confirmation_and_scheduled",
     endpoint: "/api/metricool/status",
-    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados em Vercel Blob privado, separados entre Preview e Production. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
+    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados na base D1 privada e isolada do Worker Cloudflare. A ligação requer nova autorização nesta instalação. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
   },
   {
     id: "home-assistant",

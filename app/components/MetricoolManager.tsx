@@ -49,7 +49,7 @@ function postDate(post: ScheduledPost) {
   return Number.isNaN(parsed.getTime()) ? raw : parsed.toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: "short" });
 }
 
-export default function MetricoolManager() {
+export default function MetricoolManager({ onConnectionChange }: { onConnectionChange?: (connected: boolean) => void }) {
   const [status, setStatus] = useState<BrandStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState<ScheduledPost[]>([]);
@@ -76,6 +76,7 @@ export default function MetricoolManager() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar a ligação Metricool.");
       setStatus(data);
+      onConnectionChange?.(Boolean(data.connected));
       if (data.connected && Array.isArray(data.brand?.networks)) {
         const first = data.brand.networks.map((name: string) => slugByName[name]).find((name: string) => name && networkOptions.some(item => item[1] === name));
         if (first) setSelected(current => current.length ? current : [first]);
@@ -85,6 +86,7 @@ export default function MetricoolManager() {
       // Keep the reconnect path visible when an existing token can no longer be refreshed.
       // A failed status request must not leave the user without a way to re-authorize.
       setStatus({ connected: false, configured: true, error: message });
+      onConnectionChange?.(false);
       setError("");
     } finally {
       setLoading(false);
@@ -125,6 +127,7 @@ export default function MetricoolManager() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível desligar o Metricool.");
       setStatus({ connected: false, configured: false });
+      onConnectionChange?.(false);
       setPosts([]);
       setMessage("Ligação Metricool desligada.");
     } catch (reason) {

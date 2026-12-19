@@ -1,0 +1,373 @@
+name: Validate Cloudflare port
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cloudflare/metricool-port
+      - cloudflare/business-manager
+      - cloudflare/central-read-dispatch
+  pull_request:
+    paths:
+      - "app/**"
+      - "lib/**"
+      - "tests/**"
+      - "migrations/**"
+      - "cloudflare-worker.ts"
+      - "open-next.config.ts"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - ".github/workflows/validate-cloudflare-port.yml"
+
+concurrency:
+  group: cloudflare-port-validation-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Synchronize dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install isolated Cloudflare build tools
+        run: npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.0 wrangler@4.176.0
+      - name: Build Next.js application
+        run: npm run build
+      - name: Run application and D1 contract tests
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
+      - name: Build Cloudflare Worker adapter
+        run: npx opennextjs-cloudflare build
+      - name: Apply D1 migrations to a local database
+        run: npx wrangler d1 migrations apply alex-assistente-metricool --local --force
+      - name: Smoke test the local Cloudflare Worker and D1 binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'CRON_SECRET=local-test-secret\nAUTH_SECRET=local-test-auth-secret-with-at-least-32-characters\nGOOGLE_CLIENT_ID=local-test-google-client-id\nGOOGLE_CLIENT_SECRET=local-test-google-client-secret\nALEX_ALLOWED_GOOGLE_EMAIL=alex@example.com\nALEX_APP_URL=https://alex-assistente-metricool.pratas-luis2001.workers.dev\nVAPID_PUBLIC_KEY=local-test-vapid-public-key-with-sufficient-length-12345678901234567890123456789012345678901234567890\nVAPID_PRIVATE_KEY=local-test-vapid-private-key\nVAPID_SUBJECT=mailto:alex@example.com\n' > .dev.vars
+          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          SERVER_PID=$!
+          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "Wrangler local runtime log (diagnostic):"; cat /tmp/alex-wrangler.log; fi; kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars; exit "$status"' EXIT
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/api/agents -o /tmp/alex-agents.json; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/alex-wrangler.log
+            exit 1
+          fi
+          curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:8787/business -o /dev/null
+          BUSINESS_STATUS=$(curl --silent --show-error --output /tmp/alex-business-auth.json --write-out "%{http_code}" http://127.0.0.1:8787/api/business)
+          if [ "$BUSINESS_STATUS" != "401" ]; then cat /tmp/alex-business-auth.json; echo "Business Manager API did not reject an unauthenticated request."; exit 1; fi
+          node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || !agents.some(agent => agent?.id === "alex-core")) throw new Error("ALEX core agent missing from /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; "+agents.length+" agents available.");'
+          node <<'NODE'
+          for (const cron of ["*/15 * * * *", "*/30 * * * *"]) {
+            const url = new URL("http://127.0.0.1:8787/cdn-cgi/local/scheduled");
+            url.searchParams.set("cron", cron);
+            url.searchParams.set("format", "json");
+            const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+            const body = await response.text();
+            let result;
+            try { result = JSON.parse(body); } catch { result = { body: body.slice(0, 1000) }; }
+            if (!response.ok || result.outcome !== "ok") {
+              throw new Error("Scheduled handler failed for " + cron + ": HTTP " + response.status + " " + JSON.stringify(result));
+            }
+          }
+          console.log("Both Cloudflare scheduled handlers completed successfully against local D1.");
+          NODE
+
+          node <<'NODE'
+          const { createHash, createCipheriv, randomBytes } = await import("node:crypto");
+          const base = "http://localhost:8787";
+          const secret = "local-test-auth-secret-with-at-least-32-characters";
+          function ownerCookie(sub) {
+            const key = createHash("sha256").update(secret).digest();
+            const iv = randomBytes(12);
+            const cipher = createCipheriv("aes-256-gcm", key, iv);
+            const session = {
+              access_token: "local-learning-access-token",
+              refresh_token: "local-learning-refresh-token",
+              expires_at: Date.now() + 3600000,
+              email: "alex@example.com",
+              sub
+            };
+            const encrypted = Buffer.concat([cipher.update(JSON.stringify(session), "utf8"), cipher.final()]);
+            const sealed = [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+            return "alex_google_session=" + sealed;
+          }
+          async function request(path, sub, init = {}) {
+            return fetch(base + path, {
+              ...init,
+              headers: {
+                origin: base,
+                cookie: ownerCookie(sub),
+                ...(init.headers || {})
+              },
+              signal: AbortSignal.timeout(10000)
+            });
+          }
+          const owner = "local-learning-owner";
+          const persistResponse = await request("/api/auth/persist", owner, { method: "POST" });
+          const persisted = await persistResponse.json().catch(() => ({}));
+          if (!persistResponse.ok || persisted.persistent !== true) {
+            throw new Error("Local synthetic Google session persistence failed: HTTP " + persistResponse.status);
+          }
+          const createdResponse = await request("/api/learning", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              type: "preference",
+              title: "Memória sintética de validação",
+              detail: "Registo temporário usado apenas no D1 local do CI.",
+              source: "ci_smoke_test"
+            })
+          });
+          const created = await createdResponse.json().catch(() => ({}));
+          if (!createdResponse.ok || created.saved !== true || created.confidence !== "user_confirmed") {
+            throw new Error("Local learning write failed: HTTP " + createdResponse.status + " " + String(created.error || "no response detail"));
+          }
+          const ownerResponse = await request("/api/learning", owner);
+          const ownerData = await ownerResponse.json().catch(() => ({}));
+          if (!ownerResponse.ok || ownerData.count !== 1 || ownerData.events?.[0]?.title !== "Memória sintética de validação") {
+            throw new Error("Local owner learning read failed: HTTP " + ownerResponse.status);
+          }
+          const dispatchResponse = await request("/api/commands", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ command: "mostra a minha memória" })
+          });
+          const dispatch = await dispatchResponse.json().catch(() => ({}));
+          if (!dispatchResponse.ok || dispatch.status !== "completed" || dispatch.executed !== true ||
+              dispatch.intent !== "learning" || dispatch.policy !== "read_only" ||
+              dispatch.count !== 1 || dispatch.memories?.[0]?.title !== "Memória sintética de validação") {
+            throw new Error("Local learning dispatcher read failed: HTTP " + dispatchResponse.status);
+          }
+          const otherResponse = await request("/api/learning", "local-different-owner");
+          const other = await otherResponse.json().catch(() => ({}));
+          if (otherResponse.status !== 401) {
+            throw new Error("Learning memory rejected a different browser owner incorrectly: HTTP " + otherResponse.status);
+          }
+          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
+          NODE
+          curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
+          curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json
+          curl --silent --show-error --fail http://127.0.0.1:8787/oauth/client-metadata.json -o /tmp/alex-todoist-metadata.json
+          curl --silent --show-error --dump-header /tmp/alex-google-headers -o /dev/null http://127.0.0.1:8787/api/auth/google
+          node -e 'const fs=require("node:fs"); const base="https://alex-assistente-metricool.pratas-luis2001.workers.dev"; const m=JSON.parse(fs.readFileSync("/tmp/alex-metricool-metadata.json","utf8")); const push=JSON.parse(fs.readFileSync("/tmp/alex-push-key.json","utf8")); const t=JSON.parse(fs.readFileSync("/tmp/alex-todoist-metadata.json","utf8")); const h=fs.readFileSync("/tmp/alex-google-headers","utf8"); const loc=h.split(/\r?\n/).find(x=>/^location:/i.test(x))?.slice(9).trim(); if(m.client_id!==base+"/api/oauth/metricool/client-metadata"||m.redirect_uris?.[0]!==base+"/api/auth/callback/metricool")throw new Error("Metricool OAuth metadata mismatch."); if(typeof push.publicKey!=="string"||push.publicKey.length<80)throw new Error("Web Push public key missing."); if(t.client_id!==base+"/oauth/client-metadata.json"||t.redirect_uris?.[0]!==base+"/api/auth/callback/todoist")throw new Error("Todoist OAuth metadata mismatch."); if(!loc)throw new Error("Google OAuth redirect missing."); const g=new URL(loc); if(g.hostname!=="accounts.google.com"||g.searchParams.get("redirect_uri")!==base+"/api/auth/callback/google")throw new Error("Google OAuth redirect mismatch."); console.log("Google, Metricool and Todoist OAuth runtime metadata passed.");'
+
+      - name: Verify live central command dispatcher
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const fs = await import("node:fs");
+          const page = fs.readFileSync("app/page.tsx", "utf8");
+          if (!page.includes("createExecutionPlan(text)") || !page.includes('fetch("/api/commands"')) {
+            throw new Error("The main chat UI is not wired to the central command dispatcher.");
+          }
+          const base = process.env.ALEX_APP_URL;
+          const cases = [
+            { command: "ajuda", key: "help", check: data => typeof data.message === "string" },
+            { command: "agentes", key: "agents", check: data => Array.isArray(data.agents) && data.agents.length > 0 },
+            { command: "estado do sistema", key: "status", check: data => Number.isInteger(data.summary?.total) }
+          ];
+          for (const item of cases) {
+            const response = await fetch(base + "/api/commands", {
+              method: "POST",
+              headers: { origin: base, "content-type": "application/json" },
+              body: JSON.stringify({ command: item.command }),
+              signal: AbortSignal.timeout(15000)
+            });
+            const data = await response.json();
+            if (!response.ok || data.status !== "completed" || data.executed !== true || data.policy !== "read_only" || data.command !== item.key || !item.check(data)) {
+              throw new Error("Live command dispatcher failed for " + item.key + ": HTTP " + response.status + " " + JSON.stringify(data));
+            }
+            console.log("Live command passed:", item.key);
+          }
+          console.log("Main chat dispatcher source and three live read-only commands passed.");
+          NODE
+
+      - name: Verify live Google and Todoist OAuth endpoints without granting access
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const timeout = AbortSignal.timeout(15000);
+          const googleStart = await fetch(base + "/api/auth/google", { redirect: "manual", signal: timeout });
+          if (![302, 303, 307, 308].includes(googleStart.status)) {
+            const body = await googleStart.text();
+            throw new Error("Google OAuth start did not redirect: HTTP " + googleStart.status + " " + body.slice(0, 300));
+          }
+          const googleLocation = googleStart.headers.get("location");
+          if (!googleLocation) throw new Error("Google OAuth redirect Location is missing.");
+          const googleUrl = new URL(googleLocation);
+          const callback = base + "/api/auth/callback/google";
+          if (googleUrl.hostname !== "accounts.google.com" ||
+              googleUrl.searchParams.get("redirect_uri") !== callback ||
+              !googleUrl.searchParams.get("client_id") ||
+              googleUrl.searchParams.get("response_type") !== "code" ||
+              googleUrl.searchParams.get("code_challenge_method") !== "S256") {
+            throw new Error("Google OAuth client, callback or PKCE parameters are invalid.");
+          }
+          const googleProvider = await fetch(googleUrl, { redirect: "follow", signal: timeout });
+          const googleBody = await googleProvider.text();
+          if (!googleProvider.ok || !googleProvider.url.startsWith("https://accounts.google.com/") ||
+              /redirect_uri_mismatch|invalid_client|Error 400/i.test(googleBody)) {
+            throw new Error("Google rejected the configured OAuth client/callback (HTTP " + googleProvider.status + ").");
+          }
+          console.log("Google OAuth start and provider callback acceptance passed; no account was selected and no consent was granted.");
+
+          const metadataResponse = await fetch(base + "/oauth/client-metadata.json", { signal: timeout });
+          if (!metadataResponse.ok) throw new Error("Todoist OAuth metadata returned HTTP " + metadataResponse.status);
+          const metadata = await metadataResponse.json();
+          if (metadata.client_id !== base + "/oauth/client-metadata.json" ||
+              metadata.redirect_uris?.[0] !== base + "/api/auth/callback/todoist" ||
+              metadata.token_endpoint_auth_method !== "none" ||
+              !metadata.grant_types?.includes("authorization_code")) {
+            throw new Error("Todoist OAuth metadata does not match the deployed Worker origin.");
+          }
+          const todoistUrl = new URL("https://app.todoist.com/oauth/authorize");
+          todoistUrl.search = new URLSearchParams({
+            client_id: metadata.client_id,
+            scope: metadata.scope || "data:read_write",
+            state: "alex-staging-oauth-smoke-test",
+            response_type: "code",
+            redirect_uri: metadata.redirect_uris[0],
+            code_challenge: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            code_challenge_method: "S256"
+          }).toString();
+          const todoistProvider = await fetch(todoistUrl, { redirect: "manual", signal: timeout });
+          const todoistBody = await todoistProvider.text();
+          if (todoistProvider.status >= 400 || /invalid_client|redirect_uri_mismatch|invalid redirect_uri/i.test(todoistBody)) {
+            throw new Error("Todoist rejected the published OAuth client metadata/callback (HTTP " + todoistProvider.status + ").");
+          }
+          console.log("Todoist OAuth metadata and provider authorization endpoint passed; no account was selected and no consent was granted.");
+          NODE
+
+      - name: Verify live owner-authorized Calendar and Todoist read access
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const cases = [
+            { command: "mostra a minha agenda", key: "events" },
+            { command: "mostra as minhas tarefas", key: "tasks" }
+          ];
+          for (const item of cases) {
+            const response = await fetch(base + "/api/commands", {
+              method: "POST",
+              headers: { origin: base, "content-type": "application/json" },
+              body: JSON.stringify({ command: item.command }),
+              signal: AbortSignal.timeout(20000)
+            });
+            const data = await response.json().catch(() => ({}));
+            const records = data[item.key];
+            if (!response.ok || data.status !== "completed" || data.executed !== true ||
+                data.policy !== "read_only" || !Array.isArray(records)) {
+              throw new Error(item.command + " failed: HTTP " + response.status +
+                ", status=" + String(data.status || data.error || "unknown"));
+            }
+            console.log("Owner-authorized " + item.key + " read passed; record contents, counts and account identifiers were not logged.");
+          }
+          console.log("Google Calendar and Todoist persistent-session read checks passed; no records were changed.");
+          NODE
+
+      - name: Verify live owner-authorized Metricool read access
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const cases = [
+            { command: "mostra o estado da Metricool", check: data => Array.isArray(data.brands) && data.connected === true },
+            { command: "mostra publicações agendadas", check: data => Object.prototype.hasOwnProperty.call(data, "posts") && data.connected === true }
+          ];
+          for (const item of cases) {
+            const response = await fetch(base + "/api/commands", {
+              method: "POST",
+              headers: { origin: base, "content-type": "application/json" },
+              body: JSON.stringify({ command: item.command }),
+              signal: AbortSignal.timeout(25000)
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.status !== "completed" || data.executed !== true ||
+                data.policy !== "read_only" || !item.check(data)) {
+              throw new Error("Metricool read check failed for requested command: HTTP " + response.status +
+                ", status=" + String(data.status || data.error || "unknown"));
+            }
+            console.log("Owner-authorized Metricool read passed; private brand/post contents and identifiers were not logged.");
+          }
+          console.log("Metricool brand and scheduled-publication read checks passed; no content was changed.");
+          NODE
+
+      - name: Verify live owner-authorized Business Manager read access
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const response = await fetch(base + "/api/commands", {
+            method: "POST",
+            headers: { origin: base, "content-type": "application/json" },
+            body: JSON.stringify({ command: "mostra o meu negócio" }),
+            signal: AbortSignal.timeout(20000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.status !== "completed" || data.executed !== true || data.policy !== "read_only" ||
+              !data.business || typeof data.business.idea !== "string" || typeof data.business.plan !== "string" ||
+              !Array.isArray(data.business.products) || !Number.isInteger(data.business.totalProducts)) {
+            throw new Error("Owner-authorized Business Manager read failed: HTTP " + response.status + ", status=" + String(data.status || data.error || "unknown"));
+          }
+          console.log("Owner-authorized Business Manager read passed; private idea, plan and product contents were not logged.");
+          console.log("Business Manager read-only dispatch passed; no business data was changed.");
+          NODE
+
+      - name: Verify live owner-authorized learning memory read
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const response = await fetch(base + "/api/commands", {
+            method: "POST",
+            headers: { origin: base, "content-type": "application/json" },
+            body: JSON.stringify({ command: "mostra a minha memória" }),
+            signal: AbortSignal.timeout(20000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.status !== "completed" || data.executed !== true ||
+              data.intent !== "learning" || data.policy !== "read_only" ||
+              !Array.isArray(data.memories) || !Number.isInteger(data.count) ||
+              data.count !== data.memories.length) {
+            throw new Error("Owner-authorized learning memory read failed: HTTP " + response.status +
+              ", status=" + String(data.status || data.error || "unknown"));
+          }
+          console.log("Owner-authorized learning memory read passed; count=" + data.count +
+            ". Private memory contents and identifiers were not logged.");
+          console.log("Learning memory command is read-only; no memory records were changed.");
+          NODE

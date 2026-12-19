@@ -1,4 +1,3 @@
-import { get, put } from "@vercel/blob";
 import { seal, unseal } from "@/lib/google-auth";
 
 export type RescheduleAlert = {
@@ -34,6 +33,7 @@ export async function saveNoSlotAlerts(
     });
   }
 
+  const { put } = await import("@vercel/blob");
   await put(BLOB_PATH, JSON.stringify({ sealed: seal(next), updatedAt: now.toISOString() }), {
     access: "private",
     addRandomSuffix: false,
@@ -45,6 +45,7 @@ export async function saveNoSlotAlerts(
 
 export async function getNoSlotAlerts(): Promise<RescheduleAlert[]> {
   if (process.env.VERCEL_ENV !== "production") return [];
+  const { get } = await import("@vercel/blob");
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {

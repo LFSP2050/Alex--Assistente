@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
 import { isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
 
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "metricool.post.create",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create",
 ]);
 
 function text(value: unknown, max: number) {
@@ -75,6 +75,12 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!content) return null;
     return { content, ...(projectId ? { projectId } : {}), ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
   }
+  if (action === "todoist.complete") {
+    const taskId = text(input.taskId, 128);
+    const content = text(input.content, 500);
+    if (!taskId || !content) return null;
+    return { taskId, content };
+  }
   return null;
 }
 
@@ -86,6 +92,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
+    case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
@@ -106,11 +113,11 @@ export async function POST(request: NextRequest) {
 
     let owner = "";
     if (action.startsWith("todoist.")) {
-      const session = getTodoistSession(request);
+      const session = await getTodoistSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
       owner = session.owner_email.toLowerCase();
     } else {
-      const session = getGoogleSession(request);
+      const session = await getGoogleSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
       owner = session.sub;
     }

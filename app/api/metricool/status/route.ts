@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { enforceRateLimit } from "@/lib/api-security";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "metricool-status", 20, 60_000);
   if (limited) return limited;
-  const google = getGoogleSession(request);
+  const google = await getGoogleSessionOrPersistent(request);
   if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
   try {
     const session = await getMetricoolMcpSession(google.sub);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
@@ -13,8 +13,8 @@ function authError() {
 
 export async function PATCH(request: NextRequest, context: Context) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const limited = await enforceDistributedRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const { eventId } = await context.params;
@@ -40,8 +40,8 @@ export async function PATCH(request: NextRequest, context: Context) {
 
 export async function DELETE(request: NextRequest, context: Context) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const limited = await enforceDistributedRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const { eventId } = await context.params;

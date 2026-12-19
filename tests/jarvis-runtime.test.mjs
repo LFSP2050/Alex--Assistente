@@ -8,7 +8,7 @@ import {
 
 test("the capability registry contains only explicit read-only operations", () => {
   assert.deepEqual(Object.keys(READ_ONLY_CAPABILITIES).sort(), [
-    "agents.list", "calendar.read", "help.show", "model.chat", "research.search", "system.status",
+    "agents.list", "business.read", "calendar.read", "help.show", "learning.read", "metricool.read", "model.chat", "research.search", "system.status", "todoist.read",
   ]);
   for (const manifest of Object.values(READ_ONLY_CAPABILITIES)) {
     assert.equal(manifest.access, "read_only");
@@ -30,6 +30,16 @@ test("input schemas enforce bounds and types", () => {
   assert.equal(validateCapabilityInput("research.search", { query: "solar energy" }).ok, true);
   assert.equal(validateCapabilityInput("calendar.read", { windowDays: 7 }).ok, true);
   assert.equal(validateCapabilityInput("calendar.read", { windowDays: 8 }).ok, false);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 30 }).ok, true);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 51 }).ok, false);
+  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 30 }).ok, true);
+  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);
+  assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
+  assert.equal(validateCapabilityInput("business.read", {}).ok, true);
+  assert.equal(validateCapabilityInput("learning.read", {}).ok, true);
+  assert.equal(validateCapabilityInput("learning.read", { owner: "other" }).ok, false);
+  assert.equal(validateCapabilityInput("business.read", { owner: "other" }).ok, false);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 10, projectId: "arbitrary" }).ok, false);
 });
 
 test("dispatcher invokes only the registered handler with validated input", async () => {
@@ -61,6 +71,10 @@ test("every registered read-only capability can dispatch only through its matchi
     ["model.chat", { message: "hello" }],
     ["research.search", { query: "solar energy" }],
     ["calendar.read", { windowDays: 7 }],
+    ["todoist.read", { limit: 30 }],
+    ["metricool.read", { windowDays: 30 }],
+    ["business.read", {}],
+    ["learning.read", {}],
     ["agents.list", {}],
     ["system.status", {}],
     ["help.show", {}],

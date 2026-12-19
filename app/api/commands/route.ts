@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { ALEX_AGENTS } from "@/lib/agents";
+import { createExecutionPlan } from "@/lib/orchestrator-core";
+import { getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
+import { readBusinessState } from "@/lib/business-manager";
+import { listLearningMemories } from "@/lib/learning-memory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,12 +42,112 @@ export async function POST(request: NextRequest) {
     }
 
     const command = resolveSafeCommand(body.command);
+    const plan = createExecutionPlan(body.command);
+    if (plan.capability === "learning.read") {
+      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      const todoist = await getTodoistSessionOrPersistent(request);
+      const owner = google?.sub || todoist?.owner_email?.toLowerCase() || null;
+      if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
+      const memories = await listLearningMemories(owner, 50);
+      return NextResponse.json({ status: "completed", executed: true, intent: "learning", memories, count: memories.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (plan.capability === "business.read") {
+      const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
+        return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar o teu negócio. Nenhuma alteração foi executada.", policy: "read_only" }, { status: 400 });
+      }
+      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      const todoist = await getTodoistSessionOrPersistent(request);
+      const owner = google?.email || todoist?.owner_email || null;
+      if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
+      const state = await readBusinessState(owner);
+      return NextResponse.json({
+        status: "completed",
+        executed: true,
+        intent: "business",
+        business: {
+          idea: state.idea,
+          plan: state.plan,
+          planUpdatedAt: state.planUpdatedAt,
+          products: state.products.slice(0, 50).map(product => ({ title: product.title, description: product.description, status: product.status, createdAt: product.createdAt })),
+          totalProducts: state.products.length,
+          updatedAt: state.updatedAt,
+        },
+        policy: "read_only",
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (plan.capability === "metricool.read") {
+      const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
+        return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma publicação foi criada ou agendada.", policy: "read_only" }, { status: 400 });
+      }
+      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
+      const session = await getMetricoolMcpSession(google.sub);
+      if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
+      const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+      const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+      const selected = brands[0];
+      if (!selected) return NextResponse.json({ status: "completed", executed: true, connected: true, brand: null, brands: [], policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      const brandId = String(selected.id ?? selected.blogId ?? selected.brandId ?? "");
+      const brand = {
+        id: brandId,
+        name: String(selected.label ?? selected.name ?? "Marca Metricool"),
+        networks: normalizeMetricoolNetworks(selected),
+      };
+      const wantsPosts = /\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized);
+      if (!wantsPosts) {
+        return NextResponse.json({ status: "completed", executed: true, connected: true, brand, brands: brands.map(item => ({ id: String(item.id ?? item.blogId ?? item.brandId ?? ""), name: String(item.label ?? item.name ?? "Marca Metricool") })), policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      }
+      if (!/^\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+      const now = new Date();
+      const from = now.toISOString();
+      const to = new Date(now.getTime() + 30 * 86400000).toISOString();
+      const { result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+        brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
+      });
+      return NextResponse.json({ status: "completed", executed: true, connected: true, brand, posts: extractMetricoolToolContent(postsResult), window: { from, to, timezone: "Europe/Lisbon" }, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (plan.capability === "calendar.read" || plan.capability === "todoist.read") {
+      const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
+        return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma alteração foi executada.", policy: "read_only" }, { status: 400 });
+      }
+      const wantsCalendar = plan.capability === "calendar.read" || /\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(normalized);
+      const wantsTodoist = plan.capability === "todoist.read" || /\b(tarefas|todoist|lista de tarefas|minhas tarefas|to-do)\b/.test(normalized);
+      const googleCookie = getGoogleSession(request);
+      let googleSession = googleCookie;
+      const todoistSession = await getTodoistSessionOrPersistent(request);
+      if (wantsCalendar && !googleSession) googleSession = await getPersistentGoogleSession();
+      if (wantsCalendar && !googleSession) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
+      if (wantsTodoist && !todoistSession) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+      const result: Record<string, unknown> = { status: "completed", executed: true, intent: wantsCalendar && wantsTodoist ? "calendar_and_tasks" : wantsCalendar ? "calendar" : "tasks", policy: "read_only" };
+      let refreshedGoogle: Awaited<ReturnType<typeof googleCalendarRequest>>["session"] | null = null;
+      let refreshedTodoist: Awaited<ReturnType<typeof todoistRequest>>["session"] | null = null;
+      if (wantsCalendar && googleSession) {
+        const now = new Date();
+        const q = new URLSearchParams({ singleEvents: "true", orderBy: "startTime", maxResults: "50", timeMin: new Date(now.getTime() - 7*86400000).toISOString(), timeMax: new Date(now.getTime() + 30*86400000).toISOString() });
+        const r = await googleCalendarRequest(googleSession, "/calendars/primary/events?" + q.toString(), { signal: AbortSignal.timeout(9000) });
+        refreshedGoogle = r.session;
+        result.events = (Array.isArray(r.data?.items) ? r.data.items : []).slice(0,50).map((e: any) => ({ id: e.id, title: typeof e.summary === "string" ? e.summary : "(Sem título)", start: e.start?.dateTime || e.start?.date || null, end: e.end?.dateTime || e.end?.date || null, location: typeof e.location === "string" ? e.location : undefined, status: e.status }));
+      }
+      if (wantsTodoist && todoistSession) {
+        const r = await todoistRequest(todoistSession, "/tasks?limit=50", { signal: AbortSignal.timeout(9000) });
+        refreshedTodoist = r.session;
+        const source = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.results) ? r.data.results : [];
+        result.tasks = source.slice(0,50).map((t: any) => ({ id: t.id, content: typeof t.content === "string" ? t.content : "(Sem título)", due: t.due?.date || t.due?.datetime || null, priority: t.priority ?? null, isCompleted: Boolean(t.is_completed ?? t.isCompleted) }));
+      }
+      const response = NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+      if (refreshedGoogle && refreshedGoogle !== googleCookie) { await savePersistentGoogleSession(refreshedGoogle).catch(() => undefined); setSessionCookie(response, refreshedGoogle); }
+      if (refreshedTodoist) setTodoistSessionCookie(response, refreshedTodoist);
+      return response;
+    }
     if (!command) {
       return NextResponse.json({
         status: "not_enabled",
         executed: false,
-        message: "Ainda não tenho um executor ativo para esse pedido. Nesta fase só posso apresentar ajuda, agentes e estado de implementação do catálogo, sem testar ligações reais. Nenhuma ação foi executada.",
-        availableCommands: ["ajuda", "agentes", "estado do sistema"],
+        message: "Ainda não existe um executor ativo para este pedido. Estão disponíveis consultas de agenda, tarefas, Metricool e Business Manager, ajuda, agentes e estado do sistema. Nenhuma ação foi executada.",
+        availableCommands: ["ajuda", "agentes", "estado do sistema", "consulta a minha agenda", "mostra as minhas tarefas", "mostra o estado da Metricool", "mostra o meu negócio"],
         policy: "read_only"
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }

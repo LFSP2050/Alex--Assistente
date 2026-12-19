@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTodoistSession, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "todoist-task-read", 30, 60_000); if (limited) return limited;
-  const session = getTodoistSession(request);
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const result = await todoistRequest(session, "/tasks?limit=100");
@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "todoist-task-write", 10, 60_000); if (limited) return limited;
-  const session = await getTodoistSession(request);
+  const limited = await enforceDistributedRateLimit(request, "todoist-task-write", 10, 60_000); if (limited) return limited;
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown; confirmationToken?: unknown };
@@ -31,7 +31,8 @@ export async function POST(request: NextRequest) {
     const payload: Record<string, unknown> = { content };
     if (typeof body.projectId === "string" && body.projectId.trim()) payload.project_id = body.projectId.trim();
     if (typeof body.dueString === "string" && body.dueString.trim()) payload.due_string = body.dueString.trim();
-    if (typeof body.priority === "string" && ["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
+    const priorityValues: Record<string, number> = { p1: 4, p2: 3, p3: 2, p4: 1 };
+    if (typeof body.priority === "string" && Object.prototype.hasOwnProperty.call(priorityValues, body.priority)) payload.priority = priorityValues[body.priority];
     const confirmationPayload = {
       content,
       ...(typeof body.projectId === "string" && body.projectId.trim() ? { projectId: body.projectId.trim() } : {}),

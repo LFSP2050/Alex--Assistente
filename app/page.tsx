@@ -5,6 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
+import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -43,10 +44,58 @@ function eventDate(event:CalendarEvent){
   return value?new Date(value).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:event.start?.dateTime?"short":undefined}):"Data não indicada";
 }
 
+function formatCommandReply(data:any):string{
+  if(typeof data.message==="string")return data.message;
+  if(Array.isArray(data.memories)){
+    if(!data.memories.length)return "Memória de aprendizagem: ainda não existem aprendizagens confirmadas guardadas.";
+    return "Memória de aprendizagem ("+String(data.count??data.memories.length)+"):\n"+data.memories.map((item:any)=>"• ["+String(item.type||"aprendizagem")+"] "+String(item.title||"Sem título")+" — "+String(item.detail||"")).join("\n");
+  }
+  if(data.business){
+    const business=data.business;
+    const details=["ALEX Business Manager:", "Ideia: "+(business.idea||"Não definida"), "Plano: "+(business.plan?"Disponível":"Ainda não criado"), "Produtos guardados: "+String(business.totalProducts??0)];
+    if(business.plan)details.push("\nPlano atual:\n"+String(business.plan).slice(0,6000));
+    if(Array.isArray(business.products)&&business.products.length)details.push("\nProdutos:\n"+business.products.map((item:any)=>"• "+String(item.title||"Sem título")+" — "+String(item.status||"rascunho")).join("\n"));
+    return details.join("\n");
+  }
+  if(data.brand||Array.isArray(data.posts)){
+    const networks=Array.isArray(data.brand?.networks)?data.brand.networks.join(", "):"Não identificadas";
+    const details=["Metricool:", "Marca: "+(data.brand?.name||"Não encontrada"), "Redes ligadas: "+networks];
+    if(Array.isArray(data.posts))details.push("Publicações agendadas:",data.posts.length?data.posts.map((post:any)=>"• "+String(post.text||post.title||post.caption||"Publicação")+(post.date||post.publicationDate?" — "+String(post.date||post.publicationDate):"")).join("\n"):"Não há publicações devolvidas no período.");
+    else if(data.posts!==undefined)details.push("Publicações agendadas:",JSON.stringify(data.posts).slice(0,5000));
+    return details.join("\n");
+  }
+  if(Array.isArray(data.events)||Array.isArray(data.tasks)){
+    const sections:string[]=[];
+    if(Array.isArray(data.events)){
+      sections.push("Agenda:");
+      sections.push(data.events.length?data.events.map((event:any)=>{
+        const start=event.start?new Date(event.start).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:String(event.start).includes("T")?"short":undefined}):"Data não indicada";
+        return "• "+(event.title||"(Sem título)")+" — "+start+(event.location?" — "+event.location:"");
+      }).join("\n"):"Não há eventos no período consultado.");
+    }
+    if(Array.isArray(data.tasks)){
+      sections.push("Tarefas:");
+      sections.push(data.tasks.length?data.tasks.map((task:any)=>{
+        const due=task.due?new Date(task.due).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:String(task.due).includes("T")?"short":undefined}):"Sem prazo";
+        return "• "+(task.content||"(Sem título)")+" — "+due;
+      }).join("\n"):"Não há tarefas devolvidas pelo Todoist.");
+    }
+    return sections.join("\n\n");
+  }
+  if(data.summary)return "Estado do ALEX:\n"+Object.entries(data.summary).map(([key,value])=>key+": "+String(value)).join("\n");
+  if(Array.isArray(data.agents))return "Agentes ALEX:\n"+data.agents.map((agent:any)=>"• "+agent.name+" — "+agent.implementation).join("\n");
+  return "Consulta concluída.";
+}
+
 export default function Home(){
   const [messages,setMessages]=useState<Message[]>([]);
   const [input,setInput]=useState("");
   const [busy,setBusy]=useState(false);
+  const [learningIndex,setLearningIndex]=useState<number|null>(null);
+  const [learningType,setLearningType]=useState<"correction"|"preference"|"success"|"failure">("correction");
+  const [learningDetail,setLearningDetail]=useState("");
+  const [learningBusy,setLearningBusy]=useState(false);
+  const [learningNotice,setLearningNotice]=useState("");
   const [error,setError]=useState("");
   const [connected,setConnected]=useState(false);
   const [events,setEvents]=useState<CalendarEvent[]>([]);
@@ -66,6 +115,7 @@ export default function Home(){
   const [taskBusy,setTaskBusy]=useState(false);
   const [sessionPersisted,setSessionPersisted]=useState<boolean|null>(null);
   const [todoistConnected,setTodoistConnected]=useState(false);
+  const [metricoolConnected,setMetricoolConnected]=useState<boolean|null>(null);
   const [todoistTasks,setTodoistTasks]=useState<any[]>([]);
   const [todoistTitle,setTodoistTitle]=useState("");
   const [todoistDue,setTodoistDue]=useState("");
@@ -118,6 +168,19 @@ export default function Home(){
     }catch(err){setPushMessage(err instanceof Error?err.message:"Não foi possível enviar a notificação.");}
     finally{setPushBusy(false);}
   }
+  async function recoverPushStore(){
+    if(!window.confirm("ALEX: vou arquivar integralmente o registo push antigo na D1 e reinicializar as subscrições. A cópia antiga será preservada. Depois terás de voltar a ativar as notificações neste iPhone. Continuar?"))return;
+    setPushBusy(true);setPushMessage("");
+    try{
+      const response=await fetch("/api/push/recover",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:"ARCHIVE_AND_RESET_PUSH"})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Não foi possível recuperar o armazenamento push.");
+      if(data.reset!==true)throw new Error("O servidor não confirmou o reset. Estado: "+String(data.reason||"desconhecido"));
+      setPushEnabled(false);
+      setPushMessage("Armazenamento reinicializado e registo antigo arquivado (versão "+String(data.originalVersion)+"). Ativa novamente as notificações neste iPhone.");
+    }catch(err){setPushMessage(err instanceof Error?err.message:"Falha na recuperação do armazenamento push.");}
+    finally{setPushBusy(false);}
+  }
 
   async function loadCalendar(){
     setCalendarBusy(true);
@@ -153,6 +216,19 @@ export default function Home(){
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao concluir tarefa.");}
   }
 
+  async function saveLearning(index:number){
+    const message=messages[index];
+    if(!message||message.role!=="assistant"||!learningDetail.trim()||learningBusy)return;
+    setLearningBusy(true);setLearningNotice("");
+    try{
+      const response=await fetch("/api/learning",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:learningType,title:message.content.slice(0,180),detail:learningDetail.trim(),source:"chat_feedback"})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Não foi possível guardar a aprendizagem.");
+      setLearningNotice("Aprendizagem guardada e verificada.");setLearningIndex(null);setLearningDetail("");
+    }catch(err){setLearningNotice(err instanceof Error?err.message:"Erro ao guardar aprendizagem.");}
+    finally{setLearningBusy(false);}
+  }
+
   async function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const text=input.trim();
@@ -160,6 +236,85 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const calendarDraft=parseCalendarEventCommand(text);
+      if(calendarDraft){
+        const confirmationToken=await prepareConfirmedAction("calendar.create",calendarDraft);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Criação cancelada. Não foi criado nenhum evento."}]);
+          return;
+        }
+        const eventResponse=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...calendarDraft,confirmationToken})});
+        const eventData=await eventResponse.json();
+        if(!eventResponse.ok)throw new Error(eventData.error||"Não foi possível criar o evento no Google Calendar.");
+        const savedEvent=eventData.event||{};
+        const startValue=savedEvent.start?.dateTime||calendarDraft.start;
+        const endValue=savedEvent.end?.dateTime||calendarDraft.end;
+        const startLabel=new Date(startValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
+        const endLabel=new Date(endValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
+        setMessages([...next,{role:"assistant",content:"Evento criado no Google Calendar: "+String(savedEvent.summary||calendarDraft.summary)+"\nInício: "+startLabel+"\nFim: "+endLabel}]);
+        await loadCalendar();
+        return;
+      }
+      const todoistCompleteDraft=parseTodoistCompleteCommand(text);
+      if(todoistCompleteDraft){
+        const listResponse=await fetch("/api/todoist/tasks",{cache:"no-store"});
+        const listData=await listResponse.json();
+        if(!listResponse.ok)throw new Error(listData.error||"Não foi possível consultar as tarefas do Todoist.");
+        const currentTasks=Array.isArray(listData.tasks)?listData.tasks:[];
+        setTodoistTasks(currentTasks);
+        const wanted=todoistCompleteDraft.content.toLocaleLowerCase("pt-PT");
+        const matches=currentTasks.filter((task:any)=>task.id!==undefined&&task.id!==null&&typeof task.content==="string"&&task.content.trim().toLocaleLowerCase("pt-PT")===wanted);
+        if(matches.length===0){
+          setMessages([...next,{role:"assistant",content:"Não encontrei uma tarefa ativa com esse título no Todoist. Não alterei nenhuma tarefa."}]);
+          return;
+        }
+        if(matches.length>1){
+          setMessages([...next,{role:"assistant",content:"Encontrei várias tarefas com esse mesmo título no Todoist. Não alterei nenhuma; usa um título mais específico."}]);
+          return;
+        }
+        const target=matches[0];
+        const payload={taskId:String(target.id),content:String(target.content)};
+        const confirmationToken=await prepareConfirmedAction("todoist.complete",payload);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Conclusão cancelada. A tarefa continua por concluir."}]);
+          return;
+        }
+        const completeResponse=await fetch("/api/todoist/tasks/complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
+        const completeData=await completeResponse.json();
+        if(!completeResponse.ok)throw new Error(completeData.error||"Não foi possível concluir a tarefa no Todoist.");
+        setMessages([...next,{role:"assistant",content:"Tarefa concluída no Todoist: "+String(completeData.content||payload.content)}]);
+        await loadTodoist();
+        return;
+      }
+      const todoistDraft=parseTodoistTaskCommand(text);
+      if(todoistDraft){
+        const confirmationToken=await prepareConfirmedAction("todoist.create",todoistDraft);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Criação cancelada. Não foi criada nenhuma tarefa."}]);
+          return;
+        }
+        const taskResponse=await fetch("/api/todoist/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...todoistDraft,confirmationToken})});
+        const taskData=await taskResponse.json();
+        if(!taskResponse.ok)throw new Error(taskData.error||"Não foi possível criar a tarefa no Todoist.");
+        const savedTask=taskData.task||{};
+        const due=savedTask.due?.string||savedTask.due?.date||todoistDraft.dueString;
+        const reply="Tarefa criada no Todoist: "+String(savedTask.content||todoistDraft.content)+(due?"\nPrazo: "+String(due):"")+(todoistDraft.priority?"\nPrioridade: "+todoistDraft.priority.toUpperCase():"");
+        setMessages([...next,{role:"assistant",content:reply}]);
+        await loadTodoist();
+        return;
+      }
+      const plan=createExecutionPlan(text);
+      const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","learning.read","agents.list","system.status","help.show"].includes(plan.capability);
+      if(dispatchable){
+        const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
+        const commandData=await commandRes.json();
+        if(!commandRes.ok)throw new Error(commandData.error||"Não foi possível executar a consulta.");
+        if(commandData.status==="completed"){
+          const reply=formatCommandReply(commandData);
+          setMessages([...next,{role:"assistant",content:reply}]);
+          return;
+        }
+      }
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
@@ -220,12 +375,14 @@ export default function Home(){
       {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA"].map((x,i)=>
         <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
+      <a className="nav" href="/business">€　Business Manager</a>
       <a className="nav" href="#historico">≡　Histórico</a>
     </aside>
     <section className="content">
       <header className="classic-topbar">
         <div className="classic-topbar-title"><span className="eyebrow">PAINEL PESSOAL</span><p className="online">● SISTEMA ONLINE</p></div>
         <a className="mode-switch" href="/jarvis" aria-label="Abrir modo JARVIS"><span className="mode-switch-mark">◉</span><span><strong>Modo JARVIS</strong><small>Interface de comando avançada ↗</small></span></a>
+        <a className="mode-switch" href="/business" aria-label="Abrir gestor de negócio"><span className="mode-switch-mark">€</span><span><strong>Business Manager</strong><small>Gerir negócio digital ↗</small></span></a>
       </header>
       <div className="hero">
         <div className="hero-copy"><span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
@@ -254,10 +411,10 @@ export default function Home(){
           </article>
           <article className="integration-card">
             <div className="integration-top"><span className="integration-icon">✳</span><span className="integration-status active">Ligado</span></div>
-            <h3>Gemini</h3><p>Motor de conversação do ALEX.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
+            <h3>Cloudflare Workers AI</h3><p>Motor ativo: Cloudflare Workers AI no plano gratuito. Gemini requer configuração separada.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
           </article>
           <article className="integration-card">
-            <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">OAuth por ligar</span></div>
+            <div className="integration-top"><span className="integration-icon">M</span><span className={metricoolConnected ? "integration-status active" : "integration-status pending"}>{metricoolConnected===null ? "A verificar…" : metricoolConnected ? "Ligado" : "Desligado"}</span></div>
             <h3>Metricool</h3><p>MCP oficial · planeamento, publicação e analíticas sociais.</p><a href="#redes-sociais" className="integration-action">Gerir redes sociais ↗</a>
           </article>
           <article className="integration-card">
@@ -273,7 +430,7 @@ export default function Home(){
         </div>
       </section>
 
-      <MetricoolManager />
+      <MetricoolManager onConnectionChange={setMetricoolConnected} />
 
       <AgentRegistry />
 
@@ -347,6 +504,7 @@ export default function Home(){
         <div className="push-actions">
           <button type="button" onClick={()=>void enablePush()} disabled={pushBusy||!pushSupported||pushEnabled}>{pushBusy?"A processar…":pushEnabled?"iPhone ligado":"Ativar notificações"}</button>
           <button type="button" className="secondary" onClick={()=>void sendPushTest()} disabled={pushBusy||!pushEnabled}>Enviar notificação de teste</button>
+          <button type="button" className="secondary" onClick={()=>void recoverPushStore()} disabled={pushBusy}>Recuperar armazenamento push</button>
         </div>
         {pushMessage&&<p className={pushEnabled?"connected":"pending"} role="status">{pushMessage}</p>}
       </section>
@@ -355,8 +513,8 @@ export default function Home(){
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
         <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Modelo selecionado automaticamente</span></div>
         <div className="conversation">
-          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p></div>)}
-          {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}
+          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p>{m.role==="assistant"&&<><button type="button" className="learning-trigger" onClick={()=>{setLearningIndex(learningIndex===i?null:i);setLearningType("correction");setLearningDetail("");setLearningNotice("");}}>Ensinar / corrigir o ALEX</button>{learningIndex===i&&<div className="learning-editor"><label>O que devo aprender com esta resposta?<select value={learningType} onChange={e=>setLearningType(e.target.value as typeof learningType)}><option value="correction">Correção</option><option value="preference">Preferência</option><option value="success">O que funcionou bem</option><option value="failure">O que correu mal</option></select></label><textarea value={learningDetail} onChange={e=>setLearningDetail(e.target.value)} maxLength={1200} placeholder="Explica a resposta correta ou a preferência que devo recordar."/><button type="button" disabled={learningBusy||!learningDetail.trim()} onClick={()=>void saveLearning(i)}>{learningBusy?"A guardar…":"Guardar aprendizagem"}</button></div>}</>}</div>)}
+          {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}{learningNotice&&<p className="footnote" role="status">{learningNotice}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
         <p className="footnote">O ALEX seleciona automaticamente o modelo disponível. A integração Google Calendar permite gerir os eventos do calendário principal.</p>

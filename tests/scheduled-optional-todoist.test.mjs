@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 test("Todoist read failures do not suppress Google Calendar push reminders", async () => {
-  const source = await readFile(new URL("../app/api/cron/reminders/route.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../lib/cron-reminders.ts", import.meta.url), "utf8");
   const skipped = source.indexOf("ALEX Todoist reminders skipped; Google Calendar reminders continue");
   const send = source.indexOf("sendDuePushReminders(calendar.events, tasks)");
 
@@ -14,7 +14,7 @@ test("Todoist read failures do not suppress Google Calendar push reminders", asy
 });
 
 test("Todoist read failures do not prevent Google Calendar task recovery", async () => {
-  const source = await readFile(new URL("../app/api/cron/reschedule/route.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../lib/cron-reschedule.ts", import.meta.url), "utf8");
   const calendarRead = source.indexOf("const calendar = await loadCalendarEvents(googleSession)");
   const todoistFailure = source.indexOf("ALEX Todoist rescheduling skipped; Google Calendar recovery continues");
   const overdue = source.indexOf("const overdue = todoistTasks");
@@ -26,7 +26,7 @@ test("Todoist read failures do not prevent Google Calendar task recovery", async
 });
 
 test("a Todoist write failure stops further Todoist writes but preserves Google Calendar completion", async () => {
-  const source = await readFile(new URL("../app/api/cron/reschedule/route.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../lib/cron-reschedule.ts", import.meta.url), "utf8");
   const failedWrite = source.indexOf("ALEX Todoist task rescheduling stopped; Google Calendar recovery continues");
   const breakAfterFailure = source.indexOf("break;", failedWrite);
   const saveGoogle = source.indexOf("await savePersistentGoogleSession");
@@ -61,8 +61,8 @@ test("optional provider helper returns successful provider data unchanged", asyn
 });
 
 test("both scheduled routes use the tested optional provider helper", async () => {
-  const reminders = await readFile(new URL("../app/api/cron/reminders/route.ts", import.meta.url), "utf8");
-  const reschedule = await readFile(new URL("../app/api/cron/reschedule/route.ts", import.meta.url), "utf8");
+  const reminders = await readFile(new URL("../lib/cron-reminders.ts", import.meta.url), "utf8");
+  const reschedule = await readFile(new URL("../lib/cron-reschedule.ts", import.meta.url), "utf8");
 
   assert.match(reminders, /import \{ runOptionalProvider \} from "@\/lib\/optional-provider"/);
   assert.match(reschedule, /import \{ runOptionalProvider \} from "@\/lib\/optional-provider"/);
