@@ -6,6 +6,7 @@ on:
     branches:
       - cloudflare/metricool-port
       - cloudflare/business-manager
+      - cloudflare/central-read-dispatch
   pull_request:
     paths:
       - "app/**"
