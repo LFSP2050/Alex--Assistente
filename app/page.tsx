@@ -226,7 +226,8 @@ export default function Home(){
     <section className="content">
       <header className="classic-topbar">
         <div className="classic-topbar-title"><span className="eyebrow">PAINEL PESSOAL</span><p className="online">● SISTEMA ONLINE</p></div>
-        <a className="mode-switch" href="/jarvis" aria-label="Abrir modo JARVIS"><span className="mode-switch-mark">◉</span><span><strong>Modo JARVIS</strong><small>Interface de comando avançada ↗</small></span></a>\n        <a className="mode-switch" href="/business" aria-label="Abrir gestor de negócio"><span className="mode-switch-mark">€</span><span><strong>Business Manager</strong><small>Gerir negócio digital ↗</small></span></a>
+        <a className="mode-switch" href="/jarvis" aria-label="Abrir modo JARVIS"><span className="mode-switch-mark">◉</span><span><strong>Modo JARVIS</strong><small>Interface de comando avançada ↗</small></span></a>
+        <a className="mode-switch" href="/business" aria-label="Abrir gestor de negócio"><span className="mode-switch-mark">€</span><span><strong>Business Manager</strong><small>Gerir negócio digital ↗</small></span></a>
       </header>
       <div className="hero">
         <div className="hero-copy"><span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
