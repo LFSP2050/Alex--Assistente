@@ -54,7 +54,7 @@ test("chat UI blocks confirmation-required plans and routes only read-only multi
   const confirmationGate = source.indexOf("if(steps.some(step=>step.requiresUserConfirmation))");
   const confirmationReturn = source.indexOf("return;", confirmationGate);
   const multiStepGate = source.indexOf("if(steps.length>1)", confirmationReturn);
-  const nonReadGate = source.indexOf("if(steps.some(step=>step.action!==\\"read\\"))", multiStepGate);
+  const nonReadGate = source.indexOf('if(steps.some(step=>step.action!=="read"))', multiStepGate);
   const nonReadReturn = source.indexOf("return;", nonReadGate);
   const executor = source.indexOf('fetch("/api/orchestrator/execute"', nonReadReturn);
   const dispatcher = source.indexOf('fetch("/api/commands"');
