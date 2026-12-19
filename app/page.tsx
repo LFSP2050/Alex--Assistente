@@ -168,6 +168,19 @@ export default function Home(){
     }catch(err){setPushMessage(err instanceof Error?err.message:"Não foi possível enviar a notificação.");}
     finally{setPushBusy(false);}
   }
+  async function recoverPushStore(){
+    if(!window.confirm("ALEX: vou arquivar integralmente o registo push antigo na D1 e reinicializar as subscrições. A cópia antiga será preservada. Depois terás de voltar a ativar as notificações neste iPhone. Continuar?"))return;
+    setPushBusy(true);setPushMessage("");
+    try{
+      const response=await fetch("/api/push/recover",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:"ARCHIVE_AND_RESET_PUSH"})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Não foi possível recuperar o armazenamento push.");
+      if(data.reset!==true)throw new Error("O servidor não confirmou o reset. Estado: "+String(data.reason||"desconhecido"));
+      setPushEnabled(false);
+      setPushMessage("Armazenamento reinicializado e registo antigo arquivado (versão "+String(data.originalVersion)+"). Ativa novamente as notificações neste iPhone.");
+    }catch(err){setPushMessage(err instanceof Error?err.message:"Falha na recuperação do armazenamento push.");}
+    finally{setPushBusy(false);}
+  }
 
   async function loadCalendar(){
     setCalendarBusy(true);
@@ -491,6 +504,7 @@ export default function Home(){
         <div className="push-actions">
           <button type="button" onClick={()=>void enablePush()} disabled={pushBusy||!pushSupported||pushEnabled}>{pushBusy?"A processar…":pushEnabled?"iPhone ligado":"Ativar notificações"}</button>
           <button type="button" className="secondary" onClick={()=>void sendPushTest()} disabled={pushBusy||!pushEnabled}>Enviar notificação de teste</button>
+          <button type="button" className="secondary" onClick={()=>void recoverPushStore()} disabled={pushBusy}>Recuperar armazenamento push</button>
         </div>
         {pushMessage&&<p className={pushEnabled?"connected":"pending"} role="status">{pushMessage}</p>}
       </section>
