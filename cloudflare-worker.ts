@@ -5,7 +5,7 @@ import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getPersistentGoogleSession } from "./lib/google-auth.ts";
+import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 
 type WorkerEnv = {
@@ -57,7 +57,7 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
   let session;
-  try { session = getGoogleSession(new NextRequest(request.clone())) || await getPersistentGoogleSession(); } catch { session = null; }
+  try { session = await getGoogleSessionOrPersistent(new NextRequest(request.clone())); } catch { session = null; }
   if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
   if (!env.BROWSER) return NextResponse.json({ error: "Browser Run não está disponível nesta publicação." }, { status: 503 });
 
