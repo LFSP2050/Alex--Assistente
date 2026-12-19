@@ -1,5 +1,4 @@
 import { randomBytes, createHash } from "node:crypto";
-import { get, put, del } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { seal, unseal } from "@/lib/google-auth";
 import { getD1PrivateStore } from "./d1-runtime.ts";
@@ -241,6 +240,7 @@ async function readStoredSession(owner: string): Promise<SessionSnapshot | null>
     if (!validSession(session) || session.owner !== owner) return null;
     return { session, etag: String(stored.version) };
   }
+  const { get } = await import("@vercel/blob");
   const result = await get(path, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
@@ -263,6 +263,7 @@ export async function saveMetricoolMcpSession(session: MetricoolMcpSession) {
     await d1.write(path, value);
     return;
   }
+  const { put } = await import("@vercel/blob");
   await put(path, value, {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
@@ -280,6 +281,7 @@ export async function removeMetricoolMcpSession() {
     await d1.write(path, JSON.stringify({ version: 1, status: "revoked", updatedAt: new Date().toISOString() } satisfies StoredSession));
     return;
   }
+  const { del } = await import("@vercel/blob");
   await del(path);
 }
 export async function completeMetricoolOAuth(code: string, state: string, start: OAuthStart, owner: string) {
@@ -364,6 +366,7 @@ async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSe
         throw Object.assign(new Error("Conflito de versão ao renovar sessão Metricool em D1."), { status: 412 });
       }
     } else {
+      const { put } = await import("@vercel/blob");
       await put(path, value, {
         access: "private", addRandomSuffix: false, allowOverwrite: true, ifMatch: snapshot.etag, contentType: "application/json",
       });
