@@ -363,7 +363,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Calendar and Todoist read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -393,7 +393,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Metricool read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -422,7 +422,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Business Manager read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -445,7 +445,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized learning memory read
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
