@@ -23,4 +23,4 @@ jobs:
         with:
           node-version: 22
       - name: Run D1 store contract tests
-        run: node --experimental-strip-types --test tests/d1-private-store.test.mjs tests/d1-rate-limit.test.mjs
+        run: node --experimental-strip-types --experimental-sqlite --test tests/d1-private-store.test.mjs tests/d1-rate-limit.test.mjs
