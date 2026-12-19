@@ -140,6 +140,8 @@ test("ambiguous or malformed Calendar event commands never become write drafts",
     "cria evento: Consulta; início: 2026-12-20T10:30:00Z; fim: 2026-12-20T10:00:00Z",
     "cria evento: Consulta; início: 2026-12-20T10:00:00Z; início: 2026-12-20T10:05:00Z; fim: 2026-12-20T10:30:00Z",
     "cria evento: Consulta; início: inválido; fim: 2026-12-20T10:30:00Z",
+    "cria evento: Consulta; início: 2026-02-31T10:00:00Z; fim: 2026-02-31T10:30:00Z",
+    "cria evento: Consulta; início: 2026-12-20T10:00:00+15:00; fim: 2026-12-20T10:30:00+15:00",
     "cria evento: Consulta; início: 2026-12-20T10:00:00Z; fim: 2026-12-20T10:30:00Z; local: Santarém",
     "cria evento: " + "x".repeat(201) + "; início: 2026-12-20T10:00:00Z; fim: 2026-12-20T10:30:00Z",
   ]) {
