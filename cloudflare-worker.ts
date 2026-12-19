@@ -5,7 +5,7 @@ import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
+import { getGoogleSession, getGoogleSessionOrPersistent, getPersistentGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 
 type WorkerEnv = {
@@ -56,24 +56,32 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (request.method !== "POST") {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
-  // Diagnose the owner cookie and D1 match separately. Never expose tokens or identity data. [deploy-isolated-metricool]
+  // The installation has one configured Google owner. Require same-origin POST above;
+  // use the browser cookie when present, but allow the encrypted, owner-validated D1
+  // session when an embedded iOS browser omits the HttpOnly cookie on the API request.
+  // An invalid supplied cookie never falls back to another session.
   const authRequest = new NextRequest(request.clone());
-  const browserSession = getGoogleSession(authRequest);
-  if (!browserSession) {
-    return NextResponse.json({ error: "Cookie de sessão Google ausente ou inválido neste pedido. A sessão do browser não chegou ao motor de navegação." }, {
-      status: 401, headers: { "Cache-Control": "no-store" },
-    });
-  }
+  const suppliedCookie = authRequest.cookies.get("alex_google_session")?.value;
   let session;
   try {
-    session = await getGoogleSessionOrPersistent(authRequest);
+    if (suppliedCookie) {
+      const browserSession = getGoogleSession(authRequest);
+      if (!browserSession) {
+        return NextResponse.json({ error: "O cookie de sessão Google existe, mas é inválido. A navegação foi bloqueada." }, {
+          status: 401, headers: { "Cache-Control": "no-store" },
+        });
+      }
+      session = await getGoogleSessionOrPersistent(authRequest);
+    } else {
+      session = await getPersistentGoogleSession();
+    }
   } catch {
-    return NextResponse.json({ error: "O cookie Google é válido, mas o armazenamento seguro D1 não pôde ser consultado. A navegação foi bloqueada sem alterar a sessão." }, {
+    return NextResponse.json({ error: "Não foi possível consultar a sessão Google encriptada no armazenamento privado D1." }, {
       status: 503, headers: { "Cache-Control": "no-store" },
     });
   }
   if (!session) {
-    return NextResponse.json({ error: "O cookie Google é válido, mas a sessão persistente D1 não corresponde à sessão deste browser. A navegação foi bloqueada por segurança." }, {
+    return NextResponse.json({ error: "Não existe uma sessão Google persistente válida para o proprietário deste ALEX." }, {
       status: 401, headers: { "Cache-Control": "no-store" },
     });
   }
