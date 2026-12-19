@@ -14,6 +14,16 @@ export type GoogleSession = {
   sub: string;
 };
 
+function isValidGoogleSession(value: unknown): value is GoogleSession {
+  if (!value || typeof value !== "object") return false;
+  const session = value as GoogleSession;
+  return typeof session.access_token === "string"
+    && typeof session.refresh_token === "string"
+    && Number.isFinite(session.expires_at)
+    && isAllowedOwnerEmail(session.email)
+    && typeof session.sub === "string";
+}
+
 const SESSION_COOKIE = "alex_google_session";
 const OAUTH_COOKIE = "alex_google_oauth";
 const REDIRECT_URI = "https://alex-assistente.vercel.app/api/auth/callback/google";
@@ -144,7 +154,7 @@ export async function getPersistentGoogleSessionSnapshot(): Promise<{ session: G
   let parsed: GoogleStoredSession;
   try { parsed = JSON.parse(stored.value) as GoogleStoredSession; } catch { throw new Error("A sessão Google guardada em D1 está inválida."); }
   if (parsed.status === "revoked") return null;
-  const session = decodePersistentSession<GoogleSession>(stored.value, value => unseal<GoogleSession>(value), value => Boolean(value && typeof value === "object" && typeof (value as GoogleSession).access_token === "string" && typeof (value as GoogleSession).refresh_token === "string" && Number.isFinite((value as GoogleSession).expires_at) && isAllowedOwnerEmail((value as GoogleSession).email) && typeof (value as GoogleSession).sub === "string"));
+  const session = decodePersistentSession<GoogleSession>(stored.value, value => unseal<GoogleSession>(value), isValidGoogleSession);
   return { session, version: stored.version };
 }
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
@@ -158,13 +168,13 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
     try { parsed = JSON.parse(stored.value) as GoogleStoredSession; } catch { throw new Error("A sessão Google guardada em D1 está inválida."); }
     if (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked") throw new Error("A sessão Google guardada em D1 tem um estado inválido.");
     if (parsed.status === "revoked") return null;
-    return decodePersistentSession<GoogleSession>(stored.value, value => unseal<GoogleSession>(value), value => Boolean(value && typeof value === "object" && typeof (value as GoogleSession).access_token === "string" && typeof (value as GoogleSession).refresh_token === "string" && Number.isFinite((value as GoogleSession).expires_at) && isAllowedOwnerEmail((value as GoogleSession).email) && typeof (value as GoogleSession).sub === "string"));
+    return decodePersistentSession<GoogleSession>(stored.value, value => unseal<GoogleSession>(value), isValidGoogleSession);
   }
   const { get } = await import("@vercel/blob");
   const result = await get(blobPath, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
-  return decodePersistentSession<GoogleSession>(raw, value => unseal<GoogleSession>(value), value => Boolean(value && typeof value === "object" && typeof (value as GoogleSession).access_token === "string" && typeof (value as GoogleSession).refresh_token === "string" && Number.isFinite((value as GoogleSession).expires_at) && isAllowedOwnerEmail((value as GoogleSession).email) && typeof (value as GoogleSession).sub === "string"));
+  return decodePersistentSession<GoogleSession>(raw, value => unseal<GoogleSession>(value), isValidGoogleSession);
 }
 export async function removePersistentGoogleSession() {
   const blobPath = persistentGoogleSessionBlobPath();
