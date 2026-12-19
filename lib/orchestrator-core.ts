@@ -156,3 +156,40 @@ export function parseTodoistCompleteCommand(text: string): TodoistCompleteDraft 
   if (!content || content.length > 500) return null;
   return { content };
 }
+
+export type TodoistUpdateDraft = {
+  currentContent: string;
+  content?: string;
+  dueString?: string;
+  priority?: "p1" | "p2" | "p3" | "p4";
+};
+
+/**
+ * Parses a labelled Todoist update request. The current task title is used for
+ * exact matching; at least one explicit change is required.
+ */
+export function parseTodoistUpdateCommand(text: string): TodoistUpdateDraft | null {
+  if (typeof text !== "string") return null;
+  const match = text.trim().match(/^(?:atualiza|altera)\\s+(?:a\\s+)?tarefa\\s+no\\s+todoist\\s*:\\s*(.+)$/i);
+  if (!match) return null;
+
+  const parts = match[1].split(";").map(part => part.trim());
+  const currentContent = parts.shift() || "";
+  if (!currentContent || currentContent.length > 500) return null;
+
+  let content = "";
+  let dueString = "";
+  let priority: TodoistUpdateDraft["priority"];
+  for (const part of parts) {
+    const titleMatch = part.match(/^novo\\s+t[ií]tulo\\s*:\\s*(.+)$/i);
+    const dueMatch = part.match(/^prazo\\s*:\\s*(.+)$/i);
+    const priorityMatch = part.match(/^prioridade\\s*:\\s*(p[1-4])$/i);
+    if (titleMatch && !content && titleMatch[1].trim().length <= 500) content = titleMatch[1].trim();
+    else if (dueMatch && !dueString && dueMatch[1].trim().length <= 200) dueString = dueMatch[1].trim();
+    else if (priorityMatch && !priority) priority = priorityMatch[1].toLowerCase() as TodoistUpdateDraft["priority"];
+    else return null;
+  }
+
+  if (!content && !dueString && !priority) return null;
+  return { currentContent, ...(content ? { content } : {}), ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
+}
