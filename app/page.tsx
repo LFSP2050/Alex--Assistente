@@ -66,6 +66,7 @@ export default function Home(){
   const [taskBusy,setTaskBusy]=useState(false);
   const [sessionPersisted,setSessionPersisted]=useState<boolean|null>(null);
   const [todoistConnected,setTodoistConnected]=useState(false);
+  const [metricoolConnected,setMetricoolConnected]=useState<boolean|null>(null);
   const [todoistTasks,setTodoistTasks]=useState<any[]>([]);
   const [todoistTitle,setTodoistTitle]=useState("");
   const [todoistDue,setTodoistDue]=useState("");
@@ -259,7 +260,7 @@ export default function Home(){
             <h3>Cloudflare Workers AI</h3><p>Motor ativo: Cloudflare Workers AI no plano gratuito. Gemini requer configuração separada.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
           </article>
           <article className="integration-card">
-            <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">OAuth por ligar</span></div>
+            <div className="integration-top"><span className="integration-icon">M</span><span className={metricoolConnected ? "integration-status active" : "integration-status pending"}>{metricoolConnected===null ? "A verificar…" : metricoolConnected ? "Ligado" : "Desligado"}</span></div>
             <h3>Metricool</h3><p>MCP oficial · planeamento, publicação e analíticas sociais.</p><a href="#redes-sociais" className="integration-action">Gerir redes sociais ↗</a>
           </article>
           <article className="integration-card">
@@ -275,7 +276,7 @@ export default function Home(){
         </div>
       </section>
 
-      <MetricoolManager />
+      <MetricoolManager onConnectionChange={setMetricoolConnected} />
 
       <AgentRegistry />
 
