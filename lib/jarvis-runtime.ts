@@ -3,17 +3,18 @@ export type CapabilityId =
   | "research.search"
   | "calendar.read"
   | "todoist.read"
+  | "metricool.read"
   | "agents.list"
   | "system.status"
   | "help.show";
 
 export type CapabilityManifest = {
   id: CapabilityId;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "ALEX Core";
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Core";
   access: "read_only";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
-  input: "message" | "query" | "calendar_window" | "task_limit" | "empty";
+  input: "message" | "query" | "calendar_window" | "task_limit" | "metricool_window" | "empty";
 };
 
 export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = {
@@ -21,6 +22,7 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "research.search": { id: "research.search", agent: "Firecrawl", access: "read_only", authentication: "account_required", metered: true, input: "query" },
   "calendar.read": { id: "calendar.read", agent: "Google Calendar", access: "read_only", authentication: "google_required", metered: false, input: "calendar_window" },
   "todoist.read": { id: "todoist.read", agent: "Todoist", access: "read_only", authentication: "account_required", metered: false, input: "task_limit" },
+  "metricool.read": { id: "metricool.read", agent: "Metricool", access: "read_only", authentication: "google_required", metered: false, input: "metricool_window" },
   "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
@@ -77,6 +79,10 @@ export function validateCapabilityInput(
   } else if (manifest.input === "task_limit") {
     if (!hasOnlyKeys(input, ["limit"]) || (input.limit !== undefined && (!Number.isInteger(input.limit) || Number(input.limit) < 1 || Number(input.limit) > 50))) {
       return { ok: false, error: "Invalid todoist.read input." };
+    }
+  } else if (manifest.input === "metricool_window") {
+    if (!hasOnlyKeys(input, ["windowDays"]) || (input.windowDays !== undefined && (!Number.isInteger(input.windowDays) || Number(input.windowDays) < 1 || Number(input.windowDays) > 93))) {
+      return { ok: false, error: "Invalid metricool.read input." };
     }
   } else if (Object.keys(input).length !== 0) {
     return { ok: false, error: "This capability does not accept input fields." };

@@ -4,6 +4,8 @@ import { ALEX_AGENTS } from "@/lib/agents";
 import { createExecutionPlan } from "@/lib/orchestrator-core";
 import { getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +41,38 @@ export async function POST(request: NextRequest) {
 
     const command = resolveSafeCommand(body.command);
     const plan = createExecutionPlan(body.command);
+    if (plan.capability === "metricool.read") {
+      const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
+        return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma publicação foi criada ou agendada.", policy: "read_only" }, { status: 400 });
+      }
+      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
+      const session = await getMetricoolMcpSession(google.sub);
+      if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
+      const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+      const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+      const selected = brands[0];
+      if (!selected) return NextResponse.json({ status: "completed", executed: true, connected: true, brand: null, brands: [], policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      const brandId = String(selected.id ?? selected.blogId ?? selected.brandId ?? "");
+      const brand = {
+        id: brandId,
+        name: String(selected.label ?? selected.name ?? "Marca Metricool"),
+        networks: normalizeMetricoolNetworks(selected),
+      };
+      const wantsPosts = /\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized);
+      if (!wantsPosts) {
+        return NextResponse.json({ status: "completed", executed: true, connected: true, brand, brands: brands.map(item => ({ id: String(item.id ?? item.blogId ?? item.brandId ?? ""), name: String(item.label ?? item.name ?? "Marca Metricool") })), policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+      }
+      if (!/^\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+      const now = new Date();
+      const from = now.toISOString();
+      const to = new Date(now.getTime() + 30 * 86400000).toISOString();
+      const { result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+        brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
+      });
+      return NextResponse.json({ status: "completed", executed: true, connected: true, brand, posts: extractMetricoolToolContent(postsResult), window: { from, to, timezone: "Europe/Lisbon" }, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (plan.capability === "calendar.read" || plan.capability === "todoist.read") {
       const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
