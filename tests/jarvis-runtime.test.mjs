@@ -31,7 +31,7 @@ test("input schemas enforce bounds and types", () => {
   assert.equal(validateCapabilityInput("calendar.read", { windowDays: 7 }).ok, true);
   assert.equal(validateCapabilityInput("calendar.read", { windowDays: 8 }).ok, false);
   assert.equal(validateCapabilityInput("todoist.read", { limit: 30 }).ok, true);
-  assert.equal(validateCapabilityInput("todoist.read", { limit: 51 }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 30 }).ok, true);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 51 }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 30 }).ok, true);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 30 }).ok, true);\n  assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);\n  assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
   assert.equal(validateCapabilityInput("todoist.read", { limit: 10, projectId: "arbitrary" }).ok, false);
 });
 
@@ -64,7 +64,7 @@ test("every registered read-only capability can dispatch only through its matchi
     ["model.chat", { message: "hello" }],
     ["research.search", { query: "solar energy" }],
     ["calendar.read", { windowDays: 7 }],
-    ["todoist.read", { limit: 30 }],\n    ["metricool.read", { windowDays: 30 }],
+    ["todoist.read", { limit: 30 }],\n    ["metricool.read", { windowDays: 30 }],\n    ["metricool.read", { windowDays: 30 }],
     ["agents.list", {}],
     ["system.status", {}],
     ["help.show", {}],
