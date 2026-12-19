@@ -7,3 +7,10 @@ Scope: isolated Cloudflare Workers Free staging and EU D1 only. Vercel Productio
 Business Manager addition: deploy the isolated `/business` dashboard, authenticated API and private encrypted D1 storage. The workflow must pass the local build, contract tests and route-authentication smoke checks before any remote migration or Worker deployment.
 
 Dashboard correction: remove the accidental literal newline between the JARVIS and Business Manager navigation links.
+
+
+## Dashboard Metricool status indicator
+
+- Updated the integration card to consume the live connection state reported by `MetricoolManager` instead of displaying a hard-coded OAuth-pending label.
+- The card now shows a verification state during load and then reflects connected/disconnected status. Disconnect and status failures propagate to the card.
+- Regression test: `tests/metricool-dashboard-status.test.mjs`.
