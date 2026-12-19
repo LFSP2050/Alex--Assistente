@@ -138,3 +138,11 @@ button:hover:not(:disabled),.connect:hover{filter:brightness(1.12);transform:tra
 .business-guardrails ul{color:var(--muted);line-height:1.8;font-size:13px;padding-left:22px}
 .business-feedback{padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media(max-width:700px){.business-grid{grid-template-columns:1fr}.business-heading h2,.business-guardrails h2{font-size:25px}.business-form button{width:100%}.business-product{flex-direction:column}.business-page .hero{margin-top:20px}}
+
+
+.learning-trigger{margin-top:8px;padding:7px 10px;border:1px solid rgba(112,193,177,.35);border-radius:9px;background:rgba(112,193,177,.08);color:#a9e3d6;font-size:11px}
+.learning-editor{display:grid;gap:10px;margin-top:12px;padding:13px;border:1px solid rgba(112,193,177,.22);border-radius:12px;background:rgba(7,14,19,.72)}
+.learning-editor label{display:grid;gap:7px;color:var(--muted);font-size:12px}
+.learning-editor select,.learning-editor textarea{width:100%;min-width:0;background:#090d12;border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--text);font:13px sans-serif}
+.learning-editor textarea{min-height:84px;resize:vertical;line-height:1.5}
+.learning-editor button{justify-self:start}
