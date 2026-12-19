@@ -98,6 +98,21 @@ test("read results are persisted in bounded form with credential fields removed"
 });
 
 
+test("read result sanitization redacts credentials embedded in text fields", () => {
+  const plan = createAgentPlan("Consulta a minha agenda");
+  let job = createExecutionJob(plan, "owner-1", "text-secret-1");
+  job = startNextExecutionStep(job);
+  job = recordExecutionResult(job, "step-1", "calendar", {
+    description: "Bearer bearer-secret access_token=access-secret refresh-token:'refresh-secret' password=pw-secret",
+    details: "JWT eyJabcdefghijk.abcdefghijk.abcdefghijk"
+  });
+  const stored = JSON.stringify(job.results);
+  for (const secret of ["bearer-secret", "access-secret", "refresh-secret", "pw-secret", "eyJabcdefghijk"]) {
+    assert.equal(stored.includes(secret), false);
+  }
+  assert.match(stored, /REDACTED/);
+});
+
 test("production read executor dispatches Calendar, Todoist and Metricool sequentially", async () => {
   const goal = "Consulta a minha agenda, tarefas no Todoist e publicações agendadas na Metricool";
   const plan = createAgentPlan(goal);
