@@ -26,10 +26,30 @@ test("metered research is explicitly marked for confirmation", () => {
   assert.equal(plan.writesEnabled, false);
 });
 
-test("write requests remain preparation only and never become write capabilities", () => {
+test("write requests remain confirmation-gated and never become write capabilities", () => {
   const plan = createAgentPlan("Cria uma reunião na agenda e publica nas redes sociais");
   assert.equal(plan.writesEnabled, false);
+  assert.ok(plan.steps.every(step => step.action === "confirm" && step.requiresUserConfirmation));
   assert.ok(plan.steps.every(step => step.capability !== "calendar.write" && step.capability !== "metricool.write"));
+});
+
+test("direct Portuguese publish and schedule imperatives are confirmation-gated", () => {
+  for (const goal of [
+    "Publica um post na Metricool",
+    "Agenda uma reunião na minha agenda",
+    "Publique uma atualização nas redes sociais"
+  ]) {
+    const plan = createAgentPlan(goal);
+    assert.ok(plan.steps.length > 0, goal);
+    assert.ok(plan.steps.every(step => step.action === "confirm" && step.requiresUserConfirmation), goal);
+  }
+});
+
+test("read requests mentioning scheduled publications are not mistaken for writes", () => {
+  const plan = createAgentPlan("Consulta publicações agendadas na Metricool");
+  assert.equal(plan.steps[0].intent, "metricool");
+  assert.equal(plan.steps[0].action, "read");
+  assert.equal(plan.steps[0].requiresUserConfirmation, false);
 });
 
 test("empty or oversized goals require clarification", () => {
