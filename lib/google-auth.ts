@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { decodePersistentSession } from "@/lib/persistent-session";
 import { getD1PrivateStore } from "./d1-runtime.ts";
@@ -221,6 +220,7 @@ export async function savePersistentGoogleSession(session: GoogleSession, expect
     return true;
   }
   if (expectedVersion !== undefined) throw new Error("Versioned Google session writes require D1.");
+  const { put } = await import("@vercel/blob");
   await put(blobPath, value, {
     access: "private",
     addRandomSuffix: false,
@@ -280,6 +280,7 @@ export async function getPersistentGoogleSession(): Promise<GoogleSession | null
       ),
     );
   }
+  const { get } = await import("@vercel/blob");
   const result = await get(blobPath, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
@@ -306,5 +307,6 @@ export async function removePersistentGoogleSession() {
     await d1.write(blobPath, JSON.stringify({ status: "revoked", updatedAt: new Date().toISOString() } satisfies GoogleStoredSession));
     return;
   }
+  const { del } = await import("@vercel/blob");
   await del(blobPath);
 }
