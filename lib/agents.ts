@@ -79,6 +79,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Integração preparada; requer GROQ_API_KEY e GROQ_ENABLED=true. Para evitar custos, usar apenas conta Free e manter o modelo dentro dos limites gratuitos; a conta Developer é paga. Desligado por omissão."
   },
   {
+    id: "openai-gpt6",
+    name: "OpenAI GPT-6",
+    description: "Motor de raciocínio avançado opcional para planeamento, programação e tarefas complexas.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["raciocínio avançado", "planeamento de tarefas", "programação", "análise"],
+    permissions: "read",
+    endpoint: "/api/orchestrate",
+    notes: "Integração Responses API preparada, mas desligada por omissão. Requer OPENAI_API_KEY e OPENAI_ENABLED=true. A API é faturada separadamente da subscrição ChatGPT; não ativar nem gerar pedidos sem autorização explícita de custos."
+  },
+  {
     id: "gemini",
     name: "Gemini",
     description: "Modelo alternativo de conversação, disponível quando existe uma chave Gemini configurada.",
