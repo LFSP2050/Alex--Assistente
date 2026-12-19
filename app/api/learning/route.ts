@@ -13,7 +13,7 @@ type LearningPayload = { title: string; detail: string; source: string; confiden
 const TYPES = new Set<LearningType>(["correction", "success", "failure", "preference"]);
 const MAX_TEXT = 1200;
 
-function ownerId(request: NextRequest) {
+async function ownerId(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
   const todoist = getTodoistSession(request);
   const owner = google?.sub || todoist?.owner_email?.toLowerCase();
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   if (originError) return originError;
   const limited = enforceRateLimit(request, "learning-write", 10, 60_000);
   if (limited) return limited;
-  const owner = ownerId(request);
+  const owner = await ownerId(request);
   if (!owner) return responseError("Liga uma conta Google ou Todoist para guardar aprendizagem.", 401);
   const store = getD1PrivateStore();
   if (!store) return responseError("A memória de aprendizagem persistente só está disponível no Worker Cloudflare.", 503);
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "learning-read", 30, 60_000);
   if (limited) return limited;
-  const owner = ownerId(request);
+  const owner = await ownerId(request);
   if (!owner) return responseError("Liga uma conta Google ou Todoist para consultar a memória de aprendizagem.", 401);
   const store = getD1PrivateStore();
   if (!store) return responseError("A memória de aprendizagem persistente só está disponível no Worker Cloudflare.", 503);
