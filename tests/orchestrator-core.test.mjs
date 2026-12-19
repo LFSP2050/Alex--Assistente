@@ -196,7 +196,7 @@ test("Todoist completion endpoint is owner-bound, same-origin and consumes a one
   const fs = await import("node:fs/promises");
   const route = await fs.readFile(new URL("../app/api/todoist/tasks/complete/route.ts", import.meta.url), "utf8");
   assert.match(route, /requireSameOrigin\(request\)/);
-  assert.match(route, /enforceRateLimit\(request, "todoist-complete"/);
+  assert.match(route, /await enforceDistributedRateLimit\(request, "todoist-complete"/);
   assert.match(route, /getTodoistSession\(request\)/);
   assert.match(route, /"todoist\.complete"/);
   assert.match(route, /session\.owner_email\.toLowerCase\(\)/);
