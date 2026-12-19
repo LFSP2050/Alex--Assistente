@@ -6,7 +6,7 @@ export type AlexAgent = {
   id: string;
   name: string;
   description: string;
-  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home";
+  category: "orchestration" | "research" | "browser" | "calendar" | "tasks" | "home" | "automation";
   implementation: AgentImplementation;
   connection: AgentConnection;
   capabilities: string[];
@@ -31,7 +31,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["interpretar pedidos", "coordenar agentes", "responder ao utilizador"],
     permissions: "read",
     endpoint: "/api/chat",
-    notes: "O encaminhamento automático para agentes ainda não está ativo."
+    notes: "O planeamento e encaminhamento estão ativos na conversa; a execução delegada permanece parcial."
   },
   {
     id: "gemini",
@@ -53,8 +53,8 @@ export const ALEX_AGENTS: AlexAgent[] = [
     connection: "server",
     capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
     permissions: "read",
-    endpoint: "/api/research",
-    notes: "A pesquisa está disponível no painel; ainda não está encaminhada automaticamente pelo chat."
+    endpoint: "/api/orchestrator/execute",
+    notes: "Executor de pesquisa protegido por tarefa assinada; uma pesquisa por tarefa, em modo de leitura."
   },
   {
     id: "tinyfish",
@@ -77,7 +77,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar eventos", "criar eventos", "editar eventos", "eliminar eventos"],
     permissions: "write_with_confirmation",
     endpoint: "/api/calendar",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    notes: "A ligação da conta é verificada em tempo de execução; ainda sem executor no novo motor de orquestração."
   },
   {
     id: "todoist",
@@ -89,7 +89,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar tarefas", "criar tarefas", "atualizar prazos", "concluir tarefas"],
     permissions: "write_with_confirmation",
     endpoint: "/api/todoist",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    notes: "A ligação da conta é verificada em tempo de execução; ainda sem executor no novo motor de orquestração."
   },
   {
     id: "home-assistant",

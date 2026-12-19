@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession, setSessionCookie } from "@/lib/google-auth";
+import { selectGoogleSession } from "@/lib/alex-auth-policy.mjs";
 
 export const runtime = "nodejs";
 
@@ -8,12 +9,13 @@ function authError() {
 }
 
 export async function GET(request: NextRequest) {
-  const session = getGoogleSession(request);
+  const session = selectGoogleSession(getGoogleSession(request), await getPersistentGoogleSession());
   if (!session) return authError();
   try {
     const now = new Date();
     const timeMin = request.nextUrl.searchParams.get("timeMin") || now.toISOString();
     const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=" + encodeURIComponent(timeMin));
+    if (valid !== session) await savePersistentGoogleSession(valid);
     const response = NextResponse.json({ events: data?.items || [] });
     if (valid !== session) setSessionCookie(response, valid);
     return response;
