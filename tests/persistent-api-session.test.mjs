@@ -10,8 +10,10 @@ test("Google API session resolver treats Cloudflare D1 as authoritative", async 
   const end = auth.indexOf("\n}", start);
   assert.ok(start >= 0 && end > start);
   const helper = auth.slice(start, end);
-  assert.match(helper, /if \(getD1PrivateStore\(\)\) return getPersistentGoogleSession\(\)/);
-  assert.match(helper, /return getGoogleSession\(request\) \?\? await getPersistentGoogleSession\(\)/);
+  assert.match(helper, /const browser = getGoogleSession\(request\)/);
+  assert.match(helper, /if \(!browser\) return null/);
+  assert.match(helper, /durable\.sub !== browser\.sub/);
+  assert.match(helper, /return durable/);
 });
 
 test("Google Calendar, ALEX task and Metricool routes resolve durable sessions", async () => {
