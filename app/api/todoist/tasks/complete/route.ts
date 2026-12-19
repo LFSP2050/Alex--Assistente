@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
-import { getTodoistSession, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 
@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   const limited = await enforceDistributedRateLimit(request, "todoist-complete", 5, 60_000);
   if (limited) return limited;
 
-  const session = getTodoistSession(request);
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
 
   try {
