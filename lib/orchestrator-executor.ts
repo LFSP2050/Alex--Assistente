@@ -196,11 +196,10 @@ export function startNextExecutionStep(job: ExecutionJob, now = new Date().toISO
 
 function redactSensitiveText(value: string): string {
   return value
-    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
-    .replace(/\\b(access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|api[_-]?key|password|authorization|cookie)\\s*([=:])\\s*("[^"]*"|'[^']*'|[^\\s,;]+)/gi, "$1$2[REDACTED]")
-    .replace(/\\b(eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})\\b/g, "[REDACTED_JWT]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\b(access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|api[_-]?key|password|authorization|cookie)\s*([=:])\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1$2[REDACTED]")
+    .replace(/\b(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g, "[REDACTED_JWT]");
 }
-
 function sanitizeResult(value: unknown, depth = 0): unknown {
   if (depth > 6) return "[truncated]";
   if (value === null || typeof value === "boolean" || typeof value === "number") return value;
