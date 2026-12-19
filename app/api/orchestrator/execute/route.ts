@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSession, getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { createOrLoadExecutionJob, saveExecutionJob } from "@/lib/orchestrator-executor-store";
-import { startNextExecutionStep, completeExecutionStep, failExecutionStep, recordExecutionResult, commandForExecutionStep, type ExecutionJob } from "@/lib/orchestrator-executor";
+import { runReadOnlyExecution, type ExecutionJob } from "@/lib/orchestrator-executor";
 import { POST as dispatchCommand } from "@/app/api/commands/route";
 
 export const runtime = "nodejs";
@@ -89,50 +89,37 @@ export async function POST(request: NextRequest) {
 
 
   try {
-    while (job.steps.some(step => step.status === "pending")) {
-      const next = job.steps.find(step => step.status === "pending")!;
-      const command = commandForExecutionStep(next.intent, body.goal);
-      if (!command || next.action !== "read" || next.requiresUserConfirmation) {
-        job = {
-          ...job,
-          steps: job.steps.map(step => step.id === next.id ? { ...step, status: "blocked", errorCode: "not_allowlisted" } : step),
-          status: "blocked",
-          updatedAt: new Date().toISOString(),
-        };
-        const saved = await saveExecutionJob(db, job, version);
-        job = saved.job; version = saved.version;
-        break;
-      }
-
-      job = startNextExecutionStep(job);
-      let saved = await saveExecutionJob(db, job, version);
-      job = saved.job; version = saved.version;
-
-      const dispatched = await dispatchCommand(new NextRequest(request.url, {
-        method: "POST",
-        headers: new Headers({
-          cookie: request.headers.get("cookie") || "",
-          origin: new URL(request.url).origin,
-          "content-type": "application/json",
-        }),
-        body: JSON.stringify({ command }),
-      }));
-      const payload = await dispatched.json().catch(() => ({ error: "Resposta do agente inválida." }));
-      if (!dispatched.ok || payload?.executed !== true || payload?.status !== "completed") {
-        const errorCode = dispatched.status === 401 ? "integration_auth_required" : dispatched.status === 429 ? "rate_limited" : "agent_read_failed";
-        job = failExecutionStep(job, next.id, errorCode);
-        saved = await saveExecutionJob(db, job, version);
-        job = saved.job; version = saved.version;
-        return NextResponse.json({
-          status: job.status, executed: (job.results ?? []).length > 0, job: { id: job.id, status: job.status, steps: job.steps },
-          results: job.results ?? [], error: payload?.error || payload?.message || "A leitura do agente falhou; não foi repetida.",
-        }, { status: dispatched.status === 401 ? 401 : 502, headers: { "Cache-Control": "no-store" } });
-      }
-
-      job = recordExecutionResult(job, next.id, next.intent, payload);
-      job = completeExecutionStep(job, next.id);
-      saved = await saveExecutionJob(db, job, version);
-      job = saved.job; version = saved.version;
+    const outcome = await runReadOnlyExecution(
+      job,
+      body.goal,
+      async (command) => {
+        const response = await dispatchCommand(new NextRequest(request.url, {
+          method: "POST",
+          headers: new Headers({
+            cookie: request.headers.get("cookie") || "",
+            origin: new URL(request.url).origin,
+            "content-type": "application/json",
+          }),
+          body: JSON.stringify({ command }),
+        }));
+        const payload = await response.json().catch(() => ({ error: "Resposta do agente inválida." }));
+        return { ok: response.ok, status: response.status, payload };
+      },
+      async (nextJob) => {
+        const saved = await saveExecutionJob(db, nextJob, version);
+        version = saved.version;
+        return saved.job;
+      },
+    );
+    job = outcome.job;
+    if (outcome.failure) {
+      return NextResponse.json({
+        status: job.status,
+        executed: (job.results ?? []).length > 0,
+        job: { id: job.id, status: job.status, steps: job.steps },
+        results: job.results ?? [],
+        error: outcome.failure.message,
+      }, { status: outcome.failure.status, headers: { "Cache-Control": "no-store" } });
     }
   } catch {
     return responseError("O trabalho ficou guardado para auditoria, mas ocorreu uma falha. Não repitas com uma nova chave sem verificar o estado.", 500);
