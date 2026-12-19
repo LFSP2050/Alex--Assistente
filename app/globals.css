@@ -146,3 +146,15 @@ button:hover:not(:disabled),.connect:hover{filter:brightness(1.12);transform:tra
 .learning-editor select,.learning-editor textarea{width:100%;min-width:0;background:#090d12;border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--text);font:13px sans-serif}
 .learning-editor textarea{min-height:84px;resize:vertical;line-height:1.5}
 .learning-editor button{justify-self:start}
+
+
+/* Zero-cost in-app voice controls: native browser speech APIs */
+.voice-controls{display:grid;gap:8px;margin-top:12px;padding:14px;border:1px solid rgba(112,193,177,.2);border-radius:16px;background:rgba(12,18,25,.72)}
+.voice-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.voice-button{padding:14px 12px;font-size:13px}
+.voice-button.secondary{background:#1b2731;color:var(--text);border:1px solid var(--line)}
+.voice-button.active{background:#7a3438;color:#fff}
+.voice-button:disabled{opacity:.45}
+.voice-notice{margin:0;color:var(--accent);font:11px 'DM Mono';line-height:1.5}
+.voice-hint{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:520px){.voice-buttons{grid-template-columns:1fr}.voice-button{width:100%}}

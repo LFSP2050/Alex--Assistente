@@ -5,6 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
+import VoiceControls from "./components/VoiceControls";
 import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
@@ -517,6 +518,7 @@ export default function Home(){
           {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}{learningNotice&&<p className="footnote" role="status">{learningNotice}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
+        <VoiceControls onTranscript={(text)=>setInput(text)} latestReply={[...messages].reverse().find((m)=>m.role==="assistant")?.content||""}/>
         <p className="footnote">O ALEX seleciona automaticamente o modelo disponível. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
       </section>
     </section>
