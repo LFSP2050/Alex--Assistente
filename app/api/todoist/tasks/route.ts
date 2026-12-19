@@ -31,7 +31,8 @@ export async function POST(request: NextRequest) {
     const payload: Record<string, unknown> = { content };
     if (typeof body.projectId === "string" && body.projectId.trim()) payload.project_id = body.projectId.trim();
     if (typeof body.dueString === "string" && body.dueString.trim()) payload.due_string = body.dueString.trim();
-    if (typeof body.priority === "string" && ["p1","p2","p3","p4"].includes(body.priority)) payload.priority = Number(String(body.priority).slice(1));
+    const priorityValues: Record<string, number> = { p1: 4, p2: 3, p3: 2, p4: 1 };
+    if (typeof body.priority === "string" && Object.prototype.hasOwnProperty.call(priorityValues, body.priority)) payload.priority = priorityValues[body.priority];
     const confirmationPayload = {
       content,
       ...(typeof body.projectId === "string" && body.projectId.trim() ? { projectId: body.projectId.trim() } : {}),
