@@ -238,7 +238,7 @@ export default function Home(){
         const endValue=savedEvent.end?.dateTime||calendarDraft.end;
         const startLabel=new Date(startValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
         const endLabel=new Date(endValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
-        setMessages([...next,{role:"assistant",content:"Evento criado no Google Calendar: "+String(savedEvent.summary||calendarDraft.summary)+"\\nInício: "+startLabel+"\\nFim: "+endLabel}]);
+        setMessages([...next,{role:"assistant",content:"Evento criado no Google Calendar: "+String(savedEvent.summary||calendarDraft.summary)+"\nInício: "+startLabel+"\nFim: "+endLabel}]);
         await loadCalendar();
         return;
       }
