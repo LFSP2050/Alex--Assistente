@@ -20,3 +20,22 @@ test("accepts a bounded business idea and rejects missing or oversized input", (
   assert.throws(() => validateBusinessIdea("curto"), /ideia/);
   assert.throws(() => validateBusinessIdea("x".repeat(501)), /ideia/);
 });
+
+
+test("central Business Manager command is owner-bound and read-only", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/commands/route.ts", import.meta.url), "utf8");
+  const page = await fs.readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const start = route.indexOf('if (plan.capability === "business.read")');
+  const end = route.indexOf('if (plan.capability === "metricool.read")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+  assert.match(handler, /getPersistentGoogleSession/);
+  assert.match(handler, /getTodoistSessionOrPersistent/);
+  assert.match(handler, /readBusinessState\(owner\)/);
+  assert.match(handler, /policy: "read_only"/);
+  assert.doesNotMatch(handler, /saveBusinessState|callCloudflareAi|generate-plan|add-product-draft/);
+  assert.match(handler, /executed: true/);
+  assert.match(page, /"business.read"/);
+  assert.match(page, /if\(data.business\)/);
+});

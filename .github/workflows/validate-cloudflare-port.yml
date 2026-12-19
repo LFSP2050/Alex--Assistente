@@ -236,3 +236,26 @@ jobs:
           }
           console.log("Metricool brand and scheduled-publication read checks passed; no content was changed.");
           NODE
+
+      - name: Verify live owner-authorized Business Manager read access
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const response = await fetch(base + "/api/commands", {
+            method: "POST",
+            headers: { origin: base, "content-type": "application/json" },
+            body: JSON.stringify({ command: "mostra o meu negócio" }),
+            signal: AbortSignal.timeout(20000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.status !== "completed" || data.executed !== true || data.policy !== "read_only" ||
+              !data.business || typeof data.business.idea !== "string" || typeof data.business.plan !== "string" ||
+              !Array.isArray(data.business.products) || !Number.isInteger(data.business.totalProducts)) {
+            throw new Error("Owner-authorized Business Manager read failed: HTTP " + response.status + ", status=" + String(data.status || data.error || "unknown"));
+          }
+          console.log("Owner-authorized Business Manager read passed; private idea, plan and product contents were not logged.");
+          console.log("Business Manager read-only dispatch passed; no business data was changed.");
+          NODE
