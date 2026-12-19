@@ -328,8 +328,23 @@ export default function Home(){
         }
         const steps=planningData.steps as Array<{agent?:string;capability?:string;action?:string;reason?:string;requiresUserConfirmation?:boolean;dependsOn?:string[]}>;
         planSummary="Plano ALEX ("+steps.length+" passo"+(steps.length===1?"":"s")+"):\n"+steps.map((step,index)=>(index+1)+". "+String(step.agent||"ALEX")+" — "+String(step.capability||"capacidade")+(step.action==="confirm"?" [requer confirmação]":step.action==="read"?" [leitura]":" [preparação]")+"\n   "+String(step.reason||"")).join("\n")+"\nPolítica: apenas capacidades autorizadas; escritas desativadas.";
-        if(steps.some(step=>step.requiresUserConfirmation)||steps.length>1){
-          setMessages([...next,{role:"assistant",content:planSummary+"\n\nEste plano tem vários passos ou requer confirmação. A execução multiagente ainda não está ativada; não executei parcialmente nenhuma ação."}]);
+        if(steps.some(step=>step.requiresUserConfirmation)){
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nEste plano requer confirmação ou envolve uma operação que ainda não está autorizada. Não executei nenhuma ação."}]);
+          return;
+        }
+        if(steps.length>1){
+          if(steps.some(step=>step.action!=="read")){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\nO plano contém passos que não são apenas de leitura. A execução foi bloqueada."}]);
+            return;
+          }
+          const executionResponse=await fetch("/api/orchestrator/execute",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text,idempotencyKey:crypto.randomUUID()})});
+          const executionData=await executionResponse.json().catch(()=>({}));
+          if(!executionResponse.ok||executionData.status!=="completed"||!Array.isArray(executionData.results)){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\n"+String(executionData.error||executionData.message||"Não foi possível concluir o trabalho multiagente. Nenhuma escrita foi autorizada.")}]);
+            return;
+          }
+          const details=executionData.results.map((item:any,index:number)=>"Passo "+(index+1)+" — "+String(item.intent||"agente")+"\n"+formatCommandReply(item.result)).join("\n\n");
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nExecução multiagente concluída (somente leitura):\n\n"+details}]);
           return;
         }
       }catch{
