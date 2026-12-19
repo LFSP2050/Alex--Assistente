@@ -39,8 +39,6 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
   business: { capability: "business.read", agent: "ALEX Business Manager", authentication: "account_required", metered: false, policy: "read_only" },
   learning: { capability: "learning.read", agent: "ALEX Core", authentication: "account_required", metered: false, policy: "read_only" },
-  learning: { capability: "learning.read", agent: "ALEX Core", authentication: "account_required", metered: false, policy: "read_only" },
-  learning: { capability: "learning.read", agent: "ALEX Core", authentication: "account_required", metered: false, policy: "read_only" },
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
