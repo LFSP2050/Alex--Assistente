@@ -5,7 +5,7 @@ export type BrowserBinding = Parameters<typeof connect>[0];
 const MAX_TEXT_LENGTH = 24_000;
 const NAVIGATION_TIMEOUT_MS = 20_000;
 
-function isPublicHttpUrl(raw: string): URL | null {
+export function isPublicHttpUrl(raw: string): URL | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
