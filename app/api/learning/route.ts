@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
   const store = getD1PrivateStore();
   if (!store) return responseError("A memória de aprendizagem persistente só está disponível no Worker Cloudflare.", 503);
   try {
-    const records = await store.listPrefix("learning:" + owner + ":", 50);
+    const records = await store.listPrefix("learning:" + owner + ":", 50, undefined, true);
     const events = records.map((record) => {
       let envelope: { type?: LearningType; sealed?: string };
       try { envelope = JSON.parse(record.value); } catch { return null; }
