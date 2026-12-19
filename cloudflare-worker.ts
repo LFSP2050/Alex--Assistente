@@ -107,7 +107,7 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   const last = [...messages].reverse().find((item: any) => item?.role === "user" && typeof item?.content === "string");
   if (!last) return null;
-  const match = last.content.match(/https?:\\/\\/[^\\s<>"'`]+/i);
+  const match = last.content.match(/https?:[^\s<>"']+/i);
   if (!match) return null;
   const url = match[0].replace(/[),.;!?]+$/, "");
   const readRequest = new Request(new URL("/api/browser/read", request.url), {
