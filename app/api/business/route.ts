@@ -10,14 +10,14 @@ import { validateBusinessIdea } from "@/lib/business-manager-core";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function ownerFor(request: NextRequest) {
+async function ownerFor(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
   const todoist = getTodoistSession(request);
   return google?.email || todoist?.owner_email || null;
 }
 
 export async function GET(request: NextRequest) {
-  const owner = ownerFor(request);
+  const owner = await ownerFor(request);
   if (!owner) return NextResponse.json({ error: "Liga a tua conta Google ou Todoist ao ALEX para abrir o gestor de negócio." }, { status: 401 });
   try {
     const state = await readBusinessState(owner);
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   if (originError) return originError;
   const limited = enforceRateLimit(request, "business-manager", 5, 60_000);
   if (limited) return limited;
-  const owner = ownerFor(request);
+  const owner = await ownerFor(request);
   if (!owner) return NextResponse.json({ error: "Liga a tua conta Google ou Todoist ao ALEX antes de gerir o negócio." }, { status: 401 });
 
   try {
