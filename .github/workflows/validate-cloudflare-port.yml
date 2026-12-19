@@ -47,6 +47,8 @@ jobs:
       - name: Build Next.js application
         run: npm run build
       - name: Run application and D1 contract tests
+        env:
+          AUTH_SECRET: ci-only-test-secret-never-used-outside-tests-2026
         run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
       - name: Build Cloudflare Worker adapter
         run: npx opennextjs-cloudflare build
