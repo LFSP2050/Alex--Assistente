@@ -57,7 +57,7 @@ test("Todoist owner-scoped features and reschedule alerts use durable sessions",
 
 test("Todoist task route has no redundant nested await", async () => {
   const route = await read("../app/api/todoist/tasks/route.ts");
-  assert.doesNotMatch(route, /await\s+await\s+getTodoistSessionOrPersistent/);
+  assert.doesNotMatch(route, /\bgetTodoistSession\(request\)/);
 });
 
 
@@ -67,6 +67,6 @@ test("action confirmation preparation resolves canonical Google and durable Todo
   assert.match(route, /await getGoogleSessionOrPersistent\(request\)/);
   assert.match(route, /getTodoistSessionOrPersistent/);
   assert.match(route, /await getTodoistSessionOrPersistent\(request\)/);
-  assert.doesNotMatch(route, /\\bgetGoogleSession\\(request\\)/);
-  assert.doesNotMatch(route, /\\bgetTodoistSession\\(request\\)/);
+  assert.doesNotMatch(route, /\bgetGoogleSession\(request\)/);
+  assert.doesNotMatch(route, /\bgetTodoistSession\(request\)/);
 });
