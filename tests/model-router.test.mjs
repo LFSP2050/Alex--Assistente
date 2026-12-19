@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chooseModel } from "../lib/model-router.ts";
 
-const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY", "CLAUDE_ENABLED", "MUSE_ENABLED", "GROQ_API_KEY", "GROQ_ENABLED", "GROQ_MODEL", "CLOUDFLARE_AI_ENABLED", "CLOUDFLARE_AI_MODEL"];
+const keys = ["OPENAI_API_KEY", "OPENAI_ENABLED", "OPENAI_MODEL", "GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY", "CLAUDE_ENABLED", "MUSE_ENABLED", "GROQ_API_KEY", "GROQ_ENABLED", "GROQ_MODEL", "CLOUDFLARE_AI_ENABLED", "CLOUDFLARE_AI_MODEL"];
 const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
 test.after(() => {
@@ -23,6 +23,16 @@ test("coding requests use Gemini when no optional coding provider is configured"
   assert.equal(choice.provider, "gemini");
   assert.equal(choice.task, "coding");
   assert.equal(choice.configured, false);
+});
+
+test("OpenAI GPT-6 is not selected unless both key and explicit enable flag exist", () => {
+  for (const key of keys) delete process.env[key];
+  process.env.OPENAI_API_KEY = "test-only-not-a-real-key";
+  assert.equal(chooseModel("Ajuda-me a corrigir este bug em TypeScript").provider, "gemini");
+  process.env.OPENAI_ENABLED = "true";
+  assert.equal(chooseModel("Ajuda-me a corrigir este bug em TypeScript").provider, "openai");
+  assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "openai");
+  assert.equal(chooseModel("Olá, como estás?").provider, "gemini");
 });
 
 test("coding requests select Claude only when both server settings exist", () => {
