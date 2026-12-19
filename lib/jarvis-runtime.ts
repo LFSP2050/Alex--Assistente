@@ -4,13 +4,14 @@ export type CapabilityId =
   | "calendar.read"
   | "todoist.read"
   | "metricool.read"
+  | "business.read"
   | "agents.list"
   | "system.status"
   | "help.show";
 
 export type CapabilityManifest = {
   id: CapabilityId;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Core";
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
   access: "read_only";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
@@ -23,6 +24,7 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "calendar.read": { id: "calendar.read", agent: "Google Calendar", access: "read_only", authentication: "google_required", metered: false, input: "calendar_window" },
   "todoist.read": { id: "todoist.read", agent: "Todoist", access: "read_only", authentication: "account_required", metered: false, input: "task_limit" },
   "metricool.read": { id: "metricool.read", agent: "Metricool", access: "read_only", authentication: "google_required", metered: false, input: "metricool_window" },
+  "business.read": { id: "business.read", agent: "ALEX Business Manager", access: "read_only", authentication: "account_required", metered: false, input: "empty" },
   "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
