@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { callCloudflareAi } from "@/lib/cloudflare-ai";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { readBusinessState, saveBusinessState, validateProductDraft } from "@/lib/business-manager";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 async function ownerFor(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
-  const todoist = getTodoistSession(request);
+  const todoist = await getTodoistSessionOrPersistent(request);
   return google?.email || todoist?.owner_email || null;
 }
 
