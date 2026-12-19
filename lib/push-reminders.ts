@@ -1,4 +1,3 @@
-import { put } from "@vercel/blob";
 import { sendPushNotification } from "@/lib/push-notifications";
 import { isPushReminderRuntimeEnabled, reservePushReminderWithStore } from "@/lib/push-reminder-idempotency";
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
@@ -85,6 +84,7 @@ export async function sendDuePushReminders(events: any[], tasks: any[], now = Da
     // Claim before sending so concurrent cron invocations cannot deliver the same reminder twice.
     // Claims are permanent (at-most-once attempt); a failed delivery is not automatically retried.
     const claimed = await reservePushReminderWithStore(item.key, async (pathname, body, options) => {
+      const { put } = await import("@vercel/blob");
       await put(pathname, body, options);
     }, d1Store);
     if (!claimed) continue;
