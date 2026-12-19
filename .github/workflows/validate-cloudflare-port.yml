@@ -108,6 +108,11 @@ jobs:
             });
           }
           const owner = "local-learning-owner";
+          const persistResponse = await request("/api/auth/persist", owner, { method: "POST" });
+          const persisted = await persistResponse.json().catch(() => ({}));
+          if (!persistResponse.ok || persisted.persistent !== true) {
+            throw new Error("Local synthetic Google session persistence failed: HTTP " + persistResponse.status);
+          }
           const createdResponse = await request("/api/learning", owner, {
             method: "POST",
             headers: { "content-type": "application/json" },
