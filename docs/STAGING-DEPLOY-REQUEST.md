@@ -14,3 +14,9 @@ Dashboard correction: remove the accidental literal newline between the JARVIS a
 - Updated the integration card to consume the live connection state reported by `MetricoolManager` instead of displaying a hard-coded OAuth-pending label.
 - The card now shows a verification state during load and then reflects connected/disconnected status. Disconnect and status failures propagate to the card.
 - Regression test: `tests/metricool-dashboard-status.test.mjs`.
+
+## Metricool read-only chat dispatcher — 2026-12-19
+
+- Integrates the validated `metricool.read` capability into the central ALEX chat dispatcher.
+- Allows read-only brand/network and scheduled-publication queries; creating, editing, deleting, scheduling or publishing content remains blocked.
+- Deploy this change to the isolated Cloudflare Workers Free staging environment only; do not modify `main` or Vercel Production.
