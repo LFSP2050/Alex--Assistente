@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - feature/browser-navigation-engine
+      - feature/browser-navigation-voice-integration
 
 permissions:
   contents: read
