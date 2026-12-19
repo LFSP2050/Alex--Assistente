@@ -1,5 +1,5 @@
-export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "agents" | "status" | "help";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "agents.list" | "system.status" | "help.show";
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show";
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
@@ -37,6 +37,7 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
   metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
   business: { capability: "business.read", agent: "ALEX Business Manager", authentication: "account_required", metered: false, policy: "read_only" },
+  learning: { capability: "learning.read", agent: "ALEX Core", authentication: "account_required", metered: false, policy: "read_only" },
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
