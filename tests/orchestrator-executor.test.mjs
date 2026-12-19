@@ -133,6 +133,33 @@ test("production read executor dispatches Calendar, Todoist and Metricool sequen
   assert.deepEqual(outcome.job.steps.map(step => step.status), ["completed", "completed", "completed"]);
 });
 
+test("production read executor persists unexpected dispatch exceptions and stops", async () => {
+  const goal = "Consulta a minha agenda e tarefas no Todoist";
+  const initial = createExecutionJob(createAgentPlan(goal), "owner-1", "dispatch-exception");
+  const calls = [];
+  const persisted = [];
+  const outcome = await runReadOnlyExecution(
+    initial,
+    goal,
+    async command => {
+      calls.push(command);
+      throw new Error("provider transport details must not leak");
+    },
+    async job => {
+      persisted.push(job);
+      return job;
+    }
+  );
+  assert.deepEqual(calls, ["consulta a minha agenda"]);
+  assert.equal(outcome.job.status, "failed");
+  assert.equal(outcome.job.steps[0].status, "failed");
+  assert.equal(outcome.job.steps[0].errorCode, "dispatch_exception");
+  assert.equal(outcome.job.steps[1].status, "pending");
+  assert.equal(outcome.failure?.status, 502);
+  assert.match(outcome.failure?.message || "", /não será repetido automaticamente/);
+  assert.equal(persisted.at(-1)?.status, "failed");
+});
+
 test("production read executor stops after an integration failure without dispatching later steps", async () => {
   const goal = "Consulta a minha agenda e tarefas no Todoist";
   const initial = createExecutionJob(createAgentPlan(goal), "owner-1", "stop-on-error");
