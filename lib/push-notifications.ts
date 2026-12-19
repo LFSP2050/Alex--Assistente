@@ -140,9 +140,12 @@ export async function savePushSubscription(subscription: PushSubscription) {
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
   if (!pushBlobPath()) return { sent: 0, removed: 0 };
+  const records = (await readSubscriptionSnapshot()).records;
+  // Avoid loading the Node-oriented web-push stack in scheduled Worker runs
+  // when there are no registered devices to notify.
+  if (records.length === 0) return { sent: 0, removed: 0 };
   const webpush = (await import("web-push")).default;
   await configurePush();
-  const records = (await readSubscriptionSnapshot()).records;
   let sent = 0;
   const expired = new Set<string>();
   await Promise.all(records.map(async record => {
