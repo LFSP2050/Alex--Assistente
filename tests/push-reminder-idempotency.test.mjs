@@ -106,3 +106,14 @@ test("D1 claim storage errors fail closed", async () => {
     /D1 unavailable/,
   );
 });
+
+
+test("a duplicate D1 reservation does not fall back to Blob", async () => {
+  const store = createD1Store();
+  let blobCalls = 0;
+  const blobPut = async () => { blobCalls += 1; };
+  const key = "todoist:private-task-id:2030-01-01:30";
+  assert.equal(await reservePushReminderWithStore(key, blobPut, store), true);
+  assert.equal(await reservePushReminderWithStore(key, blobPut, store), false);
+  assert.equal(blobCalls, 0);
+});
