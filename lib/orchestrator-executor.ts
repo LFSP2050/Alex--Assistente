@@ -27,7 +27,7 @@ export type ExecutionJob = {
 
 const MAX_STEPS = 12;
 const MAX_IDEMPOTENCY_KEY = 128;
-const SAFE_INTENTS = new Set(["calendar", "tasks", "metricool", "business", "learning", "agents", "status", "help"]);
+const SAFE_INTENTS = new Set(["calendar", "tasks", "metricool", "business", "learning", "research", "agents", "status", "help"]);
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -43,7 +43,6 @@ function safePlan(plan: AgentPlan): boolean {
       typeof step.capability === "string" && /^[a-z.]{3,80}$/.test(step.capability) &&
       typeof step.agent === "string" && step.agent.length <= 80 &&
       Array.isArray(step.dependsOn) &&
-      step.dependsOn.every((dependency, dependencyIndex) => dependency === "step-" + (dependencyIndex + 1)) &&
       (index === 0 ? step.dependsOn.length === 0 : step.dependsOn.length === 1 && step.dependsOn[0] === "step-" + index) &&
       (step.action === "read" || step.action === "prepare" || step.action === "confirm") &&
       typeof step.requiresUserConfirmation === "boolean" &&
