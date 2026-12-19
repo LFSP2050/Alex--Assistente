@@ -120,7 +120,7 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
   if (!result.ok) return result;
   const page = await result.json() as any;
   const links = Array.isArray(page.links)
-    ? page.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\\n")
+    ? page.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\n")
     : "";
   const reply = [
     "Página consultada: " + String(page.title || "Sem título"),
@@ -129,8 +129,8 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
     "Modo: leitura apenas",
     "",
     typeof page.text === "string" && page.text ? page.text.slice(0, 12000) : "Não foi possível extrair texto visível.",
-    links ? "\\nLigações encontradas:\\n" + links : "",
-  ].join("\\n");
+    links ? "\nLigações encontradas:\n" + links : "",
+  ].join("\n");
   return NextResponse.json({ reply, browser: { title: page.title, url: page.url, status: page.status, provider: page.provider } }, {
     headers: { "Cache-Control": "no-store", "X-ALEX-Browser-Run": "used" },
   });
