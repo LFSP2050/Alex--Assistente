@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reservePushReminderWithStore } from "../lib/push-reminder-idempotency.ts";
-import { isPushReminderRuntimeEnabled } from "../lib/push-reminders.ts";
+import { isPushReminderRuntimeEnabled, reservePushReminderWithStore } from "../lib/push-reminder-idempotency.ts";
 
 function createOnlyStore() {
   const values = new Map();
