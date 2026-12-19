@@ -2,9 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
 import {
-  completeExecutionStep, createExecutionJob, executionIdempotencyKey,
+  completeExecutionStep, createExecutionJob, executionIdempotencyKey, commandForExecutionStep,
   failExecutionStep, recordExecutionResult, startNextExecutionStep,
 } from "../lib/orchestrator-executor.ts";
+
+test("Metricool execution preserves whether the user asked for scheduled publications", () => {
+  assert.equal(
+    commandForExecutionStep("metricool", "Mostra o estado da Metricool"),
+    "mostra o estado da Metricool",
+  );
+  assert.equal(
+    commandForExecutionStep("metricool", "Consulta publicações agendadas na Metricool"),
+    "mostra publicações agendadas na Metricool",
+  );
+  assert.equal(
+    commandForExecutionStep("calendar", "Consulta a agenda e publicações agendadas"),
+    "consulta a minha agenda",
+  );
+  assert.equal(commandForExecutionStep("research", "Pesquisa na web"), null);
+});
 
 test("execution jobs are owner-scoped and idempotent for the same request key", () => {
   const plan = createAgentPlan("Consulta a minha agenda e tarefas no Todoist");
