@@ -4,9 +4,11 @@ import { seal, unseal } from "@/lib/google-auth";
 import { mutatePushSubscriptionsWithStore, type PushSubscriptionSnapshot } from "@/lib/push-subscription-store";
 import { getD1PrivateStore } from "./d1-runtime.ts";
 
+export type PushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
+
 export type PushSubscriptionRecord = {
   id: string;
-  subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
+  subscription: PushSubscription;
   createdAt: string;
 };
 
@@ -26,7 +28,7 @@ const ALLOWED_PUSH_HOSTS = [
   "notify.windows.com",
 ];
 
-export function isValidPushSubscription(value: unknown): value is webpush.PushSubscription {
+export function isValidPushSubscription(value: unknown): value is PushSubscription {
   if (!value || typeof value !== "object") return false;
   const subscription = value as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   if (typeof subscription.endpoint !== "string" || subscription.endpoint.length > 2048) return false;
@@ -122,7 +124,7 @@ async function mutateSubscriptions(update: (records: PushSubscriptionRecord[]) =
   return mutatePushSubscriptionsWithStore(readSubscriptionSnapshot, writeSubscriptionSnapshot, update, 5);
 }
 
-export async function savePushSubscription(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) {
+export async function savePushSubscription(subscription: PushSubscription) {
   if (!pushBlobPath()) throw new Error("O armazenamento de notificações não está disponível neste ambiente.");
   if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
