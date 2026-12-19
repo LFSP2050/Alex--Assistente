@@ -17,6 +17,9 @@ const COMMANDS: Record<string, string> = {
   metricool: "mostra o estado da Metricool",
   business: "mostra o meu negócio",
   learning: "mostra a minha memória",
+  agents: "agentes",
+  status: "estado do sistema",
+  help: "ajuda",
 };
 
 function responseError(message: string, status: number) {
