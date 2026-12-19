@@ -124,6 +124,28 @@ jobs:
             });
           }
           const owner = "local-learning-owner";
+          const unauthenticatedPlan = await fetch(base + "/api/orchestrator/plan", {
+            method: "POST",
+            headers: { origin: base, "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Consulta a minha agenda" }),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (unauthenticatedPlan.status !== 401) {
+            throw new Error("Planner must reject requests without an owner session: HTTP " + unauthenticatedPlan.status);
+          }
+          const crossOriginPlan = await fetch(base + "/api/orchestrator/plan", {
+            method: "POST",
+            headers: {
+              origin: "https://attacker.example",
+              cookie: ownerCookie(owner),
+              "content-type": "application/json"
+            },
+            body: JSON.stringify({ goal: "Consulta a minha agenda" }),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (crossOriginPlan.status !== 403) {
+            throw new Error("Planner must reject cross-origin requests: HTTP " + crossOriginPlan.status);
+          }
           const persistResponse = await request("/api/auth/persist", owner, { method: "POST" });
           const persisted = await persistResponse.json().catch(() => ({}));
           if (!persistResponse.ok || persisted.persistent !== true) {
