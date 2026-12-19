@@ -112,3 +112,29 @@ button:hover:not(:disabled),.connect:hover{filter:brightness(1.12);transform:tra
 .metricool-setup{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:18px 0}
 .metricool-setup p{color:var(--muted);font-size:13px;line-height:1.6}
 @media(max-width:600px){.metricool-form{grid-template-columns:1fr}.metricool-form>label,.metricool-network-picker,.metricool-form>button{grid-column:1}.metricool-brand{align-items:flex-start;flex-direction:column}.metricool-brand button{width:100%}}
+
+
+/* ALEX Business Manager */
+.business-page{max-width:1180px}
+.business-page .classic-topbar{position:relative}
+.business-safety{margin-top:16px;padding:12px 15px;border:1px solid rgba(112,193,177,.25);border-radius:12px;background:rgba(112,193,177,.07);color:#b9d8d1;font-size:12px;line-height:1.55;max-width:650px}
+.business-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:22px 0 42px}
+.business-section{border-top:1px solid var(--line);padding-top:35px;margin-top:35px}
+.business-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.business-heading h2,.business-guardrails h2{font:700 29px Manrope;margin:8px 0 16px}
+.business-form{display:grid;gap:14px;padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;margin:14px 0 20px}
+.business-form label{display:grid;gap:8px;color:var(--muted);font-size:12px}
+.business-form input,.business-form textarea{width:100%;background:#090d12;border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--text);font:14px 'DM Sans',sans-serif;min-width:0;resize:vertical}
+.business-form button{justify-self:start;padding:14px 20px}
+.business-plan{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.business-plan pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 'DM Sans',sans-serif;color:#d9e3e9;margin:15px 0 0}
+.business-products{display:grid;gap:10px}
+.business-product{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.business-product strong{font:700 15px Manrope}
+.business-product p{color:var(--muted);font-size:13px;line-height:1.55;margin:7px 0 0;white-space:pre-wrap}
+.business-product>span{font:10px 'DM Mono';color:#d9b477;white-space:nowrap}
+.business-guardrails{padding-bottom:30px}
+.business-guardrails h3{font:700 17px Manrope;margin:22px 0 8px}
+.business-guardrails ul{color:var(--muted);line-height:1.8;font-size:13px;padding-left:22px}
+.business-feedback{padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+@media(max-width:700px){.business-grid{grid-template-columns:1fr}.business-heading h2,.business-guardrails h2{font-size:25px}.business-form button{width:100%}.business-product{flex-direction:column}.business-page .hero{margin-top:20px}}
