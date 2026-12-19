@@ -113,7 +113,7 @@ function configureRuntime(env: WorkerEnv) {
   if (env.CLOUDFLARE_AI_MODEL) process.env.CLOUDFLARE_AI_MODEL = env.CLOUDFLARE_AI_MODEL;
 }
 
-// [deploy-isolated-metricool] Server-side URL interception protects clients with stale cached chat bundles.
+// [deploy-isolated-metricool] Server-side URL interception protects clients with stale cached chat bundles; forwards only owner cookie and same-origin Origin.
 async function handleChatUrlRead(request: Request, env: WorkerEnv) {
   let body: any;
   try { body = await request.clone().json(); } catch { return null; }
