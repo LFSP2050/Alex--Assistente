@@ -28,56 +28,55 @@ const TOPIC_PATTERNS: Array<{ intent: OrchestratorIntent; pattern: RegExp; reaso
   { intent: "learning", pattern: /\b(memoria|aprendizagens|o que aprendeste)\b/i, reason: "Consultar memória explicitamente guardada." },
   { intent: "research", pattern: /\b(pesquisa|pesquisar|procura|investiga|na web|na internet)\b/i, reason: "Preparar pesquisa pública; pode consumir quota do fornecedor." },
 ];
+const EXPLICIT_WRITE = /\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/i;
 
 function uniqueIntents(goal: string): OrchestratorIntent[] {
   const found = TOPIC_PATTERNS.filter(item => item.pattern.test(goal)).map(item => item.intent);
   if (found.length) return [...new Set(found)];
-  const inferred = createExecutionPlan(goal);
-  return [inferred.intent];
+  return [createExecutionPlan(goal).intent];
 }
 
-/**
- * Produces a deterministic, auditable plan from the existing capability allow-list.
- * It never invokes providers or performs writes. Research is marked for explicit
- * approval because it may consume a metered provider quota.
- */
+const INTENT_EXAMPLES: Record<OrchestratorIntent, string> = {
+  conversation: "explica este assunto",
+  research: "pesquisa na web",
+  calendar: "consulta a minha agenda",
+  tasks: "mostra as minhas tarefas",
+  metricool: "mostra o estado da Metricool",
+  business: "mostra o meu negócio",
+  learning: "mostra a minha memória",
+  agents: "mostra agentes",
+  status: "estado do sistema",
+  help: "ajuda",
+};
+
+/** Deterministic plan only: no provider calls, writes, or external side effects. */
 export function createAgentPlan(goal: string): AgentPlan {
   const normalized = typeof goal === "string" ? goal.trim() : "";
   if (!normalized || normalized.length > 2000) {
-    return {
-      version: 1,
-      goal: normalized.slice(0, 2000),
-      status: "needs_clarification",
-      steps: [],
-      executionPolicy: "allow_list_only",
-      writesEnabled: false,
-    };
+    return { version: 1, goal: normalized.slice(0, 2000), status: "needs_clarification", steps: [], executionPolicy: "allow_list_only", writesEnabled: false };
   }
 
+  const writeRequested = EXPLICIT_WRITE.test(normalized);
   const intents = uniqueIntents(normalized);
   const steps: PlannedStep[] = intents.map((intent, index) => {
-    const plan = createExecutionPlan(intent === "research" ? "pesquisa na web" : intent);
+    const plan = createExecutionPlan(INTENT_EXAMPLES[intent]);
     const research = intent === "research";
     const stepId = "step-" + String(index + 1);
-    const reason = TOPIC_PATTERNS.find(item => item.intent === intent)?.reason || "Encaminhar para a capacidade conversacional segura.";
+    const reason = writeRequested
+      ? "O pedido inclui uma alteração. Este planeador apenas prepara; nenhuma escrita é executada."
+      : TOPIC_PATTERNS.find(item => item.intent === intent)?.reason || "Encaminhar para a capacidade conversacional segura.";
+    const confirmation = writeRequested || research;
     return {
       id: stepId,
       intent,
       capability: plan.capability,
       agent: plan.agent,
-      action: research ? "confirm" : intent === "conversation" ? "prepare" : "read",
-      requiresUserConfirmation: research,
+      action: confirmation ? "confirm" : intent === "conversation" ? "prepare" : "read",
+      requiresUserConfirmation: confirmation,
       dependsOn: index === 0 ? [] : ["step-" + String(index)],
       reason,
     };
   });
 
-  return {
-    version: 1,
-    goal: normalized,
-    status: "ready",
-    steps,
-    executionPolicy: "allow_list_only",
-    writesEnabled: false,
-  };
+  return { version: 1, goal: normalized, status: "ready", steps, executionPolicy: "allow_list_only", writesEnabled: false };
 }
