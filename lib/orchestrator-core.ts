@@ -61,7 +61,7 @@ export type TodoistTaskDraft = {
  */
 export function parseTodoistTaskCommand(text: string): TodoistTaskDraft | null {
   if (typeof text !== "string") return null;
-  const match = text.trim().match(/^(?:adiciona|cria|regista)\\s+(?:uma\\s+)?tarefa(?:\\s+no\\s+todoist)?\\s*:\\s*(.+)$/i);
+  const match = text.trim().match(/^(?:adiciona|cria|regista)\s+(?:uma\s+)?tarefa(?:\s+no\s+todoist)?\s*:\s*(.+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(";").map(part => part.trim());
@@ -71,8 +71,8 @@ export function parseTodoistTaskCommand(text: string): TodoistTaskDraft | null {
   let dueString = "";
   let priority: TodoistTaskDraft["priority"];
   for (const part of parts) {
-    const due = part.match(/^prazo\\s*:\\s*(.+)$/i);
-    const level = part.match(/^prioridade\\s*:\\s*(p[1-4])$/i);
+    const due = part.match(/^prazo\s*:\s*(.+)$/i);
+    const level = part.match(/^prioridade\s*:\s*(p[1-4])$/i);
     if (due && !dueString && due[1].trim().length <= 200) dueString = due[1].trim();
     else if (level && !priority) priority = level[1].toLowerCase() as TodoistTaskDraft["priority"];
     else return null;
