@@ -46,7 +46,14 @@ function eventDate(event:CalendarEvent){
 
 function formatCommandReply(data:any):string{
   if(typeof data.message==="string")return data.message;
-  if(data.brand||Array.isArray(data.posts)){\n    const networks=Array.isArray(data.brand?.networks)?data.brand.networks.join(", "):"Não identificadas";\n    const details=["Metricool:", "Marca: "+(data.brand?.name||"Não encontrada"), "Redes ligadas: "+networks];\n    if(Array.isArray(data.posts))details.push("Publicações agendadas:",data.posts.length?data.posts.map((post:any)=>"• "+String(post.text||post.title||post.caption||"Publicação")+(post.date||post.publicationDate?" — "+String(post.date||post.publicationDate):"")).join("\\n"):"Não há publicações devolvidas no período.");\n    else if(data.posts!==undefined)details.push("Publicações agendadas:",JSON.stringify(data.posts).slice(0,5000));\n    return details.join("\\n");\n  }\n  if(Array.isArray(data.events)||Array.isArray(data.tasks)){
+  if(data.brand||Array.isArray(data.posts)){
+    const networks=Array.isArray(data.brand?.networks)?data.brand.networks.join(", "):"Não identificadas";
+    const details=["Metricool:", "Marca: "+(data.brand?.name||"Não encontrada"), "Redes ligadas: "+networks];
+    if(Array.isArray(data.posts))details.push("Publicações agendadas:",data.posts.length?data.posts.map((post:any)=>"• "+String(post.text||post.title||post.caption||"Publicação")+(post.date||post.publicationDate?" — "+String(post.date||post.publicationDate):"")).join("\n"):"Não há publicações devolvidas no período.");
+    else if(data.posts!==undefined)details.push("Publicações agendadas:",JSON.stringify(data.posts).slice(0,5000));
+    return details.join("\n");
+  }
+  if(Array.isArray(data.events)||Array.isArray(data.tasks)){
     const sections:string[]=[];
     if(Array.isArray(data.events)){
       sections.push("Agenda:");
