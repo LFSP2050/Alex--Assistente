@@ -220,7 +220,7 @@ export default function Home(){
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
       const plan=createExecutionPlan(text);
-      const dispatchable=["calendar.read","todoist.read","metricool.read","agents.list","system.status","help.show"].includes(plan.capability);
+      const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","agents.list","system.status","help.show"].includes(plan.capability);
       if(dispatchable){
         const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
         const commandData=await commandRes.json();
