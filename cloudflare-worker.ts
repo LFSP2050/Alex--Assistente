@@ -59,7 +59,7 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   // The installation has one configured Google owner. Require same-origin POST above;
   // use the browser cookie when present, but allow the encrypted, owner-validated D1
   // session when an embedded iOS browser omits the HttpOnly cookie on the API request.
-  // An invalid supplied cookie never falls back to another session.
+  // An invalid supplied cookie never falls back to another session. [deploy-isolated-metricool]
   const authRequest = new NextRequest(request.clone());
   const suppliedCookie = authRequest.cookies.get("alex_google_session")?.value;
   let session;
