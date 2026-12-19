@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
+import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
@@ -20,7 +21,7 @@ async function dispatchWithAudit<T>(
   idempotencyKey: string | null,
   execute: () => Promise<T>,
 ): Promise<T | NextResponse> {
-  if (!owner || process.env.CI === "true" || (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL_ENV !== "production" && process.env.VERCEL_ENV !== "preview")) return execute();
+  if (!owner || process.env.CI === "true" || (!getD1PrivateStore() && !process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL_ENV !== "production" && process.env.VERCEL_ENV !== "preview")) return execute();
   if (!idempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
     return NextResponse.json({ error: "Chave de idempotência inválida ou em falta. Reenvia o pedido com uma chave única." }, { status: 400 });
   }
@@ -88,14 +89,16 @@ export async function POST(request: NextRequest) {
         ? { query: researchQuery(message) }
         : plan.capability === "calendar.read"
           ? { windowDays: 7 }
-          : {};
+          : plan.capability === "todoist.read"
+            ? { limit: 30 }
+            : {};
     const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
     }
 
     const googleSessionForOwner = getGoogleSession(request);
-    const todoistSessionForOwner = getTodoistSession(request);
+    const todoistSessionForOwner = await getTodoistSessionOrPersistent(request).catch(() => null);
     const runOwner = googleSessionForOwner?.sub || todoistSessionForOwner?.owner_email || null;
 
     if (intent === "agents" || intent === "status" || intent === "help") {
@@ -173,6 +176,38 @@ export async function POST(request: NextRequest) {
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "tasks") {
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "todoist.read": async (input, context) => {
+              const session = await getTodoistSessionOrPersistent(request);
+              if (!session) return NextResponse.json({ error: "Para consultar tarefas, liga o Todoist ao ALEX." }, { status: 401 });
+              const limit = Number(input.limit ?? 30);
+              const result = await todoistRequest(session, "/tasks?limit=" + limit, { signal: context.signal });
+              const source = Array.isArray(result.data) ? result.data : Array.isArray(result.data?.results) ? result.data.results : [];
+              const tasks = source.slice(0, limit).map((task: any) => ({
+                id: typeof task.id === "string" ? task.id : undefined,
+                content: typeof task.content === "string" ? task.content.slice(0, 240) : "(Sem título)",
+                due: task.due?.datetime || task.due?.date || null,
+                priority: Number.isInteger(task.priority) ? task.priority : null,
+                projectId: typeof task.project_id === "string" ? task.project_id : undefined,
+                isCompleted: Boolean(task.is_completed ?? task.isCompleted),
+              }));
+              return NextResponse.json({ reply: tasks.length ? "Tarefas Todoist (consulta real, apenas leitura):\\n" + tasks.map((task: any) => "• " + task.content + (task.due ? " — prazo: " + task.due : "")).join("\\n") : "Não encontrei tarefas ativas no Todoist.", agent: "Todoist", intent, resultCount: tasks.length, tasks, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            }
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
       );
     }
