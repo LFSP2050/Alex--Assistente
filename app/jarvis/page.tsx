@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
+// [deploy-isolated-metricool] Publish the isolated voice-selection update to Cloudflare staging.
 function choosePortugueseVoice(voices: SpeechSynthesisVoice[]) {
   const portuguese = voices.filter((voice) => voice.lang.toLowerCase() === "pt-pt");
   return portuguese.find((voice) => /joaquim/i.test(voice.name))
