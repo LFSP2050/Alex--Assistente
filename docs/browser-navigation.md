@@ -10,6 +10,8 @@ ALEX uses the Cloudflare Browser Run binding through the existing Cloudflare Wor
 - Blocks non-HTTP(S), localhost, local hostnames, and common private IPv4 ranges for the initial URL and every browser request/redirect.
 - Does not click, submit forms, upload, download, purchase, post, or change external accounts.
 - Applies a small per-owner request throttle and response size cap.
+- Uses Cloudflare Browser Run hostname guardrails to allow only the exact requested hostname; cross-domain redirects and third-party assets are blocked by default.
+- The Worker rejects oversized request bodies while streaming them, before buffering the full payload.
 - Always closes the browser session.
 
 ## Free-tier guardrail
