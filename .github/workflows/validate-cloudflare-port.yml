@@ -79,7 +79,7 @@ jobs:
           node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || !agents.some(agent => agent?.id === "alex-core")) throw new Error("ALEX core agent missing from /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; "+agents.length+" agents available.");'
           node <<'NODE'
           const { createHash, createCipheriv, randomBytes } = await import("node:crypto");
-          const base = "http://127.0.0.1:8787";
+          const base = "http://localhost:8787";
           const secret = "local-test-auth-secret-with-at-least-32-characters";
           function ownerCookie(sub) {
             const key = createHash("sha256").update(secret).digest();
@@ -120,7 +120,7 @@ jobs:
           });
           const created = await createdResponse.json().catch(() => ({}));
           if (!createdResponse.ok || created.saved !== true || created.confidence !== "user_confirmed") {
-            throw new Error("Local learning write failed: HTTP " + createdResponse.status);
+            throw new Error("Local learning write failed: HTTP " + createdResponse.status + " " + String(created.error || "no response detail"));
           }
           const ownerResponse = await request("/api/learning", owner);
           const ownerData = await ownerResponse.json().catch(() => ({}));
