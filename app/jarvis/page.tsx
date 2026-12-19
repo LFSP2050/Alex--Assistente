@@ -4,6 +4,15 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
+function choosePortugueseVoice(voices: SpeechSynthesisVoice[]) {
+  const portuguese = voices.filter((voice) => voice.lang.toLowerCase() === "pt-pt");
+  return portuguese.find((voice) => /joaquim/i.test(voice.name))
+    || portuguese.find((voice) => /enhanced|melhorada|premium/i.test(voice.name))
+    || portuguese[0]
+    || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"))
+    || null;
+}
+
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -28,8 +37,7 @@ export default function JarvisPage() {
   useEffect(() => {
     const loadVoice = () => {
       const voices = window.speechSynthesis?.getVoices() || [];
-      const preferred = voices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
-        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"));
+      const preferred = choosePortugueseVoice(voices);
       setPortugueseVoice(preferred || null);
     };
     loadVoice();
@@ -97,9 +105,7 @@ export default function JarvisPage() {
     utterance.rate = 0.88;
     utterance.pitch = 1;
     const availableVoices = synth.getVoices();
-    const preferred = availableVoices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
-      || availableVoices.find((voice) => voice.lang.toLowerCase().startsWith("pt"))
-      || portugueseVoice;
+    const preferred = choosePortugueseVoice(availableVoices) || portugueseVoice;
     if (preferred) utterance.voice = preferred;
     setSpeaking(false);
     setVoiceNotice(preferred
@@ -111,7 +117,7 @@ export default function JarvisPage() {
     };
     utterance.onend = () => {
       setSpeaking(false);
-      setVoiceNotice("Leitura concluída.");
+      setVoiceNotice("Leitura concluída · voz utilizada: " + (preferred?.name || "voz predefinida do iPhone") + ".");
       utteranceRef.current = null;
     };
     utterance.onerror = (event) => {
