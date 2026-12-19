@@ -26,5 +26,9 @@ test("rejects localhost, metadata and private IPv4 destinations", () => {
     "http://[::1]",
     "http://[fc00::1]",
     "http://[fe80::1]",
+    "http://[::ffff:7f00:1]",
+    "http://100.64.0.1",
+    "http://198.18.0.1",
+    "http://0.0.0.0",
   ]) assert.equal(isPublicHttpUrl(host), null, host);
 });
