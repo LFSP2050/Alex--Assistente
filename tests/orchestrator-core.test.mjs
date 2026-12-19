@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
+import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand, parseTodoistUpdateCommand } from "../lib/orchestrator-core.ts";
 
 test("routes known read-only capabilities through the allow-list", () => {
   const cases = [
@@ -201,4 +201,59 @@ test("Todoist completion endpoint is owner-bound, same-origin and consumes a one
   assert.match(route, /"todoist\.complete"/);
   assert.match(route, /session\.owner_email\.toLowerCase\(\)/);
   assert.match(route, /\/tasks\/.*\/close/);
+});
+
+
+test("parses only labelled Todoist task update commands", () => {
+  assert.deepEqual(parseTodoistUpdateCommand(
+    "Atualiza tarefa no Todoist: Comprar leite; novo título: Comprar leite e pão; prazo: amanhã às 18:00; prioridade: p1"
+  ), {
+    currentContent: "Comprar leite",
+    content: "Comprar leite e pão",
+    dueString: "amanhã às 18:00",
+    priority: "p1",
+  });
+  assert.deepEqual(parseTodoistUpdateCommand(
+    "Altera a tarefa no Todoist: Ligar ao banco; prazo: sexta-feira"
+  ), {
+    currentContent: "Ligar ao banco",
+    dueString: "sexta-feira",
+  });
+  for (const message of [
+    "atualiza tarefa: Comprar leite; prazo: amanhã",
+    "atualiza tarefa no Todoist: Comprar leite",
+    "atualiza tarefa no Todoist: ; prazo: amanhã",
+    "atualiza tarefa no Todoist: Comprar leite; prioridade: p5",
+    "atualiza tarefa no Todoist: Comprar leite; prazo:",
+    "atualiza tarefa no Todoist: Comprar leite; local: Santarém",
+    "atualiza tarefa no Todoist: Comprar leite; prioridade: p1; prioridade: p2",
+    "atualiza tarefa no Todoist: " + "x".repeat(501) + "; prazo: amanhã",
+  ]) {
+    assert.equal(parseTodoistUpdateCommand(message), null, message);
+  }
+});
+
+test("chat Todoist update resolves one exact active task and confirms before POST", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const parser = page.indexOf("parseTodoistUpdateCommand(text)");
+  const list = page.indexOf('fetch("/api/todoist/tasks"', parser);
+  const confirmation = page.indexOf('prepareConfirmedAction("todoist.update",payload)', list);
+  const write = page.indexOf('fetch("/api/todoist/tasks/update"', confirmation);
+  assert.ok(parser >= 0 && list > parser && confirmation > list && write > confirmation);
+  assert.match(page, /Não encontrei uma tarefa ativa com esse título no Todoist/);
+  assert.match(page, /Encontrei várias tarefas com esse mesmo título no Todoist/);
+  assert.match(page, /Alteração cancelada\. A tarefa mantém os dados anteriores\./);
+});
+
+test("Todoist update endpoint checks owner, origin, confirmation and stale task content", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/todoist/tasks/update/route.ts", import.meta.url), "utf8");
+  assert.match(route, /requireSameOrigin\(request\)/);
+  assert.match(route, /enforceRateLimit\(request, "todoist-update"/);
+  assert.match(route, /getTodoistSession\(request\)/);
+  assert.match(route, /"todoist\.update"/);
+  assert.match(route, /session\.owner_email\.toLowerCase\(\)/);
+  assert.match(route, /current\.data\?\.content !== currentContent/);
+  assert.match(route, /method: "POST"/);
 });
