@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { createAgentPlan } from "@/lib/agent-planner";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
-import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
+import { getTodoistSession, getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   const google = await getGoogleSessionOrPersistent(request);
-  const todoist = await getTodoistSessionOrPersistent(request);
+  // Unlike the Google helper, the Todoist persistent-session helper can fall back\n  // to a server-side token without proving browser ownership. Require the\n  // encrypted owner cookie before considering that integration authenticated.\n  const todoistBrowser = getTodoistSession(request);\n  const todoist = todoistBrowser ? await getTodoistSessionOrPersistent(request) : null;
   if (!google && !todoist) {
     return responseError("Liga uma conta Google ou Todoist autorizada ao ALEX para criar um plano.", 401);
   }
