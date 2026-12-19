@@ -1,14 +1,12 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
-import { get, head, put } from "@vercel/blob";
-import webpush from "web-push";
 import { seal, unseal } from "@/lib/google-auth";
 import { mutatePushSubscriptionsWithStore, type PushSubscriptionSnapshot } from "@/lib/push-subscription-store";
 import { getD1PrivateStore } from "./d1-runtime.ts";
 
 export type PushSubscriptionRecord = {
   id: string;
-  subscription: webpush.PushSubscription;
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
   createdAt: string;
 };
 
@@ -45,7 +43,8 @@ export function isValidPushSubscription(value: unknown): value is webpush.PushSu
   }
 }
 
-function configurePush() {
+async function configurePush() {
+  const webpush = (await import("web-push")).default;
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT || "mailto:admin@alex-assistente.vercel.app";
@@ -74,6 +73,7 @@ async function readSubscriptionSnapshot(): Promise<PushSubscriptionSnapshot<Push
   }
 
   // head() uses the connected private-store token; access is not a head() option.
+  const { get, head } = await import("@vercel/blob");
   const metadata = await head(path);
   if (!metadata) return { records: [], etag: null };
 
@@ -114,6 +114,7 @@ async function writeSubscriptionSnapshot(records: PushSubscriptionRecord[], etag
     contentType: "application/json" as const,
     ...(etag ? { ifMatch: etag } : {}),
   };
+  const { put } = await import("@vercel/blob");
   await put(path, value, options);
 }
 
@@ -121,7 +122,7 @@ async function mutateSubscriptions(update: (records: PushSubscriptionRecord[]) =
   return mutatePushSubscriptionsWithStore(readSubscriptionSnapshot, writeSubscriptionSnapshot, update, 5);
 }
 
-export async function savePushSubscription(subscription: webpush.PushSubscription) {
+export async function savePushSubscription(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) {
   if (!pushBlobPath()) throw new Error("O armazenamento de notificações não está disponível neste ambiente.");
   if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
@@ -137,7 +138,8 @@ export async function savePushSubscription(subscription: webpush.PushSubscriptio
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
   if (!pushBlobPath()) return { sent: 0, removed: 0 };
-  configurePush();
+  const webpush = (await import("web-push")).default;
+  await configurePush();
   const records = (await readSubscriptionSnapshot()).records;
   let sent = 0;
   const expired = new Set<string>();
