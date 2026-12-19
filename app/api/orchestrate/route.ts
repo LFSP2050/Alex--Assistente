@@ -14,7 +14,7 @@ import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function dispatchWithAudit<T extends Response>(
+async function dispatchWithAudit<T>(
   owner: string | null,
   capabilityId: string,
   agent: string,
@@ -69,7 +69,7 @@ function researchQuery(text: string) {
     .replace(/[?!.]+$/g, "").trim();
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(request: NextRequest): Promise<Response> {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
   const limited = enforceRateLimit(request, "orchestrate", 20, 60_000);
