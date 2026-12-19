@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { enforceDistributedRateLimit, enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSession, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
+  const limited = await enforceDistributedRateLimit(request, "calendar-write", 10, 60_000); if (limited) return limited;
   const session = getGoogleSession(request);
   if (!session) return authError();
   try {
