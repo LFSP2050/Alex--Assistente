@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSession, getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { createOrLoadExecutionJob, saveExecutionJob } from "@/lib/orchestrator-executor-store";
-import { startNextExecutionStep, completeExecutionStep, failExecutionStep, type ExecutionJob } from "@/lib/orchestrator-executor";
+import { startNextExecutionStep, completeExecutionStep, failExecutionStep, recordExecutionResult, type ExecutionJob } from "@/lib/orchestrator-executor";
 import { POST as dispatchCommand } from "@/app/api/commands/route";
 
 export const runtime = "nodejs";
@@ -82,11 +82,12 @@ export async function POST(request: NextRequest) {
       executed: false,
       replay: true,
       job: { id: job.id, status: job.status, steps: job.steps },
+      results: job.results ?? [],
       message: "Esta chave já foi utilizada. O trabalho não será repetido automaticamente.",
     }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const results: Array<{ stepId: string; intent: string; result: unknown }> = [];
+
   try {
     while (job.steps.some(step => step.status === "pending")) {
       const next = job.steps.find(step => step.status === "pending")!;
@@ -123,12 +124,12 @@ export async function POST(request: NextRequest) {
         saved = await saveExecutionJob(db, job, version);
         job = saved.job; version = saved.version;
         return NextResponse.json({
-          status: job.status, executed: results.length > 0, job: { id: job.id, status: job.status, steps: job.steps },
-          results, error: payload?.error || payload?.message || "A leitura do agente falhou; não foi repetida.",
+          status: job.status, executed: (job.results ?? []).length > 0, job: { id: job.id, status: job.status, steps: job.steps },
+          results: job.results ?? [], error: payload?.error || payload?.message || "A leitura do agente falhou; não foi repetida.",
         }, { status: dispatched.status === 401 ? 401 : 502, headers: { "Cache-Control": "no-store" } });
       }
 
-      results.push({ stepId: next.id, intent: next.intent, result: payload });
+      job = recordExecutionResult(job, next.id, next.intent, payload);
       job = completeExecutionStep(job, next.id);
       saved = await saveExecutionJob(db, job, version);
       job = saved.job; version = saved.version;
@@ -139,10 +140,10 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     status: job.status,
-    executed: results.length > 0,
+    executed: (job.results ?? []).length > 0,
     replay: false,
     job: { id: job.id, status: job.status, steps: job.steps },
-    results,
+    results: job.results ?? [],
     policy: "read_only",
     message: job.status === "completed" ? "Todas as consultas autorizadas foram concluídas." : "O trabalho foi bloqueado antes de executar ações não permitidas.",
   }, { headers: { "Cache-Control": "no-store" } });
