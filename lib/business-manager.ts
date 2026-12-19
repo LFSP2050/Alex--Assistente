@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { seal, unseal } from "@/lib/google-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { validateProductDraft } from "./business-manager-core.ts";
 
 export type BusinessProductDraft = {
   id: string;
@@ -83,10 +84,4 @@ export async function saveBusinessState(owner: string, state: BusinessManagerSta
   return verified;
 }
 
-export function validateProductDraft(input: { title: unknown; description: unknown }): { title: string; description: string } {
-  const title = typeof input.title === "string" ? input.title.trim() : "";
-  const description = typeof input.description === "string" ? input.description.trim() : "";
-  if (title.length < 3 || title.length > 120) throw new Error("O título deve ter entre 3 e 120 caracteres.");
-  if (description.length < 10 || description.length > 2000) throw new Error("A descrição deve ter entre 10 e 2.000 caracteres.");
-  return { title, description };
-}
+export { validateProductDraft } from "./business-manager-core.ts";
