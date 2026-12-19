@@ -10,6 +10,7 @@ import {
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { retrieveLearningContext } from "@/lib/learning-memory";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
+import { createBrowserReadRequest } from "@/lib/browser-read-request.ts";
 
 export const runtime = "nodejs";
 
@@ -56,14 +57,8 @@ export async function POST(request: NextRequest) {
     const publicUrl = urlMatch?.[0].replace(/[),.;!?]+$/, "");
     if (publicUrl) {
       try {
-        const browserHeaders = new Headers(request.headers);
-        browserHeaders.set("content-type", "application/json");
-        const browserResponse = await fetch(new URL("/api/browser/read", request.url), {
-          method: "POST",
-          headers: browserHeaders,
-          body: JSON.stringify({ url: publicUrl }),
-          redirect: "manual",
-        });
+        const browserRequest = createBrowserReadRequest(request, publicUrl);
+        const browserResponse = await fetch(browserRequest, { redirect: "manual" });
         const browserData = await browserResponse.json().catch(() => ({})) as any;
         if (!browserResponse.ok) {
           return NextResponse.json(
