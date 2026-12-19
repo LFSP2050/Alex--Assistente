@@ -141,9 +141,10 @@ export default {
     configureRuntime(env);
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
-    // Edge fallback: tolerate both /api/chat and /api/chat/ from older clients/proxies.
-    // Intercept explicit URLs before OpenNext can send them to a language model.
-    if (pathname === "/api/chat" && request.method === "POST") {
+    // Final edge guard: inspect JSON POSTs for a chat-style messages array containing a public URL.
+    // This also catches legacy clients/proxies that use an unexpected chat endpoint path.
+    // Non-chat API requests are untouched because handleChatUrlRead returns null without messages.
+    if (request.method === "POST") {
       const browserReply = await handleChatUrlRead(request, env);
       if (browserReply) return browserReply;
     }
