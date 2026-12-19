@@ -2,6 +2,7 @@
   "name": "alex-assistente",
   "version": "0.3.6",
   "private": true,
+  "description": "ALEX personal assistant application",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
