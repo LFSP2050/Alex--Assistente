@@ -56,6 +56,7 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (request.method !== "POST") {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
+  // Require the owner cookie and match it to the encrypted D1 session; D1 alone is never authentication.
   let session;
   try { session = await getGoogleSessionOrPersistent(new NextRequest(request.clone())); } catch { session = null; }
   if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
