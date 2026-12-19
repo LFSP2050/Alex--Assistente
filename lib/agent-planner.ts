@@ -30,7 +30,7 @@ const TOPIC_PATTERNS: Array<{ intent: OrchestratorIntent; pattern: RegExp; reaso
 ];
 // Portuguese accented letters are not JavaScript \w characters. Use explicit
 // letter boundaries so nouns such as "publicações" never match "publica".
-const EXPLICIT_WRITE = /(?:^|[^a-zà-ÿ])(?:agenda(?:r)?\s+(?:uma?\s+)?(?:reuniao|evento|consulta|compromisso|publicacao|post)|cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|envia|enviar|publica|publique|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)(?=$|[^a-zà-ÿ])/i;
+const EXPLICIT_WRITE = /(?:^|[^a-zà-ÿ])(?:agenda(?:r)?\s+(?:uma?\s+)?(?:reuniao|reunião|evento|consulta|compromisso|publicacao|publicação|post)|cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|envia|enviar|publica|publique|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)(?=$|[^a-zà-ÿ])/i;
 
 function uniqueIntents(goal: string): OrchestratorIntent[] {
   const searchable = goal.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
