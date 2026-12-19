@@ -235,7 +235,7 @@ export default function Home(){
         if(!taskResponse.ok)throw new Error(taskData.error||"Não foi possível criar a tarefa no Todoist.");
         const savedTask=taskData.task||{};
         const due=savedTask.due?.string||savedTask.due?.date||todoistDraft.dueString;
-        const reply="Tarefa criada no Todoist: "+String(savedTask.content||todoistDraft.content)+(due?"\\nPrazo: "+String(due):"")+(todoistDraft.priority?"\\nPrioridade: "+todoistDraft.priority.toUpperCase():"");
+        const reply="Tarefa criada no Todoist: "+String(savedTask.content||todoistDraft.content)+(due?"\nPrazo: "+String(due):"")+(todoistDraft.priority?"\nPrioridade: "+todoistDraft.priority.toUpperCase():"");
         setMessages([...next,{role:"assistant",content:reply}]);
         await loadTodoist();
         return;
