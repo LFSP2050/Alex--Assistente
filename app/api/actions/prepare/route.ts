@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "todoist.update", "metricool.post.create",
 ]);
 
 function text(value: unknown, max: number) {
@@ -81,6 +81,15 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!taskId || !content) return null;
     return { taskId, content };
   }
+  if (action === "todoist.update") {
+    const taskId = text(input.taskId, 128);
+    const currentContent = text(input.currentContent, 500);
+    const content = text(input.content, 500);
+    const dueString = text(input.dueString, 200);
+    const priority = ["p1", "p2", "p3", "p4"].includes(String(input.priority)) ? String(input.priority) : "";
+    if (!taskId || !currentContent || (!content && !dueString && !priority)) return null;
+    return { taskId, currentContent, ...(content ? { content } : {}), ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
+  }
   return null;
 }
 
@@ -93,6 +102,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
     case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
+    case "todoist.update": return "Confirmas a alteração desta tarefa no Todoist?\n\nAtual: " + payload.currentContent + (payload.content ? "\nNovo título: " + payload.content : "") + (payload.dueString ? "\nNovo prazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
