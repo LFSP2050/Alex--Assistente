@@ -101,11 +101,51 @@ function configureRuntime(env: WorkerEnv) {
   if (env.CLOUDFLARE_AI_MODEL) process.env.CLOUDFLARE_AI_MODEL = env.CLOUDFLARE_AI_MODEL;
 }
 
+async function handleChatUrlRead(request: Request, env: WorkerEnv) {
+  let body: any;
+  try { body = await request.clone().json(); } catch { return null; }
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const last = [...messages].reverse().find((item: any) => item?.role === "user" && typeof item?.content === "string");
+  if (!last) return null;
+  const match = last.content.match(/https?:\\/\\/[^\\s<>"'`]+/i);
+  if (!match) return null;
+  const url = match[0].replace(/[),.;!?]+$/, "");
+  const readRequest = new Request(new URL("/api/browser/read", request.url), {
+    method: "POST",
+    headers: request.headers,
+    body: JSON.stringify({ url }),
+  });
+  const result = await handleBrowserRead(readRequest, env);
+  if (!result.ok) return result;
+  const page = await result.json() as any;
+  const links = Array.isArray(page.links)
+    ? page.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\\n")
+    : "";
+  const reply = [
+    "Página consultada: " + String(page.title || "Sem título"),
+    "URL: " + String(page.url || url),
+    "Estado HTTP: " + String(page.status ?? "não indicado"),
+    "Modo: leitura apenas",
+    "",
+    typeof page.text === "string" && page.text ? page.text.slice(0, 12000) : "Não foi possível extrair texto visível.",
+    links ? "\\nLigações encontradas:\\n" + links : "",
+  ].join("\\n");
+  return NextResponse.json({ reply, browser: { title: page.title, url: page.url, status: page.status, provider: page.provider } }, {
+    headers: { "Cache-Control": "no-store", "X-ALEX-Browser-Run": "used" },
+  });
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: any) {
     configureRuntime(env);
     const pathname = new URL(request.url).pathname;
     if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
+    // Edge fallback: older cached clients still POST to /api/chat. Intercept explicit URLs
+    // here so they can never be answered by the language model without a browser attempt.
+    if (pathname === "/api/chat" && request.method === "POST") {
+      const browserReply = await handleChatUrlRead(request, env);
+      if (browserReply) return browserReply;
+    }
     return handler.fetch(request, env, ctx);
   },
 
