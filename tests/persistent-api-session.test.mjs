@@ -64,9 +64,9 @@ test("Todoist task route has no redundant nested await", async () => {
 test("action confirmation preparation resolves canonical Google and durable Todoist sessions", async () => {
   const route = await read("../app/api/actions/prepare/route.ts");
   assert.match(route, /getGoogleSessionOrPersistent/);
-  assert.match(route, /await getGoogleSessionOrPersistent\\(request\\)/);
+  assert.match(route, /await getGoogleSessionOrPersistent\(request\)/);
   assert.match(route, /getTodoistSessionOrPersistent/);
-  assert.match(route, /await getTodoistSessionOrPersistent\\(request\\)/);
+  assert.match(route, /await getTodoistSessionOrPersistent\(request\)/);
   assert.doesNotMatch(route, /\\bgetGoogleSession\\(request\\)/);
   assert.doesNotMatch(route, /\\bgetTodoistSession\\(request\\)/);
 });
