@@ -89,9 +89,29 @@ export type CalendarEventDraft = {
 
 function parseExplicitCalendarDateTime(value: string): string | null {
   const input = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(input)) return null;
-  const timestamp = Date.parse(input);
-  return Number.isFinite(timestamp) ? input : null;
+  const match = input.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-](\d{2}):(\d{2}))$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6] || "0");
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day || check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second
+  ) return null;
+
+  if (match[8] !== "Z") {
+    const offsetHour = Number(match[9]);
+    const offsetMinute = Number(match[10]);
+    if (offsetMinute > 59 || offsetHour > 14 || (offsetHour === 14 && offsetMinute !== 0)) return null;
+  }
+
+  return Number.isFinite(Date.parse(input)) ? input : null;
 }
 
 /**
