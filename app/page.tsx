@@ -64,8 +64,8 @@ function formatCommandReply(data:any):string{
     }
     return sections.join("\n\n");
   }
-  if(Array.isArray(data.agents))return "Agentes ALEX:\n"+data.agents.map((agent:any)=>"• "+agent.name+" — "+agent.implementation).join("\n");
   if(data.summary)return "Estado do ALEX:\n"+Object.entries(data.summary).map(([key,value])=>key+": "+String(value)).join("\n");
+  if(Array.isArray(data.agents))return "Agentes ALEX:\n"+data.agents.map((agent:any)=>"• "+agent.name+" — "+agent.implementation).join("\n");
   return "Consulta concluída.";
 }
 
