@@ -40,6 +40,10 @@ export default function JarvisPage() {
       const voices = window.speechSynthesis?.getVoices() || [];
       const preferred = choosePortugueseVoice(voices);
       setPortugueseVoice(preferred || null);
+      const availablePortuguese = voices
+        .filter((voice) => voice.lang.toLowerCase() === "pt-pt")
+        .map((voice) => voice.name);
+      setVoiceNotice("Vozes pt-PT disponíveis no Safari: " + (availablePortuguese.length ? availablePortuguese.join(", ") : "nenhuma detetada"));
     };
     loadVoice();
     window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
