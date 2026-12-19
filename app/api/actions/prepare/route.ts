@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "metricool.post.create",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create",
 ]);
 
 function text(value: unknown, max: number) {
@@ -92,7 +92,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
-    case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\\n\\n" + payload.content;
+    case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
   }
 }
