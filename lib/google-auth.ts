@@ -143,6 +143,9 @@ export async function getValidGoogleSession(session: GoogleSession, signal?: Abo
 
 export async function googleCalendarRequest(session: GoogleSession, path: string, init?: RequestInit) {
   const valid = await getValidGoogleSession(session, init?.signal ?? undefined);
+  // Persist refreshed credentials before using them so scheduled Cloudflare
+  // requests do not depend on a browser receiving the replacement cookie.
+  if (valid !== session) await savePersistentGoogleSession(valid);
   const response = await fetch("https://www.googleapis.com/calendar/v3" + path, {
     ...init,
     headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },
