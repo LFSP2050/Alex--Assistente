@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { isAllowedOwnerEmail, seal, unseal } from "@/lib/google-auth";
 import { decodePersistentSession } from "@/lib/persistent-session";
@@ -46,7 +45,7 @@ function isPersistentRuntime() {
   return Boolean(getD1PrivateStore()) || process.env.VERCEL_ENV === "production";
 }
 function isPersistenceConflict(error: unknown) {
-  if (error instanceof BlobPreconditionFailedError) return true;
+  if (error && typeof error === "object" && (error as { name?: unknown }).name === "BlobPreconditionFailedError") return true;
   if (!error || typeof error !== "object") return false;
   const value = error as { status?: unknown; statusCode?: unknown; code?: unknown; name?: unknown };
   return value.status === 409 || value.status === 412 || value.statusCode === 409 ||
@@ -113,6 +112,7 @@ async function readPersistentState(): Promise<StateSnapshot | null> {
     if (!stored) return null;
     return decodeStoredState(stored.value, String(stored.version));
   }
+  const { get } = await import("@vercel/blob");
   const result = await get(BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
@@ -169,6 +169,7 @@ async function writePersistentState(state: TodoistState, etag?: string) {
     if (!saved) throw Object.assign(new Error("Conflito de versão ao atualizar estado Todoist em D1."), { status: 412 });
     return;
   }
+  const { put } = await import("@vercel/blob");
   await put(BLOB, value, {
     access: "private", addRandomSuffix: false, allowOverwrite: Boolean(etag),
     ...(etag ? { ifMatch: etag } : {}),
