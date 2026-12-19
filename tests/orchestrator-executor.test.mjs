@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
 import {
   completeExecutionStep, createExecutionJob, executionIdempotencyKey,
-  failExecutionStep, startNextExecutionStep,
+  failExecutionStep, recordExecutionResult, startNextExecutionStep,
 } from "../lib/orchestrator-executor.ts";
 
 test("execution jobs are owner-scoped and idempotent for the same request key", () => {
@@ -61,4 +61,21 @@ test("rejects malformed, oversized, or unsafe plans and idempotency keys", () =>
   assert.throws(() => createExecutionJob({ ...plan, writesEnabled: true }, "owner-1", "key"), /not eligible/);
   assert.throws(() => createExecutionJob({ ...plan, steps: [] }, "owner-1", "key"), /not eligible/);
   assert.throws(() => createExecutionJob(plan, "owner-1", "x".repeat(129)), /Invalid execution idempotency/);
+});
+
+test("read results are persisted in bounded form with credential fields removed", () => {
+  const plan = createAgentPlan("Consulta a minha agenda");
+  let job = createExecutionJob(plan, "owner-1", "result-1");
+  job = startNextExecutionStep(job);
+  job = recordExecutionResult(job, "step-1", "calendar", {
+    status: "completed",
+    events: [{ summary: "Consulta", access_token: "must-not-persist" }],
+    authorization: "must-not-persist"
+  });
+  assert.equal(job.results.length, 1);
+  assert.equal(job.results[0].result.status, "completed");
+  assert.equal(job.results[0].result.events[0].summary, "Consulta");
+  assert.equal("access_token" in job.results[0].result.events[0], false);
+  assert.equal("authorization" in job.results[0].result, false);
+  assert.throws(() => recordExecutionResult(job, "step-1", "calendar", {}), /does not belong/);
 });
