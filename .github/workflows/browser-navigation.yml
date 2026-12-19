@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - cloudflare/metricool-port
+      - feature/browser-navigation-voice-integration
     paths:
       - "lib/browser-navigation.ts"
       - "cloudflare-worker.ts"
