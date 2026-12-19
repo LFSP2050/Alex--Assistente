@@ -20,6 +20,34 @@ type WorkerEnv = {
 
 const browserRate = new Map<string, { count: number; resetAt: number }>();
 
+async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function handleBrowserRead(request: Request, env: WorkerEnv) {
   const origin = request.headers.get("origin");
   if (!origin || origin !== new URL(request.url).origin) {
@@ -41,8 +69,12 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (current.count > 5) return NextResponse.json({ error: "Limite de 5 navegações por minuto atingido." }, { status: 429, headers: { "Retry-After": String(Math.ceil((current.resetAt - now) / 1000)) } });
 
   try {
-    const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 4096) {
+    const contentType = request.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().startsWith("application/json")) {
+      return NextResponse.json({ error: "O pedido tem de ser JSON." }, { status: 415 });
+    }
+    const rawBody = await readLimitedBody(request, 4096);
+    if (rawBody === null) {
       return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
     }
     let body: { url?: unknown };
