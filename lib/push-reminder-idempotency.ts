@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 type PutOptions = {
   access: "private";
@@ -17,6 +17,10 @@ type PutReservation = (
 type CreateOnlyStore = {
   createOnly(pathname: string, value: string): Promise<boolean>;
 };
+
+export function isPushReminderRuntimeEnabled(hasD1Store: boolean, vercelEnv: string | undefined) {
+  return hasD1Store || vercelEnv === "production";
+}
 
 function isAlreadyReserved(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
