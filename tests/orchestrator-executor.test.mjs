@@ -77,5 +77,6 @@ test("read results are persisted in bounded form with credential fields removed"
   assert.equal(job.results[0].result.events[0].summary, "Consulta");
   assert.equal("access_token" in job.results[0].result.events[0], false);
   assert.equal("authorization" in job.results[0].result, false);
-  assert.throws(() => recordExecutionResult(job, "step-1", "calendar", {}), /does not belong/);
+  assert.throws(() => recordExecutionResult(job, "step-1", "calendar", {}), /already exists/);
+  assert.throws(() => recordExecutionResult(job, "step-2", "calendar", {}), /does not belong/);
 });
