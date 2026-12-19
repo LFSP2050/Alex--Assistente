@@ -112,7 +112,20 @@ export async function runReadOnlyExecution(
     job = startNextExecutionStep(job);
     job = await persist(job);
 
-    const dispatched = await dispatch(command);
+    let dispatched: ReadDispatchResponse;
+    try {
+      dispatched = await dispatch(command);
+    } catch {
+      job = failExecutionStep(job, next.id, "dispatch_exception");
+      job = await persist(job);
+      return {
+        job,
+        failure: {
+          status: 502,
+          message: "A integração falhou durante a consulta. O passo foi marcado como falhado e não será repetido automaticamente.",
+        },
+      };
+    }
     const payload = dispatched.payload;
     if (!dispatched.ok || payload?.executed !== true || payload?.status !== "completed") {
       const errorCode = dispatched.status === 401 ? "integration_auth_required" : dispatched.status === 429 ? "rate_limited" : "agent_read_failed";
@@ -121,7 +134,7 @@ export async function runReadOnlyExecution(
       return {
         job,
         failure: {
-          status: dispatched.status === 401 ? 401 : 502,
+          status: dispatched.status === 401 || dispatched.status === 429 ? dispatched.status : 502,
           message: payload?.error || payload?.message || "A leitura do agente falhou; não foi repetida.",
         },
       };
