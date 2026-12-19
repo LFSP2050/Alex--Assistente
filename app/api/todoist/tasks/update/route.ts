@@ -35,6 +35,11 @@ export async function POST(request: NextRequest) {
       ...(dueString ? { dueString } : {}),
       ...(priority ? { priority } : {}),
     };
+    const current = await todoistRequest(session, "/tasks/" + encodeURIComponent(taskId));
+    if (current.data?.content !== currentContent) {
+      return NextResponse.json({ error: "A tarefa mudou desde a preparação. Não foi alterada; consulta novamente e confirma de novo." }, { status: 409 });
+    }
+
     let confirmed = false;
     try {
       confirmed = await consumeActionConfirmation(
@@ -48,11 +53,6 @@ export async function POST(request: NextRequest) {
     }
     if (!confirmed) {
       return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
-    }
-
-    const current = await todoistRequest(session, "/tasks/" + encodeURIComponent(taskId));
-    if (current.data?.content !== currentContent) {
-      return NextResponse.json({ error: "A tarefa mudou desde a preparação. Não foi alterada; consulta novamente e confirma de novo." }, { status: 409 });
     }
 
     const updatePayload: Record<string, unknown> = {};
