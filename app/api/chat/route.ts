@@ -175,7 +175,7 @@ export async function POST(request: NextRequest) {
     try {
       result = await callSelectedModel({ provider: choice.provider, transcript: modelTranscript, system });
     } catch (providerError) {
-      if (choice.provider === "gemini" || choice.provider === "cloudflare") {
+      if (choice.provider === "gemini" || choice.provider === "cloudflare" || choice.provider === "openai") {
         const errorMessage = providerError instanceof Error ? providerError.message : "Erro interno.";
         const status = choice.provider === "gemini" && (errorMessage.includes("não está configurada") || errorMessage.includes("não configurado")) ? 500 : 502;
         return NextResponse.json({ error: errorMessage }, { status });
