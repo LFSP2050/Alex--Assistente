@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { seal, unseal } from "./google-auth.ts";
+import { seal, unseal } from "./crypto-seal.ts";
 import type { D1PrivateStore, PrivateRecord } from "./d1-private-store.ts";
 import type { AgentPlan } from "./agent-planner.ts";
 import { createExecutionJob, executionIdempotencyKey, type ExecutionJob } from "./orchestrator-executor.ts";
