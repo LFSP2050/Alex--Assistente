@@ -15,7 +15,11 @@ export async function readPublicPage(browserBinding: BrowserBinding, rawUrl: str
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
-  const browser = await launch(browserBinding);
+  const browser = await launch(browserBinding, {
+    // Cloudflare enforces this allowlist at the browser-session network layer.
+    // Exact host only: cross-domain redirects and third-party resources fail closed.
+    guardrails: { allowedDomains: [initialUrl.hostname] },
+  });
   try {
     const page = await browser.newPage();
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
