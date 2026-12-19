@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
 import {
   completeExecutionStep, createExecutionJob, executionIdempotencyKey, commandForExecutionStep,
-  failExecutionStep, recordExecutionResult, startNextExecutionStep,
+  failExecutionStep, recordExecutionResult, startNextExecutionStep, runReadOnlyExecution,
 } from "../lib/orchestrator-executor.ts";
 
 test("Metricool execution preserves whether the user asked for scheduled publications", () => {
@@ -95,4 +95,60 @@ test("read results are persisted in bounded form with credential fields removed"
   assert.equal("authorization" in job.results[0].result, false);
   assert.throws(() => recordExecutionResult(job, "step-1", "calendar", {}), /already exists/);
   assert.throws(() => recordExecutionResult(job, "step-2", "calendar", {}), /does not belong/);
+});
+
+
+test("production read executor dispatches Calendar, Todoist and Metricool sequentially", async () => {
+  const goal = "Consulta a minha agenda, tarefas no Todoist e publicações agendadas na Metricool";
+  const plan = createAgentPlan(goal);
+  assert.deepEqual(plan.steps.map(step => step.intent), ["calendar", "tasks", "metricool"]);
+  const initial = createExecutionJob(plan, "owner-1", "three-read-integrations");
+  const calls = [];
+  const persisted = [];
+  const outcome = await runReadOnlyExecution(
+    initial,
+    goal,
+    async command => {
+      calls.push(command);
+      return {
+        ok: true,
+        status: 200,
+        payload: { status: "completed", executed: true, policy: "read_only", command }
+      };
+    },
+    async job => {
+      persisted.push(job.steps.map(step => step.status));
+      return job;
+    }
+  );
+
+  assert.equal(outcome.job.status, "completed");
+  assert.deepEqual(calls, [
+    "consulta a minha agenda",
+    "mostra as minhas tarefas",
+    "mostra publicações agendadas na Metricool"
+  ]);
+  assert.deepEqual(outcome.job.results.map(result => result.intent), ["calendar", "tasks", "metricool"]);
+  assert.ok(persisted.some(statuses => statuses[0] === "completed" && statuses[1] === "pending"));
+  assert.deepEqual(outcome.job.steps.map(step => step.status), ["completed", "completed", "completed"]);
+});
+
+test("production read executor stops after an integration failure without dispatching later steps", async () => {
+  const goal = "Consulta a minha agenda e tarefas no Todoist";
+  const initial = createExecutionJob(createAgentPlan(goal), "owner-1", "stop-on-error");
+  const calls = [];
+  const outcome = await runReadOnlyExecution(
+    initial,
+    goal,
+    async command => {
+      calls.push(command);
+      return { ok: false, status: 401, payload: { error: "integration not connected" } };
+    },
+    async job => job
+  );
+  assert.deepEqual(calls, ["consulta a minha agenda"]);
+  assert.equal(outcome.job.status, "failed");
+  assert.equal(outcome.job.steps[0].errorCode, "integration_auth_required");
+  assert.equal(outcome.job.steps[1].status, "pending");
+  assert.equal(outcome.failure?.status, 401);
 });
