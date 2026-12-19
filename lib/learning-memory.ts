@@ -45,3 +45,24 @@ export async function retrieveLearningContext(owner: string | null, message: str
     return "";
   }
 }
+
+
+/** Lists only owner-scoped, explicitly confirmed learning records for read-only display. */
+export async function listLearningMemories(owner: string | null, limit = 50): Promise<Array<{ type: LearningType; title: string; detail: string; createdAt: string }>> {
+  const store = getD1PrivateStore();
+  if (!store || !owner) return [];
+  try {
+    const records = await store.listPrefix("learning:" + ownerHash(owner) + ":", Math.max(1, Math.min(50, limit)), undefined, true);
+    return records.flatMap(record => {
+      let envelope: LearningEnvelope;
+      try { envelope = JSON.parse(record.value) as LearningEnvelope; } catch { return []; }
+      if (!envelope || !VALID_TYPES.has(envelope.type as LearningType) || typeof envelope.sealed !== "string") return [];
+      const payload = unseal<LearningPayload>(envelope.sealed);
+      if (!payload || payload.confidence !== "user_confirmed" || typeof payload.title !== "string" ||
+          typeof payload.detail !== "string" || typeof payload.createdAt !== "string") return [];
+      return [{ type: envelope.type as LearningType, title: payload.title, detail: payload.detail, createdAt: payload.createdAt }];
+    }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch {
+    return [];
+  }
+}

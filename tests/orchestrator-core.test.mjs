@@ -13,6 +13,10 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["mostra publicações agendadas", "metricool", "metricool.read", "google_required", false],
     ["mostra o meu negócio", "business", "business.read", "account_required", false],
     ["mostra os meus produtos digitais", "business", "business.read", "account_required", false],
+    ["mostra a minha memória", "learning", "learning.read", "account_required", false],
+    ["o que aprendeste sobre mim", "learning", "learning.read", "account_required", false],
+    ["mostra a minha memória", "learning", "learning.read", "account_required", false],
+    ["o que aprendeste sobre mim", "learning", "learning.read", "account_required", false],
     ["abre o Todoist", "tasks", "todoist.read", "account_required", false],
     ["pesquisa energia solar", "research", "research.search", "account_required", true],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
@@ -54,4 +58,6 @@ test("intent classification is accent-insensitive and case-insensitive", () => {
   assert.equal(classifyIntent("PESQUISA na WEB sobre energia"), "research");
   assert.equal(classifyIntent("MOSTRA AS PUBLICAÇÕES AGENDADAS"), "metricool");
   assert.equal(classifyIntent("MOSTRA O MEU NEGÓCIO"), "business");
+  assert.equal(classifyIntent("MOSTRA A MINHA MEMÓRIA"), "learning");
+  assert.equal(classifyIntent("MOSTRA A MINHA MEMÓRIA"), "learning");
 });

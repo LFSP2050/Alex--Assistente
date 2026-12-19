@@ -39,3 +39,25 @@ test("central Business Manager command is owner-bound and read-only", async () =
   assert.match(page, /"business.read"/);
   assert.match(page, /if\(data.business\)/);
 });
+
+
+test("central learning memory command is owner-scoped and read-only", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/commands/route.ts", import.meta.url), "utf8");
+  const page = await fs.readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const memory = await fs.readFile(new URL("../lib/learning-memory.ts", import.meta.url), "utf8");
+  const start = route.indexOf('if (plan.capability === "learning.read")');
+  const end = route.indexOf('if (plan.capability === "business.read")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+  assert.match(handler, /getPersistentGoogleSession/);
+  assert.match(handler, /google\?\.sub/);
+  assert.match(handler, /todoist\?\.owner_email\?\.toLowerCase/);
+  assert.match(handler, /listLearningMemories\(owner, 50\)/);
+  assert.match(handler, /policy: "read_only"/);
+  assert.doesNotMatch(handler, /createOnly|seal\(|saveLearning|POST\(/);
+  assert.match(memory, /store\.listPrefix\("learning:" \+ ownerHash\(owner\)/);
+  assert.match(memory, /payload\.confidence !== "user_confirmed"/);
+  assert.match(page, /"learning.read"/);
+  assert.match(page, /Array\.isArray\(data\.memories\)/);
+});

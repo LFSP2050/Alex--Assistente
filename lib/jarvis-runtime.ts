@@ -5,6 +5,7 @@ export type CapabilityId =
   | "todoist.read"
   | "metricool.read"
   | "business.read"
+  | "learning.read"
   | "agents.list"
   | "system.status"
   | "help.show";
@@ -25,6 +26,7 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "todoist.read": { id: "todoist.read", agent: "Todoist", access: "read_only", authentication: "account_required", metered: false, input: "task_limit" },
   "metricool.read": { id: "metricool.read", agent: "Metricool", access: "read_only", authentication: "google_required", metered: false, input: "metricool_window" },
   "business.read": { id: "business.read", agent: "ALEX Business Manager", access: "read_only", authentication: "account_required", metered: false, input: "empty" },
+  "learning.read": { id: "learning.read", agent: "ALEX Core", access: "read_only", authentication: "account_required", metered: false, input: "empty" },
   "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
