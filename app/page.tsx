@@ -48,7 +48,7 @@ function formatCommandReply(data:any):string{
   if(typeof data.message==="string")return data.message;
   if(Array.isArray(data.memories)){
     if(!data.memories.length)return "Memória de aprendizagem: ainda não existem aprendizagens confirmadas guardadas.";
-    return "Memória de aprendizagem ("+String(data.count??data.memories.length)+"):\\n"+data.memories.map((item:any)=>"• ["+String(item.type||"aprendizagem")+"] "+String(item.title||"Sem título")+" — "+String(item.detail||"")).join("\\n");
+    return "Memória de aprendizagem ("+String(data.count??data.memories.length)+"):\n"+data.memories.map((item:any)=>"• ["+String(item.type||"aprendizagem")+"] "+String(item.title||"Sem título")+" — "+String(item.detail||"")).join("\n");
   }
   if(data.business){
     const business=data.business;
