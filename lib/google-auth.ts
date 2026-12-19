@@ -146,6 +146,11 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
   // On Cloudflare, prefer the latest durable session over a potentially stale
   // browser cookie. This prevents parallel requests from refreshing an old token.
   const storedBefore = d1 ? await getPersistentGoogleSessionSnapshot() : null;
+  // The D1 record is authoritative on Cloudflare. Never resurrect a missing
+  // or revoked durable session from a stale browser cookie.
+  if (d1 && !storedBefore) {
+    throw new Error("A sessão Google persistente não está ativa. Liga novamente o calendário.");
+  }
   const source = storedBefore?.session ?? session;
   const valid = await getValidGoogleSession(source, init?.signal ?? undefined);
   // Persist refreshes with D1 compare-and-swap. If another isolate won the
