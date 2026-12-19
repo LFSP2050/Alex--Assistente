@@ -197,6 +197,40 @@ jobs:
             throw new Error("Authenticated multi-agent plan failed: HTTP " + planResponse.status +
               ", status=" + String(plan.status || plan.error || "unknown"));
           }
+          const executionKey = "local-read-execution-smoke-001";
+          const executionBody = {
+            goal: "Mostra o meu negócio e a minha memória",
+            idempotencyKey: executionKey
+          };
+          const executionResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(executionBody)
+          });
+          const execution = await executionResponse.json().catch(() => ({}));
+          if (!executionResponse.ok || execution.status !== "completed" ||
+              execution.executed !== true || execution.policy !== "read_only" ||
+              execution.replay !== false || execution.job?.steps?.length !== 2 ||
+              execution.job.steps.some(step => step.status !== "completed") ||
+              execution.results?.length !== 2 ||
+              !execution.results.some(item => item.intent === "business") ||
+              !execution.results.some(item => item.intent === "learning")) {
+            throw new Error("Local multi-agent read execution failed: HTTP " + executionResponse.status +
+              ", status=" + String(execution.status || execution.error || "unknown"));
+          }
+          const executionReplayResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(executionBody)
+          });
+          const executionReplay = await executionReplayResponse.json().catch(() => ({}));
+          if (!executionReplayResponse.ok || executionReplay.replay !== true ||
+              executionReplay.status !== "completed" || executionReplay.executed !== false ||
+              executionReplay.job?.id !== execution.job.id ||
+              executionReplay.results?.length !== 2) {
+            throw new Error("Completed multi-agent execution replay was not safely idempotent.");
+          }
+          console.log("Local D1 multi-agent execution passed: two owner-scoped read steps completed sequentially; replay returned stored results without re-execution.");
           const unsafePlanResponse = await request("/api/orchestrator/plan", owner, {
             method: "POST",
             headers: { "content-type": "application/json" },
