@@ -250,7 +250,7 @@ export default function Home(){
         const currentTasks=Array.isArray(listData.tasks)?listData.tasks:[];
         setTodoistTasks(currentTasks);
         const wanted=todoistCompleteDraft.content.toLocaleLowerCase("pt-PT");
-        const matches=currentTasks.filter((task:any)=>typeof task.id==="string"&&typeof task.content==="string"&&task.content.trim().toLocaleLowerCase("pt-PT")===wanted);
+        const matches=currentTasks.filter((task:any)=>task.id!==undefined&&task.id!==null&&typeof task.content==="string"&&task.content.trim().toLocaleLowerCase("pt-PT")===wanted);
         if(matches.length===0){
           setMessages([...next,{role:"assistant",content:"Não encontrei uma tarefa ativa com esse título no Todoist. Não alterei nenhuma tarefa."}]);
           return;
