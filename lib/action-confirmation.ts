@@ -9,6 +9,7 @@ export type ConfirmableAction =
   | "task.create"
   | "task.complete"
   | "todoist.create"
+  | "todoist.complete"
   | "metricool.post.create";
 
 type ConfirmationClaims = {
