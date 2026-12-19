@@ -12,6 +12,11 @@ test("creates ordered plans for multi-domain read requests without executing the
   assert.ok(plan.steps.every(step => step.action === "read" && !step.requiresUserConfirmation));
 });
 
+test("detects Portuguese accented topics without requiring brand names", () => {
+  const plan = createAgentPlan("Consulta as minhas publicações agendadas e reuniões");
+  assert.deepEqual(plan.steps.map(step => step.intent), ["calendar", "metricool"]);
+});
+
 test("metered research is explicitly marked for confirmation", () => {
   const plan = createAgentPlan("Pesquisa na web sobre ferramentas gratuitas");
   assert.equal(plan.steps.length, 1);
