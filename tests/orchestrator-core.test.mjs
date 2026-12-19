@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
+import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
 
 test("routes known read-only capabilities through the allow-list", () => {
   const cases = [
@@ -158,4 +158,47 @@ test("chat Calendar creation requires explicit confirmation before posting", asy
   const write = page.indexOf('fetch("/api/calendar"', confirmation);
   assert.ok(parser >= 0 && confirmation > parser && write > confirmation);
   assert.match(page, /Criação cancelada\. Não foi criado nenhum evento\./);
+});
+
+
+test("parses only explicit Todoist task completion commands", () => {
+  assert.deepEqual(parseTodoistCompleteCommand("Conclui tarefa no Todoist: Comprar leite"), {
+    content: "Comprar leite",
+  });
+  assert.deepEqual(parseTodoistCompleteCommand("Marca como concluída a tarefa no Todoist: Ligar ao banco"), {
+    content: "Ligar ao banco",
+  });
+  for (const message of [
+    "conclui tarefa: Comprar leite",
+    "conclui tarefa no Todoist Comprar leite",
+    "conclui tarefa no Todoist: ",
+    "conclui tarefa no Todoist: " + "x".repeat(501),
+    "apaga tarefa no Todoist: Comprar leite",
+  ]) {
+    assert.equal(parseTodoistCompleteCommand(message), null, message);
+  }
+});
+
+test("chat Todoist completion resolves one exact active task and confirms before POST", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const parser = page.indexOf("parseTodoistCompleteCommand(text)");
+  const list = page.indexOf('fetch("/api/todoist/tasks"', parser);
+  const confirmation = page.indexOf('prepareConfirmedAction("todoist.complete",payload)', list);
+  const write = page.indexOf('fetch("/api/todoist/tasks/complete"', confirmation);
+  assert.ok(parser >= 0 && list > parser && confirmation > list && write > confirmation);
+  assert.match(page, /Não encontrei uma tarefa ativa com esse título no Todoist/);
+  assert.match(page, /Encontrei várias tarefas com esse mesmo título no Todoist/);
+  assert.match(page, /Conclusão cancelada\. A tarefa continua por concluir\./);
+});
+
+test("Todoist completion endpoint is owner-bound, same-origin and consumes a one-use confirmation", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/todoist/tasks/complete/route.ts", import.meta.url), "utf8");
+  assert.match(route, /requireSameOrigin\(request\)/);
+  assert.match(route, /enforceRateLimit\(request, "todoist-complete"/);
+  assert.match(route, /getTodoistSession\(request\)/);
+  assert.match(route, /"todoist\.complete"/);
+  assert.match(route, /session\.owner_email\.toLowerCase\(\)/);
+  assert.match(route, /\/tasks\/.*\/close/);
 });

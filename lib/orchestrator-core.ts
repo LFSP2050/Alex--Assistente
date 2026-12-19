@@ -142,3 +142,17 @@ export function parseCalendarEventCommand(text: string): CalendarEventDraft | nu
   if (!start || !end || Date.parse(end) <= Date.parse(start)) return null;
   return { summary, start, end };
 }
+
+export type TodoistCompleteDraft = {
+  content: string;
+};
+
+/** Only an explicit Todoist completion command is eligible for a write. */
+export function parseTodoistCompleteCommand(text: string): TodoistCompleteDraft | null {
+  if (typeof text !== "string") return null;
+  const match = text.trim().match(/^(?:conclui|marca como conclu[ií]da)\s+(?:a\s+)?tarefa\s+no\s+todoist\s*:\s*(.+)$/i);
+  if (!match) return null;
+  const content = match[1].trim();
+  if (!content || content.length > 500) return null;
+  return { content };
+}
