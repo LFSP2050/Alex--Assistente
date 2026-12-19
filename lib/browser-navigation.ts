@@ -1,6 +1,6 @@
-import { connect } from "@cloudflare/playwright";
+import { launch } from "@cloudflare/playwright";
 
-export type BrowserBinding = Parameters<typeof connect>[0];
+export type BrowserBinding = Parameters<typeof launch>[0];
 
 const MAX_TEXT_LENGTH = 24_000;
 const NAVIGATION_TIMEOUT_MS = 20_000;
@@ -41,7 +41,7 @@ export async function readPublicPage(browserBinding: BrowserBinding, rawUrl: str
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
-  const browser = await connect(browserBinding);
+  const browser = await launch(browserBinding);
   try {
     const page = await browser.newPage();
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
