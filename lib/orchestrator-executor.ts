@@ -34,6 +34,28 @@ const MAX_TOTAL_RESULT_BYTES = 32_768;
 const MAX_IDEMPOTENCY_KEY = 128;
 const SAFE_INTENTS = new Set(["calendar", "tasks", "metricool", "business", "learning", "research", "agents", "status", "help"]);
 
+const EXECUTION_COMMANDS: Record<string, string> = {
+  calendar: "consulta a minha agenda",
+  tasks: "mostra as minhas tarefas",
+  metricool: "mostra o estado da Metricool",
+  business: "mostra o meu negócio",
+  learning: "mostra a minha memória",
+  agents: "agentes",
+  status: "estado do sistema",
+  help: "ajuda",
+};
+
+/** Preserve the user's requested read scope when routing a planned step. */
+export function commandForExecutionStep(intent: string, goal: string): string | null {
+  if (intent === "metricool") {
+    const normalized = goal.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    if (/\\b(publicacoes|posts|publicados|agendados|planeador)\\b/.test(normalized)) {
+      return "mostra publicações agendadas na Metricool";
+    }
+  }
+  return EXECUTION_COMMANDS[intent] ?? null;
+}
+
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
