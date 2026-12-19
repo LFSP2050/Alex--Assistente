@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Server-side compatibility path for older cached Safari clients that still POST URLs to /api/chat.
-    const lastUserMessage = [...safe].reverse().find((item: any) => item.role === "user")?.content || "";
-    const urlMatch = lastUserMessage.match(/https?:[^\\s<>"']+/i);
+    const chatUrlMessage = [...safe].reverse().find((item: any) => item.role === "user")?.content || "";
+    const urlMatch = chatUrlMessage.match(/https?:[^\s<>"']+/i);
     const publicUrl = urlMatch?.[0].replace(/[),.;!?]+$/, "");
     if (publicUrl) {
       try {
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
           );
         }
         const links = Array.isArray(browserData.links)
-          ? browserData.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\\n")
+          ? browserData.links.slice(0, 12).map((link: any) => "• " + String(link.text || "Ligação") + ": " + String(link.url || "")).join("\n")
           : "";
         const reply = [
           "Página consultada: " + String(browserData.title || "Sem título"),
@@ -81,8 +81,8 @@ export async function POST(request: NextRequest) {
           "Modo: leitura apenas",
           "",
           typeof browserData.text === "string" && browserData.text ? browserData.text.slice(0, 12000) : "Não foi possível extrair texto visível.",
-          links ? "\\nLigações encontradas:\\n" + links : "",
-        ].join("\\n");
+          links ? "\nLigações encontradas:\n" + links : "",
+        ].join("\n");
         return NextResponse.json({ reply, agent: "Cloudflare Browser Run", model: "browser", browserRead: true }, {
           headers: { "Cache-Control": "no-store", "X-ALEX-Browser-Run": "used" },
         });
