@@ -254,7 +254,7 @@ export default function Home(){
           </article>
           <article className="integration-card">
             <div className="integration-top"><span className="integration-icon">✳</span><span className="integration-status active">Ligado</span></div>
-            <h3>Gemini</h3><p>Motor de conversação do ALEX.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
+            <h3>Cloudflare Workers AI</h3><p>Motor de conversação gratuito do ALEX. Gemini não está configurado neste ambiente.</p><a href="#chat" className="integration-action">Abrir assistente ↗</a>
           </article>
           <article className="integration-card">
             <div className="integration-top"><span className="integration-icon">M</span><span className="integration-status pending">OAuth por ligar</span></div>
