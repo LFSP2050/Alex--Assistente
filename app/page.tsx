@@ -237,6 +237,19 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const browserUrlMatch=text.match(/https?:\\/\\/[^\\s<>"'`]+/i);
+      const browserUrl=browserUrlMatch?.[0].replace(/[),.;!?]+$/,"");
+      const browserReadIntent=/\\b(abrir|abre|consultar|consulta|ler|lê|le|analisar|analisa|resumir|resume|visitar|visita|navegar|navega|verificar|verifica|extrair|recolher)\\b/i.test(text);
+      if(browserUrl&&browserReadIntent){
+        const browserResponse=await fetch("/api/browser/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:browserUrl})});
+        const browserData=await browserResponse.json().catch(()=>({}));
+        if(!browserResponse.ok)throw new Error(browserData.error||"Não foi possível consultar a página através do Browser Run.");
+        const pageText=typeof browserData.text==="string"?browserData.text.slice(0,12000):"";
+        const foundLinks=Array.isArray(browserData.links)?browserData.links.slice(0,12).map((link:any)=>"• "+String(link.text||"Ligação")+": "+String(link.url||"")).join("\\n"):"";
+        const reply=["Página consultada: "+String(browserData.title||"Sem título"),"URL: "+String(browserData.url||browserUrl),"Estado HTTP: "+String(browserData.status??"não indicado"),"Modo: leitura apenas","",pageText||"Não foi possível extrair texto visível.",foundLinks?"\\nLigações encontradas:\\n"+foundLinks:""].join("\\n");
+        setMessages([...next,{role:"assistant",content:reply}]);
+        return;
+      }
       const calendarDraft=parseCalendarEventCommand(text);
       if(calendarDraft){
         const confirmationToken=await prepareConfirmedAction("calendar.create",calendarDraft);
