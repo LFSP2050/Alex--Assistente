@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - cloudflare/metricool-port
+      - cloudflare/business-manager
   pull_request:
     paths:
       - "app/**"
@@ -71,6 +72,9 @@ jobs:
             exit 1
           fi
           curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:8787/business -o /dev/null
+          BUSINESS_STATUS=$(curl --silent --show-error --output /tmp/alex-business-auth.json --write-out "%{http_code}" http://127.0.0.1:8787/api/business)
+          if [ "$BUSINESS_STATUS" != "401" ]; then cat /tmp/alex-business-auth.json; echo "Business Manager API did not reject an unauthenticated request."; exit 1; fi
           node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || !agents.some(agent => agent?.id === "alex-core")) throw new Error("ALEX core agent missing from /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; "+agents.length+" agents available.");'
           curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
           curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json

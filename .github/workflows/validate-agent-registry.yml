@@ -18,6 +18,7 @@ on:
       - feature/metricool-integration
       - feature/metricool-mcp-oauth
       - cloudflare/metricool-port
+      - cloudflare/business-manager
   pull_request:
     branches:
       - main

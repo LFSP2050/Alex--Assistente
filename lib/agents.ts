@@ -34,6 +34,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda. As rotas de escrita exigem confirmação explícita, validada no servidor."
   },
   {
+    id: "alex-business-manager",
+    name: "ALEX Business Manager",
+    description: "Planeamento de micro-negócios digitais, criação de produtos em rascunho e acompanhamento da operação.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["gerar plano de negócio", "guardar produtos digitais em rascunho", "preparar validação de mercado"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/business",
+    notes: "Fase 1 ativa em instalação Cloudflare: plano gerado com Workers AI e dados cifrados em D1. Não publica, não cobra, não compra e não contacta clientes."
+  },
+  {
     id: "claude",
     name: "Claude",
     description: "Modelo alternativo para raciocínio complexo, análise e programação.",
