@@ -35,3 +35,10 @@ Dashboard correction: remove the accidental literal newline between the JARVIS a
 - Adds owner-scoped `learning.read` to the ALEX chat, displaying up to 50 explicitly user-confirmed encrypted learning records.
 - No learning records are created, modified or deleted by the command. No metered AI service is used.
 - Deploy to isolated Cloudflare Workers Free staging and EU D1 only. Keep `main` and Vercel Production untouched.
+
+## Cloudflare push reminder D1 support — 2026-12-19
+
+- Enables scheduled push reminders when the isolated Cloudflare Worker has its D1 binding, without relying on Vercel Blob for reminder claims.
+- Uses atomic create-only D1 reservations to prevent duplicate reminders; Vercel Blob behavior remains unchanged on Vercel.
+- The deployment workflow must pass all local smoke tests before applying remote D1 migrations or deploying the Worker.
+- Deploy only to isolated Cloudflare Workers Free staging and EU D1. Keep `main` and Vercel Production untouched.
