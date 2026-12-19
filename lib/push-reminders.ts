@@ -1,6 +1,6 @@
 import { put } from "@vercel/blob";
 import { sendPushNotification } from "@/lib/push-notifications";
-import { reservePushReminderWithStore } from "@/lib/push-reminder-idempotency";
+import { isPushReminderRuntimeEnabled, reservePushReminderWithStore } from "@/lib/push-reminder-idempotency";
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 
 // The scheduler runs every 15 minutes; a 20-minute window tolerates jitter without missing a reminder.
@@ -73,10 +73,6 @@ function reminderCandidates(events: any[], tasks: any[], now: number) {
     }
   }
   return candidates;
-}
-
-export function isPushReminderRuntimeEnabled(hasD1Store: boolean, vercelEnv: string | undefined) {
-  return hasD1Store || vercelEnv === "production";
 }
 
 export async function sendDuePushReminders(events: any[], tasks: any[], now = Date.now()) {
