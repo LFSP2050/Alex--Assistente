@@ -48,8 +48,8 @@ test("Todoist owner-scoped features and reschedule alerts use durable sessions",
   ]) {
     const source = await read(path);
     assert.match(source, /getTodoistSessionOrPersistent/, path);
-    assert.match(source, /await getTodoistSessionOrPersistent\\(request\\)/, path);
-    assert.doesNotMatch(source, /\\bgetTodoistSession\\(request\\)/, path);
+    assert.match(source, /await getTodoistSessionOrPersistent\(request\)/, path);
+    assert.doesNotMatch(source, /\bgetTodoistSession\(request\)/, path);
   }
 });
 
