@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTodoistSession, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
-import { enforceDistributedRateLimit, enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
