@@ -79,6 +79,10 @@ export function validateCapabilityInput(
     if (!hasOnlyKeys(input, ["limit"]) || (input.limit !== undefined && (!Number.isInteger(input.limit) || Number(input.limit) < 1 || Number(input.limit) > 50))) {
       return { ok: false, error: "Invalid todoist.read input." };
     }
+  } else if (manifest.input === "metricool_window") {
+    if (!hasOnlyKeys(input, ["windowDays"]) || (input.windowDays !== undefined && (!Number.isInteger(input.windowDays) || Number(input.windowDays) < 1 || Number(input.windowDays) > 93))) {
+      return { ok: false, error: "Invalid metricool.read input." };
+    }
   } else if (Object.keys(input).length !== 0) {
     return { ok: false, error: "This capability does not accept input fields." };
   }
