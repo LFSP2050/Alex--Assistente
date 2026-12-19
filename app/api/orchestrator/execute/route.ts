@@ -54,7 +54,11 @@ export async function POST(request: NextRequest) {
     return responseError("É necessária uma chave de idempotência válida (8–128 caracteres).", 400);
   }
 
-  const ownerId = google?.sub || todoist?.owner_email.toLowerCase();
+  const ownerId = google?.sub ?? todoist?.owner_email?.toLowerCase();
+  if (typeof ownerId !== "string" || !ownerId.trim()) {
+    return responseError("Não foi possível identificar a conta proprietária da sessão.", 401);
+  }
+
   const plan = createAgentPlan(body.goal);
   if (plan.status !== "ready" || plan.steps.length === 0) {
     return NextResponse.json({ status: "needs_clarification", plan, executed: false }, { status: 422, headers: { "Cache-Control": "no-store" } });
