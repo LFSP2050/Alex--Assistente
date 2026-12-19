@@ -239,6 +239,7 @@ export default function Home(){
     try{
       const browserUrlMatch=text.match(/https?:\/\/[^\s<>"'`]+/i);
       const browserUrl=browserUrlMatch?.[0].replace(/[),.;!?]+$/,"");
+      // [deploy-isolated-metricool] Ensure accented Portuguese page-read requests reach Browser Run.
       const normalizedBrowserText=text.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("pt-PT");
       const browserReadIntent=/\\b(?:abrir|abre|consultar|consulta|ler|le|analisar|analisa|resumir|resume|visitar|visita|navegar|navega|verificar|verifica|extrair|recolher|pesquisar|pesquisa)\\b/.test(normalizedBrowserText)||/\\b(?:pagina|site|website|url|link)\\b/.test(normalizedBrowserText);
       if(browserUrl&&browserReadIntent){
