@@ -80,3 +80,45 @@ export function parseTodoistTaskCommand(text: string): TodoistTaskDraft | null {
 
   return { content, ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
 }
+
+export type CalendarEventDraft = {
+  summary: string;
+  start: string;
+  end: string;
+};
+
+function parseExplicitCalendarDateTime(value: string): string | null {
+  const input = value.trim();
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(input)) return null;
+  const timestamp = Date.parse(input);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+/**
+ * Parses only explicit Google Calendar event commands with ISO-8601 timestamps
+ * that include a timezone. Ambiguous natural-language dates remain normal chat.
+ */
+export function parseCalendarEventCommand(text: string): CalendarEventDraft | null {
+  if (typeof text !== "string") return null;
+  const match = text.trim().match(/^(?:adiciona|cria|regista)\\s+(?:um\\s+)?evento(?:\\s+no\\s+google\\s+calendar)?\\s*:\\s*(.+)$/i);
+  if (!match) return null;
+
+  const parts = match[1].split(";").map(part => part.trim());
+  const summary = parts.shift() || "";
+  if (!summary || summary.length > 200) return null;
+
+  let start: string | null = null;
+  let end: string | null = null;
+  for (const part of parts) {
+    const normalized = part.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+    const startMatch = normalized.match(/^inicio\\s*:\\s*(.+)$/i);
+    const endMatch = normalized.match(/^fim\\s*:\\s*(.+)$/i);
+    if (startMatch && !start) start = parseExplicitCalendarDateTime(startMatch[1]);
+    else if (endMatch && !end) end = parseExplicitCalendarDateTime(endMatch[1]);
+    else return null;
+    if ((startMatch && !start) || (endMatch && !end)) return null;
+  }
+
+  if (!start || !end || Date.parse(end) <= Date.parse(start)) return null;
+  return { summary, start, end };
+}
