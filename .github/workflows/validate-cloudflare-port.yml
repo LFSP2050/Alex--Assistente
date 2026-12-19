@@ -77,6 +77,74 @@ jobs:
           BUSINESS_STATUS=$(curl --silent --show-error --output /tmp/alex-business-auth.json --write-out "%{http_code}" http://127.0.0.1:8787/api/business)
           if [ "$BUSINESS_STATUS" != "401" ]; then cat /tmp/alex-business-auth.json; echo "Business Manager API did not reject an unauthenticated request."; exit 1; fi
           node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync("/tmp/alex-agents.json","utf8")); const agents=Array.isArray(data)?data:data?.agents; if (!Array.isArray(agents) || !agents.some(agent => agent?.id === "alex-core")) throw new Error("ALEX core agent missing from /api/agents response."); console.log("Worker homepage and D1-backed runtime passed; "+agents.length+" agents available.");'
+          node <<'NODE'
+          const { createHash, createCipheriv, randomBytes } = await import("node:crypto");
+          const base = "http://127.0.0.1:8787";
+          const secret = "local-test-auth-secret-with-at-least-32-characters";
+          function ownerCookie(sub) {
+            const key = createHash("sha256").update(secret).digest();
+            const iv = randomBytes(12);
+            const cipher = createCipheriv("aes-256-gcm", key, iv);
+            const session = {
+              access_token: "local-learning-access-token",
+              refresh_token: "local-learning-refresh-token",
+              expires_at: Date.now() + 3600000,
+              email: "alex@example.com",
+              sub
+            };
+            const encrypted = Buffer.concat([cipher.update(JSON.stringify(session), "utf8"), cipher.final()]);
+            const sealed = [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+            return "alex_google_session=" + sealed;
+          }
+          async function request(path, sub, init = {}) {
+            return fetch(base + path, {
+              ...init,
+              headers: {
+                origin: base,
+                cookie: ownerCookie(sub),
+                ...(init.headers || {})
+              },
+              signal: AbortSignal.timeout(10000)
+            });
+          }
+          const owner = "local-learning-owner";
+          const createdResponse = await request("/api/learning", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              type: "preference",
+              title: "Memória sintética de validação",
+              detail: "Registo temporário usado apenas no D1 local do CI.",
+              source: "ci_smoke_test"
+            })
+          });
+          const created = await createdResponse.json().catch(() => ({}));
+          if (!createdResponse.ok || created.saved !== true || created.confidence !== "user_confirmed") {
+            throw new Error("Local learning write failed: HTTP " + createdResponse.status);
+          }
+          const ownerResponse = await request("/api/learning", owner);
+          const ownerData = await ownerResponse.json().catch(() => ({}));
+          if (!ownerResponse.ok || ownerData.count !== 1 || ownerData.events?.[0]?.title !== "Memória sintética de validação") {
+            throw new Error("Local owner learning read failed: HTTP " + ownerResponse.status);
+          }
+          const dispatchResponse = await request("/api/commands", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ command: "mostra a minha memória" })
+          });
+          const dispatch = await dispatchResponse.json().catch(() => ({}));
+          if (!dispatchResponse.ok || dispatch.status !== "completed" || dispatch.executed !== true ||
+              dispatch.intent !== "learning" || dispatch.policy !== "read_only" ||
+              dispatch.count !== 1 || dispatch.memories?.[0]?.title !== "Memória sintética de validação") {
+            throw new Error("Local learning dispatcher read failed: HTTP " + dispatchResponse.status);
+          }
+          const otherResponse = await request("/api/learning", "local-different-owner");
+          const other = await otherResponse.json().catch(() => ({}));
+          if (!otherResponse.ok || other.count !== 0 || other.events?.length !== 0) {
+            throw new Error("Learning memory owner isolation failed: HTTP " + otherResponse.status);
+          }
+          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
+          NODE
           curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
           curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json
           curl --silent --show-error --fail http://127.0.0.1:8787/oauth/client-metadata.json -o /tmp/alex-todoist-metadata.json
