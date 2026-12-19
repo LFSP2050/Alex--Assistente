@@ -271,7 +271,7 @@ jobs:
           node -e 'const fs=require("node:fs"); const base="https://alex-assistente-metricool.pratas-luis2001.workers.dev"; const m=JSON.parse(fs.readFileSync("/tmp/alex-metricool-metadata.json","utf8")); const push=JSON.parse(fs.readFileSync("/tmp/alex-push-key.json","utf8")); const t=JSON.parse(fs.readFileSync("/tmp/alex-todoist-metadata.json","utf8")); const h=fs.readFileSync("/tmp/alex-google-headers","utf8"); const loc=h.split(/\r?\n/).find(x=>/^location:/i.test(x))?.slice(9).trim(); if(m.client_id!==base+"/api/oauth/metricool/client-metadata"||m.redirect_uris?.[0]!==base+"/api/auth/callback/metricool")throw new Error("Metricool OAuth metadata mismatch."); if(typeof push.publicKey!=="string"||push.publicKey.length<80)throw new Error("Web Push public key missing."); if(t.client_id!==base+"/oauth/client-metadata.json"||t.redirect_uris?.[0]!==base+"/api/auth/callback/todoist")throw new Error("Todoist OAuth metadata mismatch."); if(!loc)throw new Error("Google OAuth redirect missing."); const g=new URL(loc); if(g.hostname!=="accounts.google.com"||g.searchParams.get("redirect_uri")!==base+"/api/auth/callback/google")throw new Error("Google OAuth redirect mismatch."); console.log("Google, Metricool and Todoist OAuth runtime metadata passed.");'
 
       - name: Verify live central command dispatcher
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -304,7 +304,7 @@ jobs:
           NODE
 
       - name: Verify live Google and Todoist OAuth endpoints without granting access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
