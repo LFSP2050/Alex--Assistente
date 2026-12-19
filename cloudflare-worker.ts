@@ -5,7 +5,7 @@ import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
+import { getGoogleSession, getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 
 type WorkerEnv = {
@@ -56,10 +56,27 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (request.method !== "POST") {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
-  // Require the owner cookie and match it to the encrypted D1 session; D1 alone is never authentication.
+  // Diagnose the owner cookie and D1 match separately. Never expose tokens or identity data.
+  const authRequest = new NextRequest(request.clone());
+  const browserSession = getGoogleSession(authRequest);
+  if (!browserSession) {
+    return NextResponse.json({ error: "Cookie de sessão Google ausente ou inválido neste pedido. A sessão do browser não chegou ao motor de navegação." }, {
+      status: 401, headers: { "Cache-Control": "no-store" },
+    });
+  }
   let session;
-  try { session = await getGoogleSessionOrPersistent(new NextRequest(request.clone())); } catch { session = null; }
-  if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
+  try {
+    session = await getGoogleSessionOrPersistent(authRequest);
+  } catch {
+    return NextResponse.json({ error: "O cookie Google é válido, mas o armazenamento seguro D1 não pôde ser consultado. A navegação foi bloqueada sem alterar a sessão." }, {
+      status: 503, headers: { "Cache-Control": "no-store" },
+    });
+  }
+  if (!session) {
+    return NextResponse.json({ error: "O cookie Google é válido, mas a sessão persistente D1 não corresponde à sessão deste browser. A navegação foi bloqueada por segurança." }, {
+      status: 401, headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (!env.BROWSER) return NextResponse.json({ error: "Browser Run não está disponível nesta publicação." }, { status: 503 });
 
   const now = Date.now();
