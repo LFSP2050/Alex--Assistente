@@ -87,7 +87,7 @@ jobs:
           node -e 'const fs=require("node:fs"); for (const file of ["/tmp/alex-reminders-cron.json","/tmp/alex-reschedule-cron.json"]) { const result=JSON.parse(fs.readFileSync(file,"utf8")); if (result.outcome !== "ok") throw new Error("Scheduled handler did not complete successfully: "+file+" "+JSON.stringify(result)); } console.log("Both Cloudflare scheduled handlers completed successfully against local D1.");'
 
       - name: Verify live central command dispatcher
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -120,7 +120,7 @@ jobs:
           NODE
 
       - name: Verify live Google and Todoist OAuth endpoints without granting access
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -179,7 +179,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Calendar and Todoist read access
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
