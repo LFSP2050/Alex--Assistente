@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { enforceDistributedRateLimit, enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { getTodoistSession, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  const limited = enforceRateLimit(request, "todoist-complete", 5, 60_000);
+  const limited = await enforceDistributedRateLimit(request, "todoist-complete", 5, 60_000);
   if (limited) return limited;
 
   const session = getTodoistSession(request);
