@@ -47,6 +47,11 @@ export default function Home(){
   const [messages,setMessages]=useState<Message[]>([]);
   const [input,setInput]=useState("");
   const [busy,setBusy]=useState(false);
+  const [learningIndex,setLearningIndex]=useState<number|null>(null);
+  const [learningType,setLearningType]=useState<"correction"|"preference"|"success"|"failure">("correction");
+  const [learningDetail,setLearningDetail]=useState("");
+  const [learningBusy,setLearningBusy]=useState(false);
+  const [learningNotice,setLearningNotice]=useState("");
   const [error,setError]=useState("");
   const [connected,setConnected]=useState(false);
   const [events,setEvents]=useState<CalendarEvent[]>([]);
@@ -152,6 +157,19 @@ export default function Home(){
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível concluir a tarefa.");
       await loadTasks();
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao concluir tarefa.");}
+  }
+
+  async function saveLearning(index:number){
+    const message=messages[index];
+    if(!message||message.role!=="assistant"||!learningDetail.trim()||learningBusy)return;
+    setLearningBusy(true);setLearningNotice("");
+    try{
+      const response=await fetch("/api/learning",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:learningType,title:message.content.slice(0,180),detail:learningDetail.trim(),source:"chat_feedback"})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Não foi possível guardar a aprendizagem.");
+      setLearningNotice("Aprendizagem guardada e verificada.");setLearningIndex(null);setLearningDetail("");
+    }catch(err){setLearningNotice(err instanceof Error?err.message:"Erro ao guardar aprendizagem.");}
+    finally{setLearningBusy(false);}
   }
 
   async function send(e:FormEvent<HTMLFormElement>){
@@ -358,8 +376,8 @@ export default function Home(){
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
         <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Modelo selecionado automaticamente</span></div>
         <div className="conversation">
-          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p></div>)}
-          {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}
+          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p>{m.role==="assistant"&&<><button type="button" className="learning-trigger" onClick={()=>{setLearningIndex(learningIndex===i?null:i);setLearningType("correction");setLearningDetail("");setLearningNotice("");}}>Ensinar / corrigir o ALEX</button>{learningIndex===i&&<div className="learning-editor"><label>O que devo aprender com esta resposta?<select value={learningType} onChange={e=>setLearningType(e.target.value as typeof learningType)}><option value="correction">Correção</option><option value="preference">Preferência</option><option value="success">O que funcionou bem</option><option value="failure">O que correu mal</option></select></label><textarea value={learningDetail} onChange={e=>setLearningDetail(e.target.value)} maxLength={1200} placeholder="Explica a resposta correta ou a preferência que devo recordar."/><button type="button" disabled={learningBusy||!learningDetail.trim()} onClick={()=>void saveLearning(i)}>{learningBusy?"A guardar…":"Guardar aprendizagem"}</button></div>}</>}</div>)}
+          {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}{learningNotice&&<p className="footnote" role="status">{learningNotice}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
         <p className="footnote">O ALEX seleciona automaticamente o modelo disponível. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
