@@ -48,8 +48,8 @@ const EXECUTION_COMMANDS: Record<string, string> = {
 /** Preserve the user's requested read scope when routing a planned step. */
 export function commandForExecutionStep(intent: string, goal: string): string | null {
   if (intent === "metricool") {
-    const normalized = goal.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-    if (/\\b(publicacoes|posts|publicados|agendados|planeador)\\b/.test(normalized)) {
+    const normalized = goal.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (/\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized)) {
       return "mostra publicações agendadas na Metricool";
     }
   }
