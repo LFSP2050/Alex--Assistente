@@ -6,6 +6,7 @@ on:
     paths:
       - "lib/d1-private-store.ts"
       - "tests/d1-private-store.test.mjs"
+      - "tests/d1-rate-limit.test.mjs"
       - "migrations/**"
       - ".github/workflows/validate-d1-private-store.yml"
 
@@ -22,4 +23,4 @@ jobs:
         with:
           node-version: 22
       - name: Run D1 store contract tests
-        run: node --experimental-strip-types --test tests/d1-private-store.test.mjs
+        run: node --experimental-strip-types --test tests/d1-private-store.test.mjs tests/d1-rate-limit.test.mjs
