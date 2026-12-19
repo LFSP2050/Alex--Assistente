@@ -159,12 +159,35 @@ jobs:
               dispatch.count !== 1 || dispatch.memories?.[0]?.title !== "Memória sintética de validação") {
             throw new Error("Local learning dispatcher read failed: HTTP " + dispatchResponse.status);
           }
+          const planResponse = await request("/api/orchestrator/plan", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Consulta a minha agenda, tarefas no Todoist e publicações agendadas na Metricool" })
+          });
+          const plan = await planResponse.json().catch(() => ({}));
+          if (!planResponse.ok || plan.status !== "ready" || plan.writesEnabled !== false ||
+              plan.executionPolicy !== "allow_list_only" || plan.execution !== "not_started" ||
+              !Array.isArray(plan.steps) || plan.steps.length !== 3 ||
+              plan.steps.some(step => step.action !== "read" || step.requiresUserConfirmation)) {
+            throw new Error("Authenticated multi-agent plan failed: HTTP " + planResponse.status +
+              ", status=" + String(plan.status || plan.error || "unknown"));
+          }
+          const unsafePlanResponse = await request("/api/orchestrator/plan", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Cria uma publicação na Metricool" })
+          });
+          const unsafePlan = await unsafePlanResponse.json().catch(() => ({}));
+          if (!unsafePlanResponse.ok || unsafePlan.writesEnabled !== false ||
+              !unsafePlan.steps?.some(step => step.requiresUserConfirmation && step.action === "confirm")) {
+            throw new Error("Write request was not safely gated by the planner.");
+          }
           const otherResponse = await request("/api/learning", "local-different-owner");
           const other = await otherResponse.json().catch(() => ({}));
           if (otherResponse.status !== 401) {
             throw new Error("Learning memory rejected a different browser owner incorrectly: HTTP " + otherResponse.status);
           }
-          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
+          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher, authenticated multi-agent planner and owner isolation passed; synthetic content was not logged.");
           NODE
           curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
           curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json
