@@ -155,5 +155,5 @@ test("chat Calendar creation requires explicit confirmation before posting", asy
   const confirmation = page.indexOf('prepareConfirmedAction("calendar.create",calendarDraft)', parser);
   const write = page.indexOf('fetch("/api/calendar"', confirmation);
   assert.ok(parser >= 0 && confirmation > parser && write > confirmation);
-  assert.match(page, /Criação cancelada\\. Não foi criado nenhum evento\\./);
+  assert.match(page, /Criação cancelada\. Não foi criado nenhum evento\./);
 });
