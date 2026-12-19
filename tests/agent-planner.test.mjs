@@ -60,3 +60,15 @@ test("chat UI blocks multi-step and confirmation-required plans without partial 
   assert.ok(gateReturn > blockedReply && gateReturn < dispatcher,
     "the UI must return before reaching the command dispatcher");
 });
+
+test("chat UI fails closed when the central planner is unavailable", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const planRequest = source.indexOf('fetch("/api/orchestrator/plan"');
+  const failClosed = source.indexOf("Não consegui validar o plano com o motor central", planRequest);
+  const failureReturn = source.indexOf("return;", failClosed);
+  const dispatcher = source.indexOf('fetch("/api/commands"', planRequest);
+  assert.notEqual(failClosed, -1, "planner errors must stop command processing");
+  assert.ok(failureReturn > failClosed && failureReturn < dispatcher,
+    "the UI must return before dispatch when planning fails");
+});
