@@ -59,7 +59,7 @@ jobs:
           printf 'CRON_SECRET=local-test-secret\nAUTH_SECRET=local-test-auth-secret-with-at-least-32-characters\nGOOGLE_CLIENT_ID=local-test-google-client-id\nGOOGLE_CLIENT_SECRET=local-test-google-client-secret\nALEX_ALLOWED_GOOGLE_EMAIL=alex@example.com\nALEX_APP_URL=https://alex-assistente-metricool.pratas-luis2001.workers.dev\nVAPID_PUBLIC_KEY=local-test-vapid-public-key-with-sufficient-length-12345678901234567890123456789012345678901234567890\nVAPID_PRIVATE_KEY=local-test-vapid-private-key\nVAPID_SUBJECT=mailto:alex@example.com\n' > .dev.vars
           npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
+          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "Wrangler local runtime log (diagnostic):"; cat /tmp/alex-wrangler.log; fi; kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars; exit "$status"' EXIT
           READY=0
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:8787/api/agents -o /tmp/alex-agents.json; then
