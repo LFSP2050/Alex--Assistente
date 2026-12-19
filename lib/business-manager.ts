@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { seal, unseal } from "@/lib/google-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
-import { validateProductDraft } from "./business-manager-core.ts";
 
 export type BusinessProductDraft = {
   id: string;
