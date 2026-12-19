@@ -12,6 +12,8 @@ export type ExecutionStep = PlannedStep & {
   errorCode: string | null;
 };
 
+export type ExecutionResult = { stepId: string; intent: string; result: unknown };
+
 export type ExecutionJob = {
   version: 1;
   id: string;
@@ -22,10 +24,13 @@ export type ExecutionJob = {
   createdAt: string;
   updatedAt: string;
   steps: ExecutionStep[];
+  results: ExecutionResult[];
   policy: "read_only_until_executor_enabled";
 };
 
 const MAX_STEPS = 12;
+const MAX_RESULT_BYTES = 8_192;
+const MAX_TOTAL_RESULT_BYTES = 32_768;
 const MAX_IDEMPOTENCY_KEY = 128;
 const SAFE_INTENTS = new Set(["calendar", "tasks", "metricool", "business", "learning", "research", "agents", "status", "help"]);
 
@@ -73,6 +78,7 @@ export function createExecutionJob(plan: AgentPlan, ownerId: string, idempotency
       ...step, dependsOn: [...step.dependsOn], status: "pending",
       attempts: 0, startedAt: null, completedAt: null, errorCode: null,
     })),
+    results: [],
     policy: "read_only_until_executor_enabled",
   };
 }
@@ -93,6 +99,41 @@ export function startNextExecutionStep(job: ExecutionJob, now = new Date().toISO
     ? { ...item, status: "running" as const, attempts: item.attempts + 1, startedAt: now }
     : item);
   return { ...job, steps, status: "running", updatedAt: now };
+}
+
+
+function sanitizeResult(value: unknown, depth = 0): unknown {
+  if (depth > 6) return "[truncated]";
+  if (value === null || typeof value === "boolean" || typeof value === "number") return value;
+  if (typeof value === "string") return value.length > 4_000 ? value.slice(0, 4_000) + "[truncated]" : value;
+  if (Array.isArray(value)) return value.slice(0, 100).map(item => sanitizeResult(item, depth + 1));
+  if (typeof value === "object") {
+    const output: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+      if (/(token|secret|password|authorization|cookie|credential|api.?key)/i.test(key)) continue;
+      output[key] = sanitizeResult(item, depth + 1);
+    }
+    return output;
+  }
+  return null;
+}
+
+/** Stores a bounded, credential-redacted read result inside the encrypted job. */
+export function recordExecutionResult(job: ExecutionJob, stepId: string, intent: string, result: unknown): ExecutionJob {
+  if (job.status !== "running" || !job.steps.some(step => step.id === stepId && step.status === "running")) {
+    throw new Error("Execution result does not belong to a running step.");
+  }
+  const safe = sanitizeResult(result);
+  let serialized = JSON.stringify(safe);
+  if (Buffer.byteLength(serialized, "utf8") > MAX_RESULT_BYTES) {
+    serialized = JSON.stringify({ unavailable: true, reason: "result_too_large" });
+  }
+  const existingBytes = Buffer.byteLength(JSON.stringify(job.results ?? []), "utf8");
+  if (existingBytes + Buffer.byteLength(serialized, "utf8") > MAX_TOTAL_RESULT_BYTES) {
+    serialized = JSON.stringify({ unavailable: true, reason: "job_result_limit" });
+  }
+  const stored = JSON.parse(serialized) as unknown;
+  return { ...job, results: [...(job.results ?? []), { stepId, intent, result: stored }] };
 }
 
 export function completeExecutionStep(job: ExecutionJob, stepId: string, now = new Date().toISOString()): ExecutionJob {
