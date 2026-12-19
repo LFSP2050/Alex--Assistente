@@ -325,8 +325,8 @@ export default function Home(){
         if(planningResponse.ok&&Array.isArray(planningData.steps)){
           const steps=planningData.steps as Array<{agent?:string;capability?:string;action?:string;reason?:string;requiresUserConfirmation?:boolean;dependsOn?:string[]}>;
           planSummary="Plano ALEX ("+steps.length+" passo"+(steps.length===1?"":"s")+"):\n"+steps.map((step,index)=>(index+1)+". "+String(step.agent||"ALEX")+" — "+String(step.capability||"capacidade")+(step.action==="confirm"?" [requer confirmação]":step.action==="read"?" [leitura]":" [preparação]")+"\n   "+String(step.reason||"")).join("\n")+"\nPolítica: apenas capacidades autorizadas; escritas desativadas.";
-          if(steps.some(step=>step.requiresUserConfirmation)){
-            setMessages([...next,{role:"assistant",content:planSummary+"\n\nO pedido exige confirmação ou uma capacidade de execução que ainda não está ativada. Não executei nenhuma ação."}]);
+          if(steps.some(step=>step.requiresUserConfirmation)||steps.length>1){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\nEste plano tem vários passos ou requer confirmação. A execução multiagente ainda não está ativada; não executei parcialmente nenhuma ação."}]);
             return;
           }
         }
