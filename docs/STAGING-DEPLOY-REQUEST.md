@@ -21,3 +21,10 @@ Dashboard correction: remove the accidental literal newline between the JARVIS a
 - Allows read-only brand/network and scheduled-publication queries; creating, editing, deleting, scheduling or publishing content remains blocked.
 - Deploy this change to the isolated Cloudflare Workers Free staging environment only; do not modify `main` or Vercel Production.
 - Metricool OAuth requests only `mcp:read`; `mcp:write` is not requested. The official authorization-server metadata advertises `mcp:read` as a supported scope.
+
+
+## Business Manager read-only chat dispatcher — 2026-12-19
+
+- ALEX chat now supports owner-bound `business.read` to inspect the private idea, saved plan and product drafts.
+- The central dispatcher rejects write-like Business Manager commands; no product is created or edited by this capability.
+- Deploy to isolated Cloudflare Workers Free staging and EU D1 only. Keep `main` and Vercel Production untouched.
