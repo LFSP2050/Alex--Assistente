@@ -88,3 +88,17 @@ test("concurrent attempts with the same confirmation allow exactly one consumer"
   assert.equal(rejected.length, 1);
   assert.equal(store.values.size, 1);
 });
+
+
+test("Todoist completion confirmation is bound to the exact task and consumed once", async () => {
+  const payload = { taskId: "task-123", content: "Comprar leite" };
+  const token = issueActionConfirmation("todoist.complete", payload, "owner@example.test");
+  const store = memoryCreateOnly();
+  assert.equal(await consumeActionConfirmationWithStore(
+    token, "todoist.complete", payload, "owner@example.test", store.put,
+  ), true);
+  assert.equal(await consumeActionConfirmationWithStore(
+    token, "todoist.complete", { ...payload, content: "Outra tarefa" }, "owner@example.test", store.put,
+  ), false);
+  assert.equal(store.values.size, 1);
+});
