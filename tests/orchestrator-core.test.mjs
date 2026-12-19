@@ -39,6 +39,7 @@ test("unknown or potentially dangerous requests never become write capabilities"
     "paga esta fatura",
     "publica um post na Metricool",
     "agenda uma publicação nas redes sociais",
+    "cria um produto digital no meu negócio",
   ]) {
     const plan = createExecutionPlan(message);
     assert.equal(plan.intent, "conversation");
