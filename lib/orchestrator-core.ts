@@ -80,3 +80,65 @@ export function parseTodoistTaskCommand(text: string): TodoistTaskDraft | null {
 
   return { content, ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
 }
+
+export type CalendarEventDraft = {
+  summary: string;
+  start: string;
+  end: string;
+};
+
+function parseExplicitCalendarDateTime(value: string): string | null {
+  const input = value.trim();
+  const match = input.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-](\d{2}):(\d{2}))$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6] || "0");
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day || check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second
+  ) return null;
+
+  if (match[8] !== "Z") {
+    const offsetHour = Number(match[9]);
+    const offsetMinute = Number(match[10]);
+    if (offsetMinute > 59 || offsetHour > 14 || (offsetHour === 14 && offsetMinute !== 0)) return null;
+  }
+
+  return Number.isFinite(Date.parse(input)) ? input : null;
+}
+
+/**
+ * Parses only explicit Google Calendar event commands with ISO-8601 timestamps
+ * that include a timezone. Ambiguous natural-language dates remain normal chat.
+ */
+export function parseCalendarEventCommand(text: string): CalendarEventDraft | null {
+  if (typeof text !== "string") return null;
+  const match = text.trim().match(/^(?:adiciona|cria|regista)\s+(?:um\s+)?evento(?:\s+no\s+google\s+calendar)?\s*:\s*(.+)$/i);
+  if (!match) return null;
+
+  const parts = match[1].split(";").map(part => part.trim());
+  const summary = parts.shift() || "";
+  if (!summary || summary.length > 200) return null;
+
+  let start: string | null = null;
+  let end: string | null = null;
+  for (const part of parts) {
+    const normalized = part.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const startMatch = normalized.match(/^inicio\s*:\s*(.+)$/i);
+    const endMatch = normalized.match(/^fim\s*:\s*(.+)$/i);
+    if (startMatch && !start) start = parseExplicitCalendarDateTime(startMatch[1]);
+    else if (endMatch && !end) end = parseExplicitCalendarDateTime(endMatch[1]);
+    else return null;
+    if ((startMatch && !start) || (endMatch && !end)) return null;
+  }
+
+  if (!start || !end || Date.parse(end) <= Date.parse(start)) return null;
+  return { summary, start, end };
+}
