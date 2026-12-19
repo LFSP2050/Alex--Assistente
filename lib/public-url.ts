@@ -3,15 +3,15 @@ export function isPublicHttpUrl(raw: string): URL | null {
     const url = new URL(raw);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (url.username || url.password) return null;
-    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
 
     // Reject IPv6 literals entirely in this first release. This avoids gaps in
     // compressed, mapped and transition-address representations of private IPs.
     if (host.includes(":")) return null;
 
-    const ipv4 = host.match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (ipv4) {
-      const octets = ipv4.map(Number).slice(1);
+      const octets = ipv4.slice(1).map(Number);
       if (octets.some((part) => part < 0 || part > 255)) return null;
       const [a, b] = octets;
       if (
