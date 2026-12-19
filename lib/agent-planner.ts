@@ -28,7 +28,8 @@ const TOPIC_PATTERNS: Array<{ intent: OrchestratorIntent; pattern: RegExp; reaso
   { intent: "learning", pattern: /\b(memoria|aprendizagens|o que aprendeste)\b/i, reason: "Consultar memória explicitamente guardada." },
   { intent: "research", pattern: /\b(pesquisa|pesquisar|procura|investiga|na web|na internet)\b/i, reason: "Preparar pesquisa pública; pode consumir quota do fornecedor." },
 ];
-const EXPLICIT_WRITE = /\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/i;
+// "Agenda" is also a noun for the calendar; only explicit action verbs trigger confirmation.
+const EXPLICIT_WRITE = /\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/i;
 
 function uniqueIntents(goal: string): OrchestratorIntent[] {
   const found = TOPIC_PATTERNS.filter(item => item.pattern.test(goal)).map(item => item.intent);
