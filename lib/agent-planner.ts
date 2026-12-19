@@ -33,7 +33,8 @@ const TOPIC_PATTERNS: Array<{ intent: OrchestratorIntent; pattern: RegExp; reaso
 const EXPLICIT_WRITE = /(?:^|[^a-zà-ÿ])(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|envia|enviar|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)(?=$|[^a-zà-ÿ])/i;
 
 function uniqueIntents(goal: string): OrchestratorIntent[] {
-  const found = TOPIC_PATTERNS.filter(item => item.pattern.test(goal)).map(item => item.intent);
+  const searchable = goal.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const found = TOPIC_PATTERNS.filter(item => item.pattern.test(searchable)).map(item => item.intent);
   if (found.length) return [...new Set(found)];
   return [createExecutionPlan(goal).intent];
 }
