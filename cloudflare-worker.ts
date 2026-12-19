@@ -56,7 +56,7 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (request.method !== "POST") {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
-  // Diagnose the owner cookie and D1 match separately. Never expose tokens or identity data.
+  // Diagnose the owner cookie and D1 match separately. Never expose tokens or identity data. [deploy-isolated-metricool]
   const authRequest = new NextRequest(request.clone());
   const browserSession = getGoogleSession(authRequest);
   if (!browserSession) {
