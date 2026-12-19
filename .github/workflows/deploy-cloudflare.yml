@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'CRON_SECRET=local-test-secret\n' > .dev.vars
-          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          NODE_ENV=production npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
           READY=0
@@ -217,6 +217,8 @@ jobs:
           const pushResponse = await fetch(base + "/api/push/key");
           const push = await pushResponse.json();
           if (!pushResponse.ok || typeof push.publicKey !== "string" || push.publicKey.length < 80) throw new Error("Live Web Push public key is missing.");
+          const browserUnauthenticated = await fetch(base + "/api/browser/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com" }) });
+          if (browserUnauthenticated.status !== 403) throw new Error("Browser navigation endpoint did not reject a request without a same-origin owner session.");
           const todoistResponse = await fetch(base + "/oauth/client-metadata.json");
           const todoist = await todoistResponse.json();
           if (!todoistResponse.ok || todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
