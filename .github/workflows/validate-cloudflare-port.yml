@@ -203,8 +203,7 @@ jobs:
               throw new Error(item.command + " failed: HTTP " + response.status +
                 ", status=" + String(data.status || data.error || "unknown"));
             }
-            console.log("Owner-authorized " + item.key + " read passed; records returned: " + records.length +
-              ". Record contents and account identifiers were not logged.");
+            console.log("Owner-authorized " + item.key + " read passed; record contents, counts and account identifiers were not logged.");
           }
           console.log("Google Calendar and Todoist persistent-session read checks passed; no records were changed.");
           NODE
