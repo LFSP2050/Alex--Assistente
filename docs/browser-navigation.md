@@ -38,5 +38,5 @@ This branch is isolated. The change must pass CI and be reviewed before any stag
 
 ## Session resilience
 
-- Browser navigation accepts the current Google owner session cookie or the encrypted owner session persisted in the private EU D1 store. This avoids requiring a fresh sign-in solely because the browser cookie expired.
+- Browser navigation requires the current Google owner session cookie and verifies it against the encrypted owner session persisted in the private EU D1 store. A stored token alone must never authenticate a request without the matching owner cookie.
 - Portuguese chat routing recognizes both accented and unaccented read verbs, including `lê`, `ler`, `consulta`, `analisa`, and `pesquisa`, when an explicit URL is present.
