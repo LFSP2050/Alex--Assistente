@@ -5,7 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
-import { createExecutionPlan } from "@/lib/orchestrator-core";
+import { createExecutionPlan, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -223,6 +223,23 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const todoistDraft=parseTodoistTaskCommand(text);
+      if(todoistDraft){
+        const confirmationToken=await prepareConfirmedAction("todoist.create",todoistDraft);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Criação cancelada. Não foi criada nenhuma tarefa."}]);
+          return;
+        }
+        const taskResponse=await fetch("/api/todoist/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...todoistDraft,confirmationToken})});
+        const taskData=await taskResponse.json();
+        if(!taskResponse.ok)throw new Error(taskData.error||"Não foi possível criar a tarefa no Todoist.");
+        const savedTask=taskData.task||{};
+        const due=savedTask.due?.string||savedTask.due?.date||todoistDraft.dueString;
+        const reply="Tarefa criada no Todoist: "+String(savedTask.content||todoistDraft.content)+(due?"\nPrazo: "+String(due):"")+(todoistDraft.priority?"\nPrioridade: "+todoistDraft.priority.toUpperCase():"");
+        setMessages([...next,{role:"assistant",content:reply}]);
+        await loadTodoist();
+        return;
+      }
       const plan=createExecutionPlan(text);
       const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","learning.read","agents.list","system.status","help.show"].includes(plan.capability);
       if(dispatchable){

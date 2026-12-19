@@ -48,3 +48,35 @@ export function createExecutionPlan(text: string): ExecutionPlan {
   const intent = classifyIntent(text);
   return { intent, ...PLANS[intent] };
 }
+
+export type TodoistTaskDraft = {
+  content: string;
+  dueString?: string;
+  priority?: "p1" | "p2" | "p3" | "p4";
+};
+
+/**
+ * Parses only the explicit, unambiguous chat syntax for a Todoist task.
+ * Any optional fields must be labelled; ambiguous prose stays in normal chat.
+ */
+export function parseTodoistTaskCommand(text: string): TodoistTaskDraft | null {
+  if (typeof text !== "string") return null;
+  const match = text.trim().match(/^(?:adiciona|cria|regista)\s+(?:uma\s+)?tarefa(?:\s+no\s+todoist)?\s*:\s*(.+)$/i);
+  if (!match) return null;
+
+  const parts = match[1].split(";").map(part => part.trim());
+  const content = parts.shift() || "";
+  if (!content || content.length > 500) return null;
+
+  let dueString = "";
+  let priority: TodoistTaskDraft["priority"];
+  for (const part of parts) {
+    const due = part.match(/^prazo\s*:\s*(.+)$/i);
+    const level = part.match(/^prioridade\s*:\s*(p[1-4])$/i);
+    if (due && !dueString && due[1].trim().length <= 200) dueString = due[1].trim();
+    else if (level && !priority) priority = level[1].toLowerCase() as TodoistTaskDraft["priority"];
+    else return null;
+  }
+
+  return { content, ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
+}
