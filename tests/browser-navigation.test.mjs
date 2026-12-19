@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPublicHttpUrl } from "../lib/browser-navigation.ts";
+import { isPublicHttpUrl } from "../lib/public-url.ts";
 
 test("accepts public HTTP and HTTPS destinations", () => {
   assert.equal(isPublicHttpUrl("https://example.com/path")?.hostname, "example.com");
@@ -23,5 +23,8 @@ test("rejects localhost, metadata and private IPv4 destinations", () => {
     "http://192.168.1.1",
     "http://169.254.169.254",
     "http://metadata.google.internal",
+    "http://[::1]",
+    "http://[fc00::1]",
+    "http://[fe80::1]",
   ]) assert.equal(isPublicHttpUrl(host), null, host);
 });
