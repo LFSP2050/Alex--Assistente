@@ -1,10 +1,10 @@
-export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "agents" | "status" | "help";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "agents.list" | "system.status" | "help.show";
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "agents" | "status" | "help";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "agents.list" | "system.status" | "help.show";
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "ALEX Core";
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Core";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
   policy: "read_only";
@@ -32,7 +32,7 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
   research: { capability: "research.search", agent: "Firecrawl", authentication: "account_required", metered: true, policy: "read_only" },
   calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
-  tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
+  tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },\n  metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
