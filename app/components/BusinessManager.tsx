@@ -47,8 +47,10 @@ export default function BusinessManager() {
       setState(data.state);
       setIdea(data.state.idea);
       setNotice(data.message || "Guardado.");
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao guardar.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -61,9 +63,8 @@ export default function BusinessManager() {
 
   function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submit("add-product-draft", { title, description }).then(() => {
-      setTitle("");
-      setDescription("");
+    void submit("add-product-draft", { title, description }).then(saved => {
+      if (saved) { setTitle(""); setDescription(""); }
     });
   }
 
