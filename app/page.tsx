@@ -5,7 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
-import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
+import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand, parseTodoistUpdateCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -240,6 +240,41 @@ export default function Home(){
         const endLabel=new Date(endValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
         setMessages([...next,{role:"assistant",content:"Evento criado no Google Calendar: "+String(savedEvent.summary||calendarDraft.summary)+"\nInício: "+startLabel+"\nFim: "+endLabel}]);
         await loadCalendar();
+        return;
+      }
+      const todoistUpdateDraft=parseTodoistUpdateCommand(text);
+      if(todoistUpdateDraft){
+        const listResponse=await fetch("/api/todoist/tasks",{cache:"no-store"});
+        const listData=await listResponse.json();
+        if(!listResponse.ok)throw new Error(listData.error||"Não foi possível consultar as tarefas do Todoist.");
+        const currentTasks=Array.isArray(listData.tasks)?listData.tasks:[];
+        setTodoistTasks(currentTasks);
+        const wanted=todoistUpdateDraft.currentContent.toLocaleLowerCase("pt-PT");
+        const matches=currentTasks.filter((task:any)=>task.id!==undefined&&task.id!==null&&typeof task.content==="string"&&task.content.trim().toLocaleLowerCase("pt-PT")===wanted);
+        if(matches.length===0){
+          setMessages([...next,{role:"assistant",content:"Não encontrei uma tarefa ativa com esse título no Todoist. Não alterei nenhuma tarefa."}]);
+          return;
+        }
+        if(matches.length>1){
+          setMessages([...next,{role:"assistant",content:"Encontrei várias tarefas com esse mesmo título no Todoist. Não alterei nenhuma; usa um título mais específico."}]);
+          return;
+        }
+        const target=matches[0];
+        const payload={taskId:String(target.id),...todoistUpdateDraft};
+        const confirmationToken=await prepareConfirmedAction("todoist.update",payload);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Alteração cancelada. A tarefa mantém os dados anteriores."}]);
+          return;
+        }
+        const updateResponse=await fetch("/api/todoist/tasks/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
+        const updateData=await updateResponse.json();
+        if(!updateResponse.ok)throw new Error(updateData.error||"Não foi possível alterar a tarefa no Todoist.");
+        const updatedTask=updateData.task||{};
+        const replyParts=["Tarefa atualizada no Todoist: "+String(updatedTask.content||todoistUpdateDraft.content||todoistUpdateDraft.currentContent)];
+        if(todoistUpdateDraft.dueString)replyParts.push("Novo prazo: "+todoistUpdateDraft.dueString);
+        if(todoistUpdateDraft.priority)replyParts.push("Prioridade: "+todoistUpdateDraft.priority.toUpperCase());
+        setMessages([...next,{role:"assistant",content:replyParts.join("\\n")}]);
+        await loadTodoist();
         return;
       }
       const todoistCompleteDraft=parseTodoistCompleteCommand(text);
