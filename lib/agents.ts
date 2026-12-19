@@ -115,6 +115,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
   },
   {
+    id: "cloudflare-browser-run",
+    name: "Cloudflare Browser Run",
+    description: "Navegação Web pública e leitura de páginas com Chromium e Playwright geridos pelo Cloudflare.",
+    category: "browser",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["abrir páginas públicas", "ler conteúdo dinâmico", "extrair ligações", "bloquear destinos privados"],
+    permissions: "read",
+    endpoint: "/api/browser/read",
+    notes: "Primeira fase em modo somente leitura. No Workers Free há um limite de 10 minutos de Browser Run por dia; não existe cobrança automática além do incluído, mas a quota pode esgotar-se."
+  },
+  {
     id: "tinyfish",
     name: "TinyFish",
     description: "Agente de navegação Web e execução de fluxos em sites.",
