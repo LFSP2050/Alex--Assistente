@@ -162,11 +162,11 @@ export async function POST(request: NextRequest) {
       connectedDataRead: connectedData.length > 0,
     }, { headers: { "Cache-Control": "no-store" } });
 
-    if (refreshedGoogle && refreshedGoogle !== googleCookie) {
+    if (refreshedGoogle && refreshedGoogle !== googleSession) {
       await savePersistentGoogleSession(refreshedGoogle).catch(() => undefined);
       setSessionCookie(response, refreshedGoogle);
     }
-    if (refreshedTodoist && refreshedTodoist !== todoistCookie) {
+    if (refreshedTodoist && refreshedTodoist !== todoistSession) {
       setTodoistSessionCookie(response, refreshedTodoist);
     }
     return response;
