@@ -139,10 +139,10 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: any) {
     configureRuntime(env);
-    const pathname = new URL(request.url).pathname;
+    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
     if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
-    // Edge fallback: older cached clients still POST to /api/chat. Intercept explicit URLs
-    // here so they can never be answered by the language model without a browser attempt.
+    // Edge fallback: tolerate both /api/chat and /api/chat/ from older clients/proxies.
+    // Intercept explicit URLs before OpenNext can send them to a language model.
     if (pathname === "/api/chat" && request.method === "POST") {
       const browserReply = await handleChatUrlRead(request, env);
       if (browserReply) return browserReply;
