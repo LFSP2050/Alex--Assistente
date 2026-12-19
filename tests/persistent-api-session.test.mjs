@@ -40,6 +40,19 @@ test("Todoist task completion uses the durable session and does not rely on a st
   assert.doesNotMatch(route, /\bgetTodoistSession\(request\)/);
 });
 
+test("Todoist owner-scoped features and reschedule alerts use durable sessions", async () => {
+  for (const path of [
+    "../app/api/business/route.ts",
+    "../app/api/learning/route.ts",
+    "../app/api/todoist/reschedule-alerts/route.ts",
+  ]) {
+    const source = await read(path);
+    assert.match(source, /getTodoistSessionOrPersistent/, path);
+    assert.match(source, /await getTodoistSessionOrPersistent\\(request\\)/, path);
+    assert.doesNotMatch(source, /\\bgetTodoistSession\\(request\\)/, path);
+  }
+});
+
 test("Todoist task route has no redundant nested await", async () => {
   const route = await read("../app/api/todoist/tasks/route.ts");
   assert.doesNotMatch(route, /await\s+await\s+getTodoistSessionOrPersistent/);
