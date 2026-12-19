@@ -77,6 +77,63 @@ function safePlan(plan: AgentPlan): boolean {
     ));
 }
 
+export type ReadDispatchResponse = { ok: boolean; status: number; payload: any };
+
+export type ReadExecutionOutcome = {
+  job: ExecutionJob;
+  failure?: { status: number; message: string };
+};
+
+/**
+ * Executes allow-listed read steps sequentially. Dispatch and persistence are
+ * injected so the exact production loop can be tested without provider calls.
+ */
+export async function runReadOnlyExecution(
+  initialJob: ExecutionJob,
+  goal: string,
+  dispatch: (command: string) => Promise<ReadDispatchResponse>,
+  persist: (job: ExecutionJob) => Promise<ExecutionJob>,
+): Promise<ReadExecutionOutcome> {
+  let job = initialJob;
+  while (job.steps.some(step => step.status === "pending")) {
+    const next = job.steps.find(step => step.status === "pending")!;
+    const command = commandForExecutionStep(next.intent, goal);
+    if (!command || next.action !== "read" || next.requiresUserConfirmation) {
+      job = {
+        ...job,
+        steps: job.steps.map(step => step.id === next.id ? { ...step, status: "blocked", errorCode: "not_allowlisted" } : step),
+        status: "blocked",
+        updatedAt: new Date().toISOString(),
+      };
+      job = await persist(job);
+      break;
+    }
+
+    job = startNextExecutionStep(job);
+    job = await persist(job);
+
+    const dispatched = await dispatch(command);
+    const payload = dispatched.payload;
+    if (!dispatched.ok || payload?.executed !== true || payload?.status !== "completed") {
+      const errorCode = dispatched.status === 401 ? "integration_auth_required" : dispatched.status === 429 ? "rate_limited" : "agent_read_failed";
+      job = failExecutionStep(job, next.id, errorCode);
+      job = await persist(job);
+      return {
+        job,
+        failure: {
+          status: dispatched.status === 401 ? 401 : 502,
+          message: payload?.error || payload?.message || "A leitura do agente falhou; não foi repetida.",
+        },
+      };
+    }
+
+    job = recordExecutionResult(job, next.id, next.intent, payload);
+    job = completeExecutionStep(job, next.id);
+    job = await persist(job);
+  }
+  return { job };
+}
+
 /** Stable owner-scoped key: the raw user-supplied key is never stored in D1. */
 export function executionIdempotencyKey(ownerId: string, key: string): string {
   if (!ownerId || ownerId.length > 256 || !key || key.length > MAX_IDEMPOTENCY_KEY || key.trim() !== key) {
