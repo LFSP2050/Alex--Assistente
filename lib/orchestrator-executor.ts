@@ -194,10 +194,20 @@ export function startNextExecutionStep(job: ExecutionJob, now = new Date().toISO
 }
 
 
+function redactSensitiveText(value: string): string {
+  return value
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\\b(access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|api[_-]?key|password|authorization|cookie)\\s*([=:])\\s*("[^"]*"|'[^']*'|[^\\s,;]+)/gi, "$1$2[REDACTED]")
+    .replace(/\\b(eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})\\b/g, "[REDACTED_JWT]");
+}
+
 function sanitizeResult(value: unknown, depth = 0): unknown {
   if (depth > 6) return "[truncated]";
   if (value === null || typeof value === "boolean" || typeof value === "number") return value;
-  if (typeof value === "string") return value.length > 4_000 ? value.slice(0, 4_000) + "[truncated]" : value;
+  if (typeof value === "string") {
+    const redacted = redactSensitiveText(value);
+    return redacted.length > 4_000 ? redacted.slice(0, 4_000) + "[truncated]" : redacted;
+  }
   if (Array.isArray(value)) return value.slice(0, 100).map(item => sanitizeResult(item, depth + 1));
   if (typeof value === "object") {
     const output: Record<string, unknown> = {};
