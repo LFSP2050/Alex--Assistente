@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
 import { isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
 
@@ -113,11 +113,11 @@ export async function POST(request: NextRequest) {
 
     let owner = "";
     if (action.startsWith("todoist.")) {
-      const session = getTodoistSession(request);
+      const session = await getTodoistSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
       owner = session.owner_email.toLowerCase();
     } else {
-      const session = getGoogleSession(request);
+      const session = await getGoogleSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
       owner = session.sub;
     }
