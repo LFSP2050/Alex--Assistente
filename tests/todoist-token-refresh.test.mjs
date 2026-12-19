@@ -55,7 +55,7 @@ test("preserves scope and owner when the refresh response omits them", async () 
 
 test("browser task routes refresh their cookie only when a new refresh token is available", async () => {
   const source = await readFile(new URL("../app/api/todoist/tasks/route.ts", import.meta.url), "utf8");
-  assert.match(source, /getTodoistSession, setTodoistSessionCookie, todoistRequest/);
+  assert.match(source, /getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest/);
   assert.equal((source.match(/result\.session\.refresh_token !== session\.refresh_token/g) || []).length, 2);
   assert.equal((source.match(/setTodoistSessionCookie\(response, result\.session\)/g) || []).length, 2);
 });
@@ -122,4 +122,13 @@ test("production session validation always prefers the canonical persistent toke
   assert.match(auth, /const persistent = isPersistentRuntime\(\);\s*const snapshot = persistent \? await readPersistentState\(\) : undefined/);
   assert.match(auth, /current = persisted/);
   assert.match(auth, /if \(current\.expires_at > Date\.now\(\) \+ 60_000\) return current/);
+});
+
+
+test("Todoist task reads and connection status fall back to the durable owner session", async () => {
+  const tasks = await readFile(new URL("../app/api/todoist/tasks/route.ts", import.meta.url), "utf8");
+  const status = await readFile(new URL("../app/api/todoist/status/route.ts", import.meta.url), "utf8");
+  assert.match(tasks, /await getTodoistSessionOrPersistent\(request\)/);
+  assert.equal((tasks.match(/await getTodoistSessionOrPersistent\(request\)/g) || []).length, 2);
+  assert.match(status, /await getTodoistSessionOrPersistent\(request\)/);
 });
