@@ -20,3 +20,4 @@ Dashboard correction: remove the accidental literal newline between the JARVIS a
 - Integrates the validated `metricool.read` capability into the central ALEX chat dispatcher.
 - Allows read-only brand/network and scheduled-publication queries; creating, editing, deleting, scheduling or publishing content remains blocked.
 - Deploy this change to the isolated Cloudflare Workers Free staging environment only; do not modify `main` or Vercel Production.
+- Metricool OAuth requests only `mcp:read`; `mcp:write` is not requested. The official authorization-server metadata advertises `mcp:read` as a supported scope.
