@@ -41,9 +41,13 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (current.count > 5) return NextResponse.json({ error: "Limite de 5 navegações por minuto atingido." }, { status: 429, headers: { "Retry-After": String(Math.ceil((current.resetAt - now) / 1000)) } });
 
   try {
-    const length = Number(request.headers.get("content-length") || 0);
-    if (length > 4096) return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
-    const body = await request.json() as { url?: unknown };
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 4096) {
+      return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
+    }
+    let body: { url?: unknown };
+    try { body = JSON.parse(rawBody) as { url?: unknown }; }
+    catch { return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 }); }
     if (typeof body.url !== "string" || body.url.length > 2048) return NextResponse.json({ error: "Indica um URL válido." }, { status: 400 });
     const result = await readPublicPage(env.BROWSER, body.url);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
