@@ -7,11 +7,9 @@ type Message = { role: "user" | "assistant"; content: string; agent?: string };
 // [deploy-isolated-metricool] Publish voice availability diagnostics to isolated Cloudflare staging.
 function choosePortugueseVoice(voices: SpeechSynthesisVoice[]) {
   const portuguese = voices.filter((voice) => voice.lang.toLowerCase() === "pt-pt");
-  return portuguese.find((voice) => /joaquim/i.test(voice.name))
-    || portuguese.find((voice) => /enhanced|melhorada|premium/i.test(voice.name))
-    || portuguese[0]
-    || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"))
-    || null;
+  // Only pin Joaquim when Safari explicitly exposes it. Otherwise leave
+  // utterance.voice unset so iOS can apply its system-selected default voice.
+  return portuguese.find((voice) => /joaquim/i.test(voice.name)) || null;
 }
 
 type SpeechRecognitionLike = {
@@ -40,10 +38,11 @@ export default function JarvisPage() {
       const voices = window.speechSynthesis?.getVoices() || [];
       const preferred = choosePortugueseVoice(voices);
       setPortugueseVoice(preferred || null);
-      const availablePortuguese = voices
+      const availablePortuguese = [...new Set(voices
         .filter((voice) => voice.lang.toLowerCase() === "pt-pt")
-        .map((voice) => voice.name);
-      setVoiceNotice("Vozes pt-PT disponíveis no Safari: " + (availablePortuguese.length ? availablePortuguese.join(", ") : "nenhuma detetada"));
+        .map((voice) => voice.name))];
+      setVoiceNotice("Vozes pt-PT expostas pelo Safari: " + (availablePortuguese.length ? availablePortuguese.join(", ") : "nenhuma") +
+        (preferred ? " · Joaquim selecionável" : " · Joaquim não exposto; será usada a voz predefinida do iPhone"));
     };
     loadVoice();
     window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
@@ -115,7 +114,7 @@ export default function JarvisPage() {
     setSpeaking(false);
     setVoiceNotice(preferred
       ? "A iniciar leitura com " + preferred.name + "…"
-      : "A iniciar leitura com a voz predefinida do iPhone…");
+      : "A iniciar leitura com a voz predefinida do iPhone (sem substituir a escolha das Definições)…");
     utterance.onstart = () => {
       setSpeaking(true);
       setVoiceNotice("ALEX está a ler · " + (preferred?.name || "voz predefinida"));
