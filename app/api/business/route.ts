@@ -4,7 +4,8 @@ import { getGoogleSession } from "@/lib/google-auth";
 import { getTodoistSession } from "@/lib/todoist-auth";
 import { callCloudflareAi } from "@/lib/cloudflare-ai";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { emptyBusinessState, readBusinessState, saveBusinessState, validateProductDraft } from "@/lib/business-manager";
+import { readBusinessState, saveBusinessState, validateProductDraft } from "@/lib/business-manager";
+import { validateBusinessIdea } from "@/lib/business-manager-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,10 +42,7 @@ export async function POST(request: NextRequest) {
     const state = await readBusinessState(owner);
 
     if (body.action === "generate-plan") {
-      const idea = typeof body.idea === "string" ? body.idea.trim() : state.idea;
-      if (idea.length < 10 || idea.length > 500) {
-        return NextResponse.json({ error: "A ideia deve ter entre 10 e 500 caracteres." }, { status: 400 });
-      }
+      const idea = validateBusinessIdea(typeof body.idea === "string" ? body.idea : state.idea);
       const system = [
         "És o diretor de estratégia do ALEX Business Manager.",
         "Responde exclusivamente em português de Portugal, com linguagem prática e concreta.",
@@ -77,8 +75,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === "update-idea") {
-      const idea = typeof body.idea === "string" ? body.idea.trim() : "";
-      if (idea.length < 10 || idea.length > 500) return NextResponse.json({ error: "A ideia deve ter entre 10 e 500 caracteres." }, { status: 400 });
+      const idea = validateBusinessIdea(body.idea);
       const next = await saveBusinessState(owner, { ...state, idea });
       return NextResponse.json({ state: next, message: "Ideia guardada." }, { headers: { "Cache-Control": "no-store" } });
     }
