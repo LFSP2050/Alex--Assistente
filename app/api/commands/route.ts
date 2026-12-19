@@ -6,6 +6,7 @@ import { getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSessi
 import { getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
+import { readBusinessState } from "@/lib/business-manager";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +42,31 @@ export async function POST(request: NextRequest) {
 
     const command = resolveSafeCommand(body.command);
     const plan = createExecutionPlan(body.command);
+    if (plan.capability === "business.read") {
+      const normalized = body.command.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+      if (/\\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\\b/.test(normalized)) {
+        return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar o teu negócio. Nenhuma alteração foi executada.", policy: "read_only" }, { status: 400 });
+      }
+      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      const todoist = await getTodoistSessionOrPersistent(request);
+      const owner = google?.email || todoist?.owner_email || null;
+      if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
+      const state = await readBusinessState(owner);
+      return NextResponse.json({
+        status: "completed",
+        executed: true,
+        intent: "business",
+        business: {
+          idea: state.idea,
+          plan: state.plan,
+          planUpdatedAt: state.planUpdatedAt,
+          products: state.products.slice(0, 50).map(product => ({ title: product.title, description: product.description, status: product.status, createdAt: product.createdAt })),
+          totalProducts: state.products.length,
+          updatedAt: state.updatedAt,
+        },
+        policy: "read_only",
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (plan.capability === "metricool.read") {
       const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
