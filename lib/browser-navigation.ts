@@ -1,36 +1,10 @@
 import { launch } from "@cloudflare/playwright";
+import { isPublicHttpUrl } from "./public-url.ts";
 
 export type BrowserBinding = Parameters<typeof launch>[0];
 
 const MAX_TEXT_LENGTH = 24_000;
 const NAVIGATION_TIMEOUT_MS = 20_000;
-
-export function isPublicHttpUrl(raw: string): URL | null {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    if (url.username || url.password) return null;
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (
-      host === "localhost" ||
-      host.endsWith(".localhost") ||
-      host.endsWith(".local") ||
-      host === "metadata.google.internal" ||
-      host === "metadata" ||
-      host === "0.0.0.0" ||
-      host === "::" ||
-      host === "::1" ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    ) return null;
-    return url;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Read-only public-web navigation through Cloudflare Browser Run.
