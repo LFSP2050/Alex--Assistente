@@ -46,6 +46,13 @@ function eventDate(event:CalendarEvent){
 
 function formatCommandReply(data:any):string{
   if(typeof data.message==="string")return data.message;
+  if(data.business){
+    const business=data.business;
+    const details=["ALEX Business Manager:", "Ideia: "+(business.idea||"Não definida"), "Plano: "+(business.plan?"Disponível":"Ainda não criado"), "Produtos guardados: "+String(business.totalProducts??0)];
+    if(business.plan)details.push("\nPlano atual:\n"+String(business.plan).slice(0,6000));
+    if(Array.isArray(business.products)&&business.products.length)details.push("\nProdutos:\n"+business.products.map((item:any)=>"• "+String(item.title||"Sem título")+" — "+String(item.status||"rascunho")).join("\n"));
+    return details.join("\n");
+  }
   if(data.brand||Array.isArray(data.posts)){
     const networks=Array.isArray(data.brand?.networks)?data.brand.networks.join(", "):"Não identificadas";
     const details=["Metricool:", "Marca: "+(data.brand?.name||"Não encontrada"), "Redes ligadas: "+networks];
