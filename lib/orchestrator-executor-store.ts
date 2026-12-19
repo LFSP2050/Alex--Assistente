@@ -56,6 +56,7 @@ export async function saveExecutionJob(
   expectedVersion: number,
 ): Promise<{ job: ExecutionJob; version: number }> {
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new Error("Invalid execution job version.");
+  if (!/^[a-f0-9]{64}$/.test(job.idempotencyKey)) throw new Error("Invalid stored execution idempotency digest.");
   const key = PREFIX + ownerDigest(job.ownerId) + ":" + job.idempotencyKey;
   const saved = await store.compareAndSwap(key, expectedVersion, JSON.stringify({ sealed: seal(job) }));
   if (!saved) throw new Error("Execution job changed concurrently; reload it before retrying.");
