@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSession, getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { createOrLoadExecutionJob, saveExecutionJob } from "@/lib/orchestrator-executor-store";
-import { startNextExecutionStep, completeExecutionStep, failExecutionStep, recordExecutionResult, type ExecutionJob } from "@/lib/orchestrator-executor";
+import { startNextExecutionStep, completeExecutionStep, failExecutionStep, recordExecutionResult, commandForExecutionStep, type ExecutionJob } from "@/lib/orchestrator-executor";
 import { POST as dispatchCommand } from "@/app/api/commands/route";
 
 export const runtime = "nodejs";
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
   try {
     while (job.steps.some(step => step.status === "pending")) {
       const next = job.steps.find(step => step.status === "pending")!;
-      const command = COMMANDS[next.intent];
+      const command = commandForExecutionStep(next.intent, body.goal);
       if (!command || next.action !== "read" || next.requiresUserConfirmation) {
         job = {
           ...job,
