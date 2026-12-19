@@ -137,8 +137,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         status: "not_enabled",
         executed: false,
-        message: "Ainda não existe um executor ativo para este pedido. Estão disponíveis consultas de agenda e tarefas, ajuda, agentes e estado do sistema. Nenhuma ação foi executada.",
-        availableCommands: ["ajuda", "agentes", "estado do sistema", "consulta a minha agenda", "mostra as minhas tarefas"],
+        message: "Ainda não existe um executor ativo para este pedido. Estão disponíveis consultas de agenda, tarefas, Metricool e Business Manager, ajuda, agentes e estado do sistema. Nenhuma ação foi executada.",
+        availableCommands: ["ajuda", "agentes", "estado do sistema", "consulta a minha agenda", "mostra as minhas tarefas", "mostra o estado da Metricool", "mostra o meu negócio"],
         policy: "read_only"
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
