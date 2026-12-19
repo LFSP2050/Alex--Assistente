@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Escreve uma mensagem para o ALEX." }, { status: 400 });
     }
 
-    // Server-side compatibility path for older cached Safari clients that still POST URLs to /api/chat.
+    // [deploy-isolated-metricool] Server-side compatibility path for cached Safari clients posting URLs to /api/chat.
     const chatUrlMessage = [...safe].reverse().find((item: any) => item.role === "user")?.content || "";
     const urlMatch = chatUrlMessage.match(/https?:[^\s<>"']+/i);
     const publicUrl = urlMatch?.[0].replace(/[),.;!?]+$/, "");
