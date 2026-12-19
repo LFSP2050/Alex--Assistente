@@ -7,6 +7,7 @@ import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
+import { createBrowserReadRequest } from "./lib/browser-read-request.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -122,11 +123,7 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
   const match = last.content.match(/https?:[^\s<>"']+/i);
   if (!match) return null;
   const url = match[0].replace(/[),.;!?]+$/, "");
-  const readRequest = new Request(new URL("/api/browser/read", request.url), {
-    method: "POST",
-    headers: request.headers,
-    body: JSON.stringify({ url }),
-  });
+  const readRequest = createBrowserReadRequest(request, url);
   const result = await handleBrowserRead(readRequest, env);
   if (!result.ok) return result;
   const page = await result.json() as any;
