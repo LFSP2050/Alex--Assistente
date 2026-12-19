@@ -3,6 +3,7 @@ export type CapabilityId =
   | "research.search"
   | "calendar.read"
   | "todoist.read"
+  | "metricool.read"
   | "agents.list"
   | "system.status"
   | "help.show";
