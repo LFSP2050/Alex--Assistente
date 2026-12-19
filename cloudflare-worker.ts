@@ -4,6 +4,9 @@ import { configureD1PrivateStore } from "./lib/d1-runtime.ts";
 import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
+import { NextRequest, NextResponse } from "next/server";
+import { getGoogleSession } from "./lib/google-auth.ts";
+import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -12,7 +15,80 @@ type WorkerEnv = {
   ALEX_APP_URL?: string;
   CLOUDFLARE_AI_ENABLED?: string;
   CLOUDFLARE_AI_MODEL?: string;
+  BROWSER?: BrowserBinding;
 };
+
+const browserRate = new Map<string, { count: number; resetAt: number }>();
+
+async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+async function handleBrowserRead(request: Request, env: WorkerEnv) {
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(request.url).origin) {
+    return NextResponse.json({ error: "Pedido de origem não autorizado." }, { status: 403 });
+  }
+  if (request.method !== "POST") {
+    return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
+  }
+  let session;
+  try { session = getGoogleSession(new NextRequest(request.clone())); } catch { session = null; }
+  if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
+  if (!env.BROWSER) return NextResponse.json({ error: "Browser Run não está disponível nesta publicação." }, { status: 503 });
+
+  const now = Date.now();
+  const bucket = browserRate.get(session.sub);
+  const current = !bucket || bucket.resetAt <= now ? { count: 0, resetAt: now + 60_000 } : bucket;
+  current.count += 1;
+  browserRate.set(session.sub, current);
+  if (current.count > 5) return NextResponse.json({ error: "Limite de 5 navegações por minuto atingido." }, { status: 429, headers: { "Retry-After": String(Math.ceil((current.resetAt - now) / 1000)) } });
+
+  try {
+    const contentType = request.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().startsWith("application/json")) {
+      return NextResponse.json({ error: "O pedido tem de ser JSON." }, { status: 415 });
+    }
+    const rawBody = await readLimitedBody(request, 4096);
+    if (rawBody === null) {
+      return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
+    }
+    let body: { url?: unknown };
+    try { body = JSON.parse(rawBody) as { url?: unknown }; }
+    catch { return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 }); }
+    if (typeof body.url !== "string" || body.url.length > 2048) return NextResponse.json({ error: "Indica um URL válido." }, { status: 400 });
+    const result = await readPublicPage(env.BROWSER, body.url);
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Falha na navegação."; 
+    const status = /URL inválido|não público/.test(message) ? 400 : /time limit|429|quota/i.test(message) ? 429 : 502;
+    return NextResponse.json({ error: message.slice(0, 500) }, { status, headers: { "Cache-Control": "no-store" } });
+  }
+}
 
 function configureRuntime(env: WorkerEnv) {
   if (!env.ALEX_DB) throw new Error("ALEX_DB binding is required; refusing to serve requests without persistent storage.");
@@ -27,6 +103,8 @@ function configureRuntime(env: WorkerEnv) {
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: any) {
     configureRuntime(env);
+    const pathname = new URL(request.url).pathname;
+    if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
     return handler.fetch(request, env, ctx);
   },
 
