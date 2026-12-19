@@ -25,3 +25,12 @@ Cloudflare Workers Free includes 10 minutes of Browser Run time per day. Usage i
 
 ## Deployment
 This branch is isolated. The change must pass CI and be reviewed before any staging deployment. It does not change `main` or Vercel Production.
+
+
+## ALEX chat integration
+
+- When the user explicitly asks to open, read, inspect, summarize, or analyze a public URL, the chat interface detects the URL and sends it to `POST /api/browser/read` on the same origin.
+- The response is shown in the conversation with page title, final URL, HTTP status, visible text, and up to 12 extracted links.
+- Requests without an explicit HTTP(S) URL continue through the existing ALEX command and model routing.
+- This phase remains read-only. The browser does not click links, submit forms, sign in to third-party sites, download, upload, purchase, post, or modify external accounts.
+- The route requires the authenticated Google owner session. A missing session or exhausted free quota fails closed; no paid provider fallback is attempted.
