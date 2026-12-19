@@ -5,7 +5,7 @@ import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession, getGoogleSessionOrPersistent, getPersistentGoogleSession } from "./lib/google-auth.ts";
+import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 
 type WorkerEnv = {
@@ -56,27 +56,13 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (request.method !== "POST") {
     return NextResponse.json({ error: "Método não permitido." }, { status: 405, headers: { Allow: "POST" } });
   }
-  // The installation has one configured Google owner. Require same-origin POST above;
-  // use the browser cookie when present, but allow the encrypted, owner-validated D1
-  // session when an embedded iOS browser omits the HttpOnly cookie on the API request.
-  // An invalid supplied cookie never falls back to another session. [deploy-isolated-metricool]
+  // Require the owner cookie and match it to the encrypted D1 session; D1 alone is never authentication.
   const authRequest = new NextRequest(request.clone());
-  const suppliedCookie = authRequest.cookies.get("alex_google_session")?.value;
   let session;
   try {
-    if (suppliedCookie) {
-      const browserSession = getGoogleSession(authRequest);
-      if (!browserSession) {
-        return NextResponse.json({ error: "O cookie de sessão Google existe, mas é inválido. A navegação foi bloqueada." }, {
-          status: 401, headers: { "Cache-Control": "no-store" },
-        });
-      }
-      session = await getGoogleSessionOrPersistent(authRequest);
-    } else {
-      session = await getPersistentGoogleSession();
-    }
+    session = await getGoogleSessionOrPersistent(authRequest);
   } catch {
-    return NextResponse.json({ error: "Não foi possível consultar a sessão Google encriptada no armazenamento privado D1." }, {
+    return NextResponse.json({ error: "Não foi possível validar a sessão Google e o armazenamento privado D1." }, {
       status: 503, headers: { "Cache-Control": "no-store" },
     });
   }
