@@ -21,6 +21,7 @@ export default function JarvisPage() {
   const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
@@ -84,32 +85,44 @@ export default function JarvisPage() {
 
   function speak(text: string, force = false) {
     if ((!voiceEnabled && !force) || !("speechSynthesis" in window) || !text.trim()) {
+      setSpeaking(false);
       setVoiceNotice("A leitura de voz não está disponível neste navegador.");
       return;
     }
     const synth = window.speechSynthesis;
     synth.cancel();
-    synth.resume();
     const utterance = new SpeechSynthesisUtterance(text.trim());
+    utteranceRef.current = utterance;
     utterance.lang = "pt-PT";
-    utterance.rate = 0.92;
+    utterance.rate = 0.88;
     utterance.pitch = 1;
     const availableVoices = synth.getVoices();
     const preferred = availableVoices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
       || availableVoices.find((voice) => voice.lang.toLowerCase().startsWith("pt"))
       || portugueseVoice;
     if (preferred) utterance.voice = preferred;
-    utterance.onstart = () => { setSpeaking(true); setVoiceNotice("ALEX está a ler a última resposta…"); };
-    utterance.onend = () => { setSpeaking(false); setVoiceNotice("Leitura concluída."); };
+    setSpeaking(false);
+    setVoiceNotice(preferred
+      ? "A iniciar leitura com " + preferred.name + "…"
+      : "A iniciar leitura com a voz predefinida do iPhone…");
+    utterance.onstart = () => {
+      setSpeaking(true);
+      setVoiceNotice("ALEX está a ler · " + (preferred?.name || "voz predefinida"));
+    };
+    utterance.onend = () => {
+      setSpeaking(false);
+      setVoiceNotice("Leitura concluída.");
+      utteranceRef.current = null;
+    };
     utterance.onerror = (event) => {
       setSpeaking(false);
-      setVoiceNotice("O iPhone não iniciou a voz (" + String(event.error || "erro") + "). Toca novamente e confirma o volume e a saída de áudio.");
+      setVoiceNotice("Falha de áudio do navegador: " + String(event.error || "erro desconhecido") + ". A síntese foi chamada, mas não reproduziu.");
+      utteranceRef.current = null;
     };
+    synth.resume();
     synth.speak(utterance);
     synth.resume();
-  }
-
-  async function runSafeCommand(command: string) {
+  }  async function runSafeCommand(command: string) {
     if (busy) return;
     const next = [...messages, { role: "user" as const, content: command }];
     setMessages(next); setBusy(true); setError("");
