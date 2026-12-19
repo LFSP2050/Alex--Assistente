@@ -22,6 +22,7 @@ export function classifyIntent(text: string): OrchestratorIntent {
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
+  if (/\b(metricool|redes sociais|publicacoes agendadas|posts agendados|planeador de redes)\b/.test(value)) return "metricool";
   if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
   if (/\b(tarefas|todoist|lista de tarefas|minhas tarefas|to-do)\b/.test(value)) return "tasks";
   if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
@@ -32,7 +33,8 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
   research: { capability: "research.search", agent: "Firecrawl", authentication: "account_required", metered: true, policy: "read_only" },
   calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
-  tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },\n  metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
+  tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
+  metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
