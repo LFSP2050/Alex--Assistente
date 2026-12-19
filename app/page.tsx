@@ -5,7 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
-import { createExecutionPlan, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
+import { createExecutionPlan, parseCalendarEventCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -223,6 +223,25 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const calendarDraft=parseCalendarEventCommand(text);
+      if(calendarDraft){
+        const confirmationToken=await prepareConfirmedAction("calendar.create",calendarDraft);
+        if(!confirmationToken){
+          setMessages([...next,{role:"assistant",content:"Criação cancelada. Não foi criado nenhum evento."}]);
+          return;
+        }
+        const eventResponse=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...calendarDraft,confirmationToken})});
+        const eventData=await eventResponse.json();
+        if(!eventResponse.ok)throw new Error(eventData.error||"Não foi possível criar o evento no Google Calendar.");
+        const savedEvent=eventData.event||{};
+        const startValue=savedEvent.start?.dateTime||calendarDraft.start;
+        const endValue=savedEvent.end?.dateTime||calendarDraft.end;
+        const startLabel=new Date(startValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
+        const endLabel=new Date(endValue).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"});
+        setMessages([...next,{role:"assistant",content:"Evento criado no Google Calendar: "+String(savedEvent.summary||calendarDraft.summary)+"\\nInício: "+startLabel+"\\nFim: "+endLabel}]);
+        await loadCalendar();
+        return;
+      }
       const todoistDraft=parseTodoistTaskCommand(text);
       if(todoistDraft){
         const confirmationToken=await prepareConfirmedAction("todoist.create",todoistDraft);
