@@ -217,8 +217,10 @@ jobs:
           const pushResponse = await fetch(base + "/api/push/key");
           const push = await pushResponse.json();
           if (!pushResponse.ok || typeof push.publicKey !== "string" || push.publicKey.length < 80) throw new Error("Live Web Push public key is missing.");
-          const browserUnauthenticated = await fetch(base + "/api/browser/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com" }) });
-          if (browserUnauthenticated.status !== 403) throw new Error("Browser navigation endpoint did not reject a request without a same-origin owner session.");
+          const browserUnauthenticated = await fetch(base + "/api/browser/read", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com" }) });
+          if (browserUnauthenticated.status !== 401) throw new Error("Browser navigation endpoint did not reject a same-origin request without an owner session.");
+          const chatUnauthenticated = await fetch(base + "/api/chat", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "https://example.com" }] }) });
+          if (chatUnauthenticated.status !== 401) throw new Error("Chat URL navigation did not reject a same-origin request without an owner session.");
           const todoistResponse = await fetch(base + "/oauth/client-metadata.json");
           const todoist = await todoistResponse.json();
           if (!todoistResponse.ok || todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
