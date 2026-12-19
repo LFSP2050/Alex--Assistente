@@ -118,3 +118,62 @@ jobs:
           }
           console.log("Main chat dispatcher source and three live read-only commands passed.");
           NODE
+
+      - name: Verify live Google and Todoist OAuth endpoints without granting access
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        env:
+          ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
+        run: |
+          node <<'NODE'
+          const base = process.env.ALEX_APP_URL;
+          const timeout = AbortSignal.timeout(15000);
+          const googleStart = await fetch(base + "/api/auth/google", { redirect: "manual", signal: timeout });
+          if (![302, 303, 307, 308].includes(googleStart.status)) {
+            const body = await googleStart.text();
+            throw new Error("Google OAuth start did not redirect: HTTP " + googleStart.status + " " + body.slice(0, 300));
+          }
+          const googleLocation = googleStart.headers.get("location");
+          if (!googleLocation) throw new Error("Google OAuth redirect Location is missing.");
+          const googleUrl = new URL(googleLocation);
+          const callback = base + "/api/auth/callback/google";
+          if (googleUrl.hostname !== "accounts.google.com" ||
+              googleUrl.searchParams.get("redirect_uri") !== callback ||
+              !googleUrl.searchParams.get("client_id") ||
+              googleUrl.searchParams.get("response_type") !== "code" ||
+              googleUrl.searchParams.get("code_challenge_method") !== "S256") {
+            throw new Error("Google OAuth client, callback or PKCE parameters are invalid.");
+          }
+          const googleProvider = await fetch(googleUrl, { redirect: "follow", signal: timeout });
+          const googleBody = await googleProvider.text();
+          if (!googleProvider.ok || !googleProvider.url.startsWith("https://accounts.google.com/") ||
+              /redirect_uri_mismatch|invalid_client|Error 400/i.test(googleBody)) {
+            throw new Error("Google rejected the configured OAuth client/callback (HTTP " + googleProvider.status + ").");
+          }
+          console.log("Google OAuth start and provider callback acceptance passed; no account was selected and no consent was granted.");
+
+          const metadataResponse = await fetch(base + "/oauth/client-metadata.json", { signal: timeout });
+          if (!metadataResponse.ok) throw new Error("Todoist OAuth metadata returned HTTP " + metadataResponse.status);
+          const metadata = await metadataResponse.json();
+          if (metadata.client_id !== base + "/oauth/client-metadata.json" ||
+              metadata.redirect_uris?.[0] !== base + "/api/auth/callback/todoist" ||
+              metadata.token_endpoint_auth_method !== "none" ||
+              !metadata.grant_types?.includes("authorization_code")) {
+            throw new Error("Todoist OAuth metadata does not match the deployed Worker origin.");
+          }
+          const todoistUrl = new URL("https://app.todoist.com/oauth/authorize");
+          todoistUrl.search = new URLSearchParams({
+            client_id: metadata.client_id,
+            scope: metadata.scope || "data:read_write",
+            state: "alex-staging-oauth-smoke-test",
+            response_type: "code",
+            redirect_uri: metadata.redirect_uris[0],
+            code_challenge: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            code_challenge_method: "S256"
+          }).toString();
+          const todoistProvider = await fetch(todoistUrl, { redirect: "manual", signal: timeout });
+          const todoistBody = await todoistProvider.text();
+          if (todoistProvider.status >= 400 || /invalid_client|redirect_uri_mismatch|invalid redirect_uri/i.test(todoistBody)) {
+            throw new Error("Todoist rejected the published OAuth client metadata/callback (HTTP " + todoistProvider.status + ").");
+          }
+          console.log("Todoist OAuth metadata and provider authorization endpoint passed; no account was selected and no consent was granted.");
+          NODE
