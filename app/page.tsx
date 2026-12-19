@@ -220,6 +220,7 @@ export default function Home(){
       {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA"].map((x,i)=>
         <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
+      <a className="nav" href="/business">€　Business Manager</a>
       <a className="nav" href="#historico">≡　Histórico</a>
     </aside>
     <section className="content">
