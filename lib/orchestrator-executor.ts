@@ -123,6 +123,7 @@ export function recordExecutionResult(job: ExecutionJob, stepId: string, intent:
   if (job.status !== "running" || !job.steps.some(step => step.id === stepId && step.status === "running")) {
     throw new Error("Execution result does not belong to a running step.");
   }
+  if ((job.results ?? []).some(item => item.stepId === stepId)) throw new Error("Execution result already exists for this step.");
   const safe = sanitizeResult(result);
   let serialized = JSON.stringify(safe);
   if (Buffer.byteLength(serialized, "utf8") > MAX_RESULT_BYTES) {
