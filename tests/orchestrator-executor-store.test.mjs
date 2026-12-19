@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
 import { createD1PrivateStore } from "../lib/d1-private-store.ts";
-import { completeExecutionStep, createExecutionJob, startNextExecutionStep } from "../lib/orchestrator-executor.ts";
+import { completeExecutionStep, createExecutionJob, recordExecutionResult, startNextExecutionStep } from "../lib/orchestrator-executor.ts";
 import { createOrLoadExecutionJob, readExecutionJob, saveExecutionJob } from "../lib/orchestrator-executor-store.ts";
 
 function fakeD1() {
@@ -66,4 +66,19 @@ test("same idempotency key cannot silently represent a different plan", async ()
     () => createOrLoadExecutionJob(store, createAgentPlan("Consulta tarefas no Todoist"), "owner-a", "same-key"),
     /different execution plan/,
   );
+});
+
+test("completed job replay returns the persisted read result without re-execution", async () => {
+  const store = createD1PrivateStore(fakeD1());
+  const plan = createAgentPlan("Consulta a minha agenda");
+  const created = await createOrLoadExecutionJob(store, plan, "owner-replay", "request-replay");
+  let job = startNextExecutionStep(created.job);
+  job = recordExecutionResult(job, "step-1", "calendar", { status: "completed", events: [{ summary: "Evento de teste" }] });
+  job = completeExecutionStep(job, "step-1");
+  await saveExecutionJob(store, job, created.version);
+  const replay = await createOrLoadExecutionJob(store, plan, "owner-replay", "request-replay");
+  assert.equal(replay.created, false);
+  assert.equal(replay.job.status, "completed");
+  assert.equal(replay.job.results.length, 1);
+  assert.equal(replay.job.results[0].result.events[0].summary, "Evento de teste");
 });
