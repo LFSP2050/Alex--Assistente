@@ -116,6 +116,12 @@ export function getGoogleSession(request: NextRequest) {
   return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
 }
 
+/** Resolve the canonical owner session. Cloudflare D1 is authoritative: a missing or revoked durable session must never fall back to a stale cookie. */
+export async function getGoogleSessionOrPersistent(request: NextRequest): Promise<GoogleSession | null> {
+  if (getD1PrivateStore()) return getPersistentGoogleSession();
+  return getGoogleSession(request) ?? await getPersistentGoogleSession();
+}
+
 export async function getValidGoogleSession(session: GoogleSession, signal?: AbortSignal): Promise<GoogleSession> {
   if (session.expires_at > Date.now() + 60_000) return session;
   const clientId = googleClientId();
