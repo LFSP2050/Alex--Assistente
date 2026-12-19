@@ -142,18 +142,37 @@ export async function getValidGoogleSession(session: GoogleSession, signal?: Abo
 }
 
 export async function googleCalendarRequest(session: GoogleSession, path: string, init?: RequestInit) {
-  const valid = await getValidGoogleSession(session, init?.signal ?? undefined);
-  // Persist refreshed credentials before using them so scheduled Cloudflare
-  // requests do not depend on a browser receiving the replacement cookie.
-  if (valid !== session) await savePersistentGoogleSession(valid);
+  const d1 = getD1PrivateStore();
+  // On Cloudflare, prefer the latest durable session over a potentially stale
+  // browser cookie. This prevents parallel requests from refreshing an old token.
+  const storedBefore = d1 ? await getPersistentGoogleSessionSnapshot() : null;
+  const source = storedBefore?.session ?? session;
+  const valid = await getValidGoogleSession(source, init?.signal ?? undefined);
+  // Persist refreshes with D1 compare-and-swap. If another isolate won the
+  // refresh race, use its verified durable session rather than overwrite it.
+  let effective = valid;
+  if (valid !== source) {
+    if (d1 && storedBefore) {
+      const saved = await savePersistentGoogleSession(valid, storedBefore.version);
+      if (!saved) {
+        const latest = await getPersistentGoogleSession();
+        if (!latest || latest.expires_at <= Date.now() + 60_000) {
+          throw new Error("A renovação Google entrou em conflito. Tenta novamente.");
+        }
+        effective = latest;
+      }
+    } else {
+      await savePersistentGoogleSession(valid);
+    }
+  }
   const response = await fetch("https://www.googleapis.com/calendar/v3" + path, {
     ...init,
-    headers: { ...(init?.headers || {}), Authorization: "Bearer " + valid.access_token, "Content-Type": "application/json" },
+    headers: { ...(init?.headers || {}), Authorization: "Bearer " + effective.access_token, "Content-Type": "application/json" },
     cache: "no-store",
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error?.message || "Erro ao comunicar com o Google Calendar.");
-  return { data, session: valid };
+  return { data, session: effective };
 }
 
 export { REDIRECT_URI };
@@ -174,15 +193,17 @@ function persistentGoogleSessionBlobPath() {
   return null;
 }
 
-export async function savePersistentGoogleSession(session: GoogleSession): Promise<boolean> {
+export async function savePersistentGoogleSession(session: GoogleSession, expectedVersion?: number): Promise<boolean> {
   const blobPath = persistentGoogleSessionBlobPath();
   if (!blobPath) return false;
   const d1 = getD1PrivateStore();
   const value = JSON.stringify({ status: "connected", sealed: seal(session), updatedAt: new Date().toISOString() } satisfies GoogleStoredSession);
   if (d1) {
+    if (expectedVersion !== undefined) return d1.compareAndSwap(blobPath, expectedVersion, value);
     await d1.write(blobPath, value);
     return true;
   }
+  if (expectedVersion !== undefined) throw new Error("Versioned Google session writes require D1.");
   await put(blobPath, value, {
     access: "private",
     addRandomSuffix: false,
@@ -190,6 +211,30 @@ export async function savePersistentGoogleSession(session: GoogleSession): Promi
     contentType: "application/json",
   });
   return true;
+}
+
+export async function getPersistentGoogleSessionSnapshot(): Promise<{ session: GoogleSession; version: number } | null> {
+  const blobPath = persistentGoogleSessionBlobPath();
+  const d1 = getD1PrivateStore();
+  if (!blobPath || !d1) return null;
+  const stored = await d1.read(blobPath);
+  if (!stored) return null;
+  let parsed: GoogleStoredSession;
+  try { parsed = JSON.parse(stored.value) as GoogleStoredSession; } catch { throw new Error("A sessão Google guardada em D1 está inválida."); }
+  if (parsed.status === "revoked") return null;
+  const session = decodePersistentSession<GoogleSession>(
+    stored.value,
+    value => unseal<GoogleSession>(value),
+    (value): value is GoogleSession => Boolean(
+      value && typeof value === "object" &&
+      typeof (value as GoogleSession).access_token === "string" &&
+      typeof (value as GoogleSession).refresh_token === "string" &&
+      Number.isFinite((value as GoogleSession).expires_at) &&
+      isAllowedOwnerEmail((value as GoogleSession).email) &&
+      typeof (value as GoogleSession).sub === "string"
+    ),
+  );
+  return { session, version: stored.version };
 }
 
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
