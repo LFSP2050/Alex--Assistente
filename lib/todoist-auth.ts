@@ -111,44 +111,51 @@ async function readPersistentState(): Promise<StateSnapshot | null> {
   if (d1) {
     const stored = await d1.read(BLOB);
     if (!stored) return null;
-    const raw = stored.value;
-    let parsed: any;
-    try { parsed = JSON.parse(raw); } catch { throw new Error("O estado persistente Todoist não contém JSON válido."); }
-    if (parsed?.version === 2 && (parsed.status === "connected" || parsed.status === "revoked") &&
-        Number.isSafeInteger(parsed.generation) && parsed.generation >= 1 && typeof parsed.updatedAt === "string") {
-      if (parsed.status === "connected" && (typeof parsed.sealed !== "string" || !validSession(unseal<TodoistSession>(parsed.sealed)))) {
-        throw new Error("A sessão persistente Todoist está inválida.");
-      }
-      return { state: parsed as TodoistState, etag: String(stored.version), legacy: false };
-    }
+    return decodeStoredState(stored.value, String(stored.version));
+  }
+  const result = await get(BLOB, { access: "private", useCache: false });
+  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const raw = await new Response(result.stream).text();
+  return decodeStoredState(raw, result.blob.etag);
+}
+
+/**
+ * A damaged or undecryptable Todoist record must not permanently block OAuth.
+ * Treat it as a revoked tombstone while retaining its CAS version. This keeps
+ * the old token unusable and allows a fresh, owner-authorized OAuth callback to
+ * replace the record atomically. No token material is returned or logged.
+ */
+function decodeStoredState(raw: string, etag: string): StateSnapshot {
+  let parsed: any;
+  try { parsed = JSON.parse(raw); } catch {
+    return invalidStoredState(etag);
+  }
+  if (parsed?.version === 2 && (parsed.status === "connected" || parsed.status === "revoked") &&
+      Number.isSafeInteger(parsed.generation) && parsed.generation >= 1 && typeof parsed.updatedAt === "string") {
+    if (parsed.status === "revoked") return { state: parsed as TodoistState, etag, legacy: false };
+    const session = typeof parsed.sealed === "string" ? unseal<TodoistSession>(parsed.sealed) : null;
+    if (validSession(session)) return { state: parsed as TodoistState, etag, legacy: false };
+    return invalidStoredState(etag, parsed.generation);
+  }
+  try {
     const legacy = decodePersistentSession<TodoistSession>(
       raw, value => unseal<TodoistSession>(value), validSession,
     );
     return {
       state: { version: 2, status: "connected", generation: 1, sealed: seal(legacy), updatedAt: new Date().toISOString() },
-      etag: String(stored.version),
+      etag,
       legacy: true,
     };
+  } catch {
+    return invalidStoredState(etag, Number.isSafeInteger(parsed?.generation) && parsed.generation >= 1 ? parsed.generation : 1);
   }
-  const result = await get(BLOB, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const raw = await new Response(result.stream).text();
-  let parsed: any;
-  try { parsed = JSON.parse(raw); } catch { throw new Error("O estado persistente Todoist não contém JSON válido."); }
-  if (parsed?.version === 2 && (parsed.status === "connected" || parsed.status === "revoked") &&
-      Number.isSafeInteger(parsed.generation) && parsed.generation >= 1 && typeof parsed.updatedAt === "string") {
-    if (parsed.status === "connected" && (typeof parsed.sealed !== "string" || !validSession(unseal<TodoistSession>(parsed.sealed)))) {
-      throw new Error("A sessão persistente Todoist está inválida.");
-    }
-    return { state: parsed as TodoistState, etag: result.blob.etag, legacy: false };
-  }
-  const legacy = decodePersistentSession<TodoistSession>(
-    raw, value => unseal<TodoistSession>(value), validSession,
-  );
+}
+
+function invalidStoredState(etag: string, generation = 1): StateSnapshot {
   return {
-    state: { version: 2, status: "connected", generation: 1, sealed: seal(legacy), updatedAt: new Date().toISOString() },
-    etag: result.blob.etag,
-    legacy: true,
+    state: { version: 2, status: "revoked", generation, updatedAt: new Date().toISOString() },
+    etag,
+    legacy: false,
   };
 }
 
