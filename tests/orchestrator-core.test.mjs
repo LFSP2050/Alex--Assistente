@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyIntent, createExecutionPlan, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
+import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
 
 test("routes known read-only capabilities through the allow-list", () => {
   const cases = [
@@ -112,4 +112,48 @@ test("Todoist priority labels map to the API's 1–4 scale with p1 highest", asy
   assert.match(route, /p2:\s*3/);
   assert.match(route, /p3:\s*2/);
   assert.match(route, /p4:\s*1/);
+});
+
+
+test("parses explicit Google Calendar event commands with timezone-qualified timestamps", () => {
+  assert.deepEqual(parseCalendarEventCommand(
+    "Cria evento: Consulta; início: 2026-12-20T10:00:00+00:00; fim: 2026-12-20T10:30:00+00:00"
+  ), {
+    summary: "Consulta",
+    start: "2026-12-20T10:00:00.000Z",
+    end: "2026-12-20T10:30:00.000Z",
+  });
+  assert.deepEqual(parseCalendarEventCommand(
+    "Adiciona um evento no Google Calendar: Dentista; inicio: 2026-12-21T11:00:00+01:00; fim: 2026-12-21T11:30:00+01:00"
+  ), {
+    summary: "Dentista",
+    start: "2026-12-21T10:00:00.000Z",
+    end: "2026-12-21T10:30:00.000Z",
+  });
+});
+
+test("ambiguous or malformed Calendar event commands never become write drafts", () => {
+  for (const message of [
+    "cria evento consulta amanhã às 10",
+    "cria evento: Consulta",
+    "cria evento: Consulta; início: 2026-12-20T10:00:00; fim: 2026-12-20T10:30:00",
+    "cria evento: Consulta; início: 2026-12-20T10:30:00Z; fim: 2026-12-20T10:00:00Z",
+    "cria evento: Consulta; início: 2026-12-20T10:00:00Z; início: 2026-12-20T10:05:00Z; fim: 2026-12-20T10:30:00Z",
+    "cria evento: Consulta; início: inválido; fim: 2026-12-20T10:30:00Z",
+    "cria evento: Consulta; início: 2026-12-20T10:00:00Z; fim: 2026-12-20T10:30:00Z; local: Santarém",
+    "cria evento: " + "x".repeat(201) + "; início: 2026-12-20T10:00:00Z; fim: 2026-12-20T10:30:00Z",
+  ]) {
+    assert.equal(parseCalendarEventCommand(message), null, message);
+  }
+  assert.equal(createExecutionPlan("cria evento: Consulta; início: 2026-12-20T10:00:00Z; fim: 2026-12-20T10:30:00Z").capability, "model.chat");
+});
+
+test("chat Calendar creation requires explicit confirmation before posting", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const parser = page.indexOf("parseCalendarEventCommand(text)");
+  const confirmation = page.indexOf('prepareConfirmedAction("calendar.create",calendarDraft)', parser);
+  const write = page.indexOf('fetch("/api/calendar"', confirmation);
+  assert.ok(parser >= 0 && confirmation > parser && write > confirmation);
+  assert.match(page, /Criação cancelada\\. Não foi criado nenhum evento\\./);
 });
