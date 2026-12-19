@@ -14,7 +14,7 @@ import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function dispatchWithAudit<T>(
+async function dispatchWithAudit<T extends Response>(
   owner: string | null,
   capabilityId: string,
   agent: string,
