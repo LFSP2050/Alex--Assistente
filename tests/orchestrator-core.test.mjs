@@ -8,7 +8,11 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["estado do sistema", "status", "system.status", "none", false],
     ["ajuda", "help", "help.show", "none", false],
     ["consulta a minha agenda", "calendar", "calendar.read", "google_required", false],
-    ["mostra as minhas tarefas", "tasks", "todoist.read", "account_required", false],\n    ["mostra o estado da Metricool", "metricool", "metricool.read", "google_required", false],\n    ["mostra publicações agendadas", "metricool", "metricool.read", "google_required", false],\n    ["mostra o estado da Metricool", "metricool", "metricool.read", "google_required", false],\n    ["mostra publicações agendadas", "metricool", "metricool.read", "google_required", false],
+    ["mostra as minhas tarefas", "tasks", "todoist.read", "account_required", false],
+    ["mostra o estado da Metricool", "metricool", "metricool.read", "google_required", false],
+    ["mostra publicações agendadas", "metricool", "metricool.read", "google_required", false],
+    ["mostra o estado da Metricool", "metricool", "metricool.read", "google_required", false],
+    ["mostra publicações agendadas", "metricool", "metricool.read", "google_required", false],
     ["abre o Todoist", "tasks", "todoist.read", "account_required", false],
     ["pesquisa energia solar", "research", "research.search", "account_required", true],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
@@ -44,5 +48,6 @@ test("unknown or potentially dangerous requests never become write capabilities"
 
 test("intent classification is accent-insensitive and case-insensitive", () => {
   assert.equal(classifyIntent("CONSULTA O CALENDÁRIO"), "calendar");
-  assert.equal(classifyIntent("PESQUISA na WEB sobre energia"), "research");\n  assert.equal(classifyIntent("MOSTRA AS PUBLICAÇÕES AGENDADAS"), "metricool");\n  assert.equal(classifyIntent("MOSTRA AS PUBLICAÇÕES AGENDADAS"), "metricool");
+  assert.equal(classifyIntent("PESQUISA na WEB sobre energia"), "research");
+  assert.equal(classifyIntent("MOSTRA AS PUBLICAÇÕES AGENDADAS"), "metricool");
 });
