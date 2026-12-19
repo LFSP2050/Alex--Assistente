@@ -1,10 +1,10 @@
-export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "agents" | "status" | "help";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "agents.list" | "system.status" | "help.show";
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "agents" | "status" | "help";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "agents.list" | "system.status" | "help.show";
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Core";
+  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
   policy: "read_only";
@@ -23,6 +23,7 @@ export function classifyIntent(text: string): OrchestratorIntent {
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
   if (/\b(metricool|redes sociais|publicacoes agendadas|posts agendados|planeador de redes)\b/.test(value)) return "metricool";
+  if (/\b(gestor de negocio|meu negocio|produtos digitais|rascunhos de produto|plano do negocio|estado do negocio)\b/.test(value)) return "business";
   if (/\b(pesquisa|pesquisar|procura|procurar|investiga|investigar|na internet|na web)\b/.test(value)) return "research";
   if (/\b(tarefas|todoist|lista de tarefas|minhas tarefas|to-do)\b/.test(value)) return "tasks";
   if (/\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(value)) return "calendar";
@@ -35,6 +36,7 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
   tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
   metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
+  business: { capability: "business.read", agent: "ALEX Business Manager", authentication: "account_required", metered: false, policy: "read_only" },
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
