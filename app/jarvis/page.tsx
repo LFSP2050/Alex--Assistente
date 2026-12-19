@@ -82,17 +82,17 @@ export default function JarvisPage() {
     }
   }
 
-  function speak(text: string) {
-    if (!voiceEnabled || !("speechSynthesis" in window)) return;
+  function speak(text: string, force = false) {
+    if ((!voiceEnabled && !force) || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "pt-PT";
     if (portugueseVoice) utterance.voice = portugueseVoice;
     utterance.rate = 1;
     utterance.pitch = 1;
-    utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    utterance.onstart = () => { setSpeaking(true); setVoiceNotice("ALEX está a ler a última resposta…"); };
+    utterance.onend = () => { setSpeaking(false); setVoiceNotice("Leitura concluída."); };
+    utterance.onerror = () => { setSpeaking(false); setVoiceNotice("Não foi possível reproduzir o áudio. Tenta novamente."); };
     window.speechSynthesis.speak(utterance);
   }
 
@@ -188,6 +188,9 @@ export default function JarvisPage() {
             </button>
             <button type="button" className={voiceEnabled ? "control-button secondary active-toggle" : "control-button secondary"} onClick={() => { setVoiceEnabled(!voiceEnabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }}>
               <span>◖</span> Voz {voiceEnabled ? "ativa" : "desativada"}
+            </button>
+            <button type="button" className="control-button secondary" onClick={() => { const latest = [...messages].reverse().find((message) => message.role === "assistant"); if (latest) { setVoiceEnabled(true); speak(latest.content, true); } }} disabled={!messages.some((message) => message.role === "assistant")}>
+              <span>🔊</span> Ouvir última resposta
             </button>
             <button type="button" className="control-button secondary" onClick={() => { setMessages([]); setError(""); window.speechSynthesis?.cancel(); }}>
               <span>↺</span> Limpar conversa
