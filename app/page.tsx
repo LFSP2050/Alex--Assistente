@@ -318,13 +318,28 @@ export default function Home(){
         return;
       }
       const plan=createExecutionPlan(text);
+      let planSummary="";
+      try{
+        const planningResponse=await fetch("/api/orchestrator/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text})});
+        const planningData=await planningResponse.json().catch(()=>({}));
+        if(planningResponse.ok&&Array.isArray(planningData.steps)){
+          const steps=planningData.steps as Array<{agent?:string;capability?:string;action?:string;reason?:string;requiresUserConfirmation?:boolean;dependsOn?:string[]}>;
+          planSummary="Plano ALEX ("+steps.length+" passo"+(steps.length===1?"":"s")+"):\n"+steps.map((step,index)=>(index+1)+". "+String(step.agent||"ALEX")+" — "+String(step.capability||"capacidade")+(step.action==="confirm"?" [requer confirmação]":step.action==="read"?" [leitura]":" [preparação]")+"\n   "+String(step.reason||"")).join("\n")+"\nPolítica: apenas capacidades autorizadas; escritas desativadas.";
+          if(steps.some(step=>step.requiresUserConfirmation)){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\nO pedido exige confirmação ou uma capacidade de execução que ainda não está ativada. Não executei nenhuma ação."}]);
+            return;
+          }
+        }
+      }catch{
+        // Planning is an enhancement; existing safe command handling remains available.
+      }
       const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","learning.read","agents.list","system.status","help.show"].includes(plan.capability);
       if(dispatchable){
         const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
         const commandData=await commandRes.json();
         if(!commandRes.ok)throw new Error(commandData.error||"Não foi possível executar a consulta.");
         if(commandData.status==="completed"){
-          const reply=formatCommandReply(commandData);
+          const reply=(planSummary?planSummary+"\n\n":"")+formatCommandReply(commandData);
           setMessages([...next,{role:"assistant",content:reply}]);
           return;
         }
@@ -332,7 +347,7 @@ export default function Home(){
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-      setMessages([...next,{role:"assistant",content:data.reply}]);
+      setMessages([...next,{role:"assistant",content:(planSummary?planSummary+"\n\n":"")+data.reply}]);
     }catch(err){setError(err instanceof Error?err.message:"Erro de ligação.");}
     finally{setBusy(false);}
   }
