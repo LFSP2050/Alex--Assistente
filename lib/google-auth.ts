@@ -3,6 +3,7 @@ import { del, get, put } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { decodePersistentSession } from "@/lib/persistent-session";
 import { getD1PrivateStore } from "./d1-runtime.ts";
+import { saveGoogleRefreshWithCas } from "./google-session-cas.ts";
 
 export type GoogleSession = {
   access_token: string;
@@ -158,14 +159,12 @@ export async function googleCalendarRequest(session: GoogleSession, path: string
   let effective = valid;
   if (valid !== source) {
     if (d1 && storedBefore) {
-      const saved = await savePersistentGoogleSession(valid, storedBefore.version);
-      if (!saved) {
-        const latest = await getPersistentGoogleSession();
-        if (!latest || latest.expires_at <= Date.now() + 60_000) {
-          throw new Error("A renovação Google entrou em conflito. Tenta novamente.");
-        }
-        effective = latest;
-      }
+      effective = await saveGoogleRefreshWithCas({
+        refreshed: valid,
+        expectedVersion: storedBefore.version,
+        save: savePersistentGoogleSession,
+        readLatest: getPersistentGoogleSession,
+      });
     } else {
       await savePersistentGoogleSession(valid);
     }
