@@ -126,11 +126,11 @@ export function recordExecutionResult(job: ExecutionJob, stepId: string, intent:
   if ((job.results ?? []).some(item => item.stepId === stepId)) throw new Error("Execution result already exists for this step.");
   const safe = sanitizeResult(result);
   let serialized = JSON.stringify(safe);
-  if (Buffer.byteLength(serialized, "utf8") > MAX_RESULT_BYTES) {
+  if (new TextEncoder().encode(serialized).byteLength > MAX_RESULT_BYTES) {
     serialized = JSON.stringify({ unavailable: true, reason: "result_too_large" });
   }
-  const existingBytes = Buffer.byteLength(JSON.stringify(job.results ?? []), "utf8");
-  if (existingBytes + Buffer.byteLength(serialized, "utf8") > MAX_TOTAL_RESULT_BYTES) {
+  const existingBytes = new TextEncoder().encode(JSON.stringify(job.results ?? [])).byteLength;
+  if (existingBytes + new TextEncoder().encode(serialized).byteLength > MAX_TOTAL_RESULT_BYTES) {
     serialized = JSON.stringify({ unavailable: true, reason: "job_result_limit" });
   }
   const stored = JSON.parse(serialized) as unknown;
