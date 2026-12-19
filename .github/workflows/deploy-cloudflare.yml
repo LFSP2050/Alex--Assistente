@@ -37,7 +37,7 @@ jobs:
       ALEX_ALLOWED_GOOGLE_EMAIL: ${{ secrets.ALEX_CLOUDFLARE_OWNER_EMAIL }}
       VAPID_PUBLIC_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY }}
       VAPID_PRIVATE_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY }}
-      VAPID_SUBJECT: ${{ secrets.ALEX_CLOUDFLARE_VAPID_SUBJECT }}
+      VAPID_SUBJECT: ${{ secrets.ALEX_CLOUDFLARE_VAPID_SUBJECT }}\n      OPENAI_ENABLED: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_ENABLED }}\n      OPENAI_API_KEY: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_API_KEY }}\n      OPENAI_MODEL: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_MODEL }}
     steps:
       - name: Checkout isolated prototype
         uses: actions/checkout@v4
@@ -169,7 +169,7 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "ALEX_ALLOWED_GOOGLE_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
-          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
+          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL", "OPENAI_ENABLED", "OPENAI_API_KEY", "OPENAI_MODEL"];
           const secrets = {};
           for (const key of required) {
             const value = process.env[key];
