@@ -145,8 +145,8 @@ jobs:
           }
           const otherResponse = await request("/api/learning", "local-different-owner");
           const other = await otherResponse.json().catch(() => ({}));
-          if (!otherResponse.ok || other.count !== 0 || other.events?.length !== 0) {
-            throw new Error("Learning memory owner isolation failed: HTTP " + otherResponse.status);
+          if (otherResponse.status !== 401) {
+            throw new Error("Learning memory rejected a different browser owner incorrectly: HTTP " + otherResponse.status);
           }
           console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
           NODE
