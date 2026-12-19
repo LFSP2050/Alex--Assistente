@@ -207,6 +207,56 @@ jobs:
               !unsafePlan.steps?.some(step => step.requiresUserConfirmation && step.action === "confirm")) {
             throw new Error("Write request was not safely gated by the planner.");
           }
+          const blockedKey = "blocked-write-smoke-001";
+          const blockedBody = {
+            goal: "Cria uma publicação na Metricool",
+            idempotencyKey: blockedKey
+          };
+          const blockedResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          const blocked = await blockedResponse.json().catch(() => ({}));
+          if (!blockedResponse.ok || blocked.status !== "blocked" || blocked.executed !== false ||
+              blocked.policy !== "read_only" || blocked.job?.steps?.[0]?.status !== "blocked" ||
+              blocked.results?.length) {
+            throw new Error("Executor must persist and block write requests before side effects: HTTP " +
+              blockedResponse.status + ", status=" + String(blocked.status || blocked.error || "unknown"));
+          }
+          const blockedReplayResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          const blockedReplay = await blockedReplayResponse.json().catch(() => ({}));
+          if (!blockedReplayResponse.ok || blockedReplay.replay !== true ||
+              blockedReplay.status !== "blocked" || blockedReplay.executed !== false ||
+              blockedReplay.job?.id !== blocked.job?.id) {
+            throw new Error("Executor replay must return the original blocked job without re-execution.");
+          }
+          const otherOwnerReplay = await request("/api/orchestrator/execute", "local-different-owner", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          if (otherOwnerReplay.status !== 401) {
+            throw new Error("Executor must isolate persisted jobs by owner: HTTP " + otherOwnerReplay.status);
+          }
+          const researchKey = "metered-research-smoke-001";
+          const researchResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              goal: "Pesquisa na web sobre ferramentas gratuitas",
+              idempotencyKey: researchKey
+            })
+          });
+          const research = await researchResponse.json().catch(() => ({}));
+          if (!researchResponse.ok || research.status !== "blocked" || research.executed !== false ||
+              research.job?.steps?.[0]?.status !== "blocked" || research.results?.length) {
+            throw new Error("Executor must block metered research before consuming provider quota.");
+          }
           const otherResponse = await request("/api/learning", "local-different-owner");
           const other = await otherResponse.json().catch(() => ({}));
           if (otherResponse.status !== 401) {
