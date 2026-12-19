@@ -5,6 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
+import { createExecutionPlan } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
@@ -41,6 +42,31 @@ function toLocalInput(value?:string){
 function eventDate(event:CalendarEvent){
   const value=event.start?.dateTime||event.start?.date;
   return value?new Date(value).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:event.start?.dateTime?"short":undefined}):"Data não indicada";
+}
+
+function formatCommandReply(data:any):string{
+  if(typeof data.message==="string")return data.message;
+  if(Array.isArray(data.events)||Array.isArray(data.tasks)){
+    const sections:string[]=[];
+    if(Array.isArray(data.events)){
+      sections.push("Agenda:");
+      sections.push(data.events.length?data.events.map((event:any)=>{
+        const start=event.start?new Date(event.start).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:String(event.start).includes("T")?"short":undefined}):"Data não indicada";
+        return "• "+(event.title||"(Sem título)")+" — "+start+(event.location?" — "+event.location:"");
+      }).join("\n"):"Não há eventos no período consultado.");
+    }
+    if(Array.isArray(data.tasks)){
+      sections.push("Tarefas:");
+      sections.push(data.tasks.length?data.tasks.map((task:any)=>{
+        const due=task.due?new Date(task.due).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:String(task.due).includes("T")?"short":undefined}):"Sem prazo";
+        return "• "+(task.content||"(Sem título)")+" — "+due;
+      }).join("\n"):"Não há tarefas devolvidas pelo Todoist.");
+    }
+    return sections.join("\n\n");
+  }
+  if(data.summary)return "Estado do ALEX:\n"+Object.entries(data.summary).map(([key,value])=>key+": "+String(value)).join("\n");
+  if(Array.isArray(data.agents))return "Agentes ALEX:\n"+data.agents.map((agent:any)=>"• "+agent.name+" — "+agent.implementation).join("\n");
+  return "Consulta concluída.";
 }
 
 export default function Home(){
@@ -179,6 +205,18 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const plan=createExecutionPlan(text);
+      const dispatchable=["calendar.read","todoist.read","agents.list","system.status","help.show"].includes(plan.capability);
+      if(dispatchable){
+        const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
+        const commandData=await commandRes.json();
+        if(!commandRes.ok)throw new Error(commandData.error||"Não foi possível executar a consulta.");
+        if(commandData.status==="completed"){
+          const reply=formatCommandReply(commandData);
+          setMessages([...next,{role:"assistant",content:reply}]);
+          return;
+        }
+      }
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
