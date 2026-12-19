@@ -1,0 +1,46 @@
+name: Validate ALEX Browser Navigation
+
+on:
+  pull_request:
+    branches:
+      - cloudflare/metricool-port
+    paths:
+      - "lib/browser-navigation.ts"
+      - "cloudflare-worker.ts"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - "lib/agents.ts"
+      - "tests/browser-navigation.test.mjs"
+      - ".github/workflows/browser-navigation.yml"
+  push:
+    branches:
+      - feature/browser-navigation-engine
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alex-browser-navigation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Synchronize dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build Next.js
+        run: npm run build
+      - name: Run application and browser navigation tests
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
+      - name: Audit high severity vulnerabilities
+        run: npm audit --audit-level=high
