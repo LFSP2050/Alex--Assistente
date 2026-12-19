@@ -103,3 +103,13 @@ test("chat task creation obtains explicit confirmation before posting to Todoist
   assert.ok(parser >= 0 && confirmation > parser && write > confirmation);
   assert.match(page, /Criação cancelada\. Não foi criada nenhuma tarefa\./);
 });
+
+
+test("Todoist priority labels map to the API's 1–4 scale with p1 highest", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/todoist/tasks/route.ts", import.meta.url), "utf8");
+  assert.match(route, /p1:\\s*4/);
+  assert.match(route, /p2:\\s*3/);
+  assert.match(route, /p3:\\s*2/);
+  assert.match(route, /p4:\\s*1/);
+});
