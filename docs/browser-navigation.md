@@ -34,3 +34,9 @@ This branch is isolated. The change must pass CI and be reviewed before any stag
 - Requests without an explicit HTTP(S) URL continue through the existing ALEX command and model routing.
 - This phase remains read-only. The browser does not click links, submit forms, sign in to third-party sites, download, upload, purchase, post, or modify external accounts.
 - The route requires the authenticated Google owner session. A missing session or exhausted free quota fails closed; no paid provider fallback is attempted.
+
+
+## Session resilience
+
+- Browser navigation accepts the current Google owner session cookie or the encrypted owner session persisted in the private EU D1 store. This avoids requiring a fresh sign-in solely because the browser cookie expired.
+- Portuguese chat routing recognizes both accented and unaccented read verbs, including `lê`, `ler`, `consulta`, `analisa`, and `pesquisa`, when an explicit URL is present.
