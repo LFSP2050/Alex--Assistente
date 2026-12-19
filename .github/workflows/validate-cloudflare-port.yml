@@ -280,7 +280,10 @@ jobs:
           const researchKey = "metered-research-smoke-001";
           const researchResponse = await request("/api/orchestrator/execute", owner, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              "cf-connecting-ip": "198.51.100.77"
+            },
             body: JSON.stringify({
               goal: "Pesquisa na web sobre ferramentas gratuitas",
               idempotencyKey: researchKey
