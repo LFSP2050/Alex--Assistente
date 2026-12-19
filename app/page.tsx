@@ -273,7 +273,7 @@ export default function Home(){
         const replyParts=["Tarefa atualizada no Todoist: "+String(updatedTask.content||todoistUpdateDraft.content||todoistUpdateDraft.currentContent)];
         if(todoistUpdateDraft.dueString)replyParts.push("Novo prazo: "+todoistUpdateDraft.dueString);
         if(todoistUpdateDraft.priority)replyParts.push("Prioridade: "+todoistUpdateDraft.priority.toUpperCase());
-        setMessages([...next,{role:"assistant",content:replyParts.join("\\n")}]);
+        setMessages([...next,{role:"assistant",content:replyParts.join("\n")}]);
         await loadTodoist();
         return;
       }
