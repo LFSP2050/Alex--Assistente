@@ -27,7 +27,11 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   const google = await getGoogleSessionOrPersistent(request);
-  // Unlike the Google helper, the Todoist persistent-session helper can fall back\n  // to a server-side token without proving browser ownership. Require the\n  // encrypted owner cookie before considering that integration authenticated.\n  const todoistBrowser = getTodoistSession(request);\n  const todoist = todoistBrowser ? await getTodoistSessionOrPersistent(request) : null;
+  // Unlike the Google helper, the Todoist persistent-session helper can fall back
+  // to a server-side token without proving browser ownership. Require the
+  // encrypted owner cookie before considering that integration authenticated.
+  const todoistBrowser = getTodoistSession(request);
+  const todoist = todoistBrowser ? await getTodoistSessionOrPersistent(request) : null;
   if (!google && !todoist) {
     return responseError("Liga uma conta Google ou Todoist autorizada ao ALEX para criar um plano.", 401);
   }
