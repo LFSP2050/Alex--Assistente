@@ -40,8 +40,8 @@ export async function POST(request: NextRequest) {
     const command = resolveSafeCommand(body.command);
     const plan = createExecutionPlan(body.command);
     if (plan.capability === "metricool.read") {
-      const normalized = body.command.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-      if (/\\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\\b/.test(normalized)) {
+      const normalized = body.command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
         return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma publicação foi criada ou agendada.", policy: "read_only" }, { status: 400 });
       }
       const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
@@ -58,11 +58,11 @@ export async function POST(request: NextRequest) {
         name: String(selected.label ?? selected.name ?? "Marca Metricool"),
         networks: normalizeMetricoolNetworks(selected),
       };
-      const wantsPosts = /\\b(publicacoes|posts|publicados|agendados|planeador)\\b/.test(normalized);
+      const wantsPosts = /\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized);
       if (!wantsPosts) {
         return NextResponse.json({ status: "completed", executed: true, connected: true, brand, brands: brands.map(item => ({ id: String(item.id ?? item.blogId ?? item.brandId ?? ""), name: String(item.label ?? item.name ?? "Marca Metricool") })), policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
       }
-      if (!/^\\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+      if (!/^\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
       const now = new Date();
       const from = now.toISOString();
       const to = new Date(now.getTime() + 30 * 86400000).toISOString();
