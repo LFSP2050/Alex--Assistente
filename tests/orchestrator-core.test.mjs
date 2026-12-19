@@ -120,15 +120,15 @@ test("parses explicit Google Calendar event commands with timezone-qualified tim
     "Cria evento: Consulta; início: 2026-12-20T10:00:00+00:00; fim: 2026-12-20T10:30:00+00:00"
   ), {
     summary: "Consulta",
-    start: "2026-12-20T10:00:00.000Z",
-    end: "2026-12-20T10:30:00.000Z",
+    start: "2026-12-20T10:00:00+00:00",
+    end: "2026-12-20T10:30:00+00:00",
   });
   assert.deepEqual(parseCalendarEventCommand(
     "Adiciona um evento no Google Calendar: Dentista; inicio: 2026-12-21T11:00:00+01:00; fim: 2026-12-21T11:30:00+01:00"
   ), {
     summary: "Dentista",
-    start: "2026-12-21T10:00:00.000Z",
-    end: "2026-12-21T10:30:00.000Z",
+    start: "2026-12-21T11:00:00+01:00",
+    end: "2026-12-21T11:30:00+01:00",
   });
 });
 
