@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/metricool-port' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-isolated-metricool]')))
+    if: github.ref == 'refs/heads/cloudflare/metricool-port' && ((github.event_name == 'workflow_dispatch' && github.event.inputs.confirm_deploy == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-isolated-metricool]')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
