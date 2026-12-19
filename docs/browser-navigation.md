@@ -40,3 +40,9 @@ This branch is isolated. The change must pass CI and be reviewed before any stag
 
 - Browser navigation requires the current Google owner session cookie and verifies it against the encrypted owner session persisted in the private EU D1 store. A stored token alone must never authenticate a request without the matching owner cookie.
 - Portuguese chat routing recognizes both accented and unaccented read verbs, including `lê`, `ler`, `consulta`, `analisa`, and `pesquisa`, when an explicit URL is present.
+
+
+## Security regression check — 19/12/2026
+
+- Browser Run requires the active owner Google cookie and validates it against the encrypted session in EU D1. A persisted token alone is never sufficient to authenticate a browser request.
+- Staging deployment requested after this security correction; production Vercel remains untouched.
