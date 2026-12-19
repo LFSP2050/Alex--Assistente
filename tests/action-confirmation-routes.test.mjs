@@ -52,7 +52,7 @@ const contracts = [
     handler: "export async function POST",
     action: "todoist.complete",
     owner: "session.owner_email.toLowerCase()",
-    write: "todoistRequest(session",
+    write: "await todoistRequest(",
   },
   {
     path: "../app/api/metricool/posts/route.ts",
