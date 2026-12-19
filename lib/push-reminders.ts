@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob";
 import { sendPushNotification } from "@/lib/push-notifications";
 import { reservePushReminderWithStore } from "@/lib/push-reminder-idempotency";
+import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 
 // The scheduler runs every 15 minutes; a 20-minute window tolerates jitter without missing a reminder.
 const WINDOW_MS = 20 * 60 * 1000;
@@ -74,8 +75,13 @@ function reminderCandidates(events: any[], tasks: any[], now: number) {
   return candidates;
 }
 
+export function isPushReminderRuntimeEnabled(hasD1Store: boolean, vercelEnv: string | undefined) {
+  return hasD1Store || vercelEnv === "production";
+}
+
 export async function sendDuePushReminders(events: any[], tasks: any[], now = Date.now()) {
-  if (process.env.VERCEL_ENV !== "production") return { considered: 0, delivered: 0 };
+  const d1Store = getD1PrivateStore();
+  if (!isPushReminderRuntimeEnabled(Boolean(d1Store), process.env.VERCEL_ENV)) return { considered: 0, delivered: 0 };
   const candidates = reminderCandidates(events, tasks, now);
   let delivered = 0;
 
@@ -84,7 +90,7 @@ export async function sendDuePushReminders(events: any[], tasks: any[], now = Da
     // Claims are permanent (at-most-once attempt); a failed delivery is not automatically retried.
     const claimed = await reservePushReminderWithStore(item.key, async (pathname, body, options) => {
       await put(pathname, body, options);
-    });
+    }, d1Store);
     if (!claimed) continue;
 
     const result = await sendPushNotification({ title: item.title, body: item.body, url: "/" });
