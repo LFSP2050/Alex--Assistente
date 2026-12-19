@@ -239,10 +239,8 @@ export default function Home(){
     try{
       const browserUrlMatch=text.match(/https?:\/\/[^\s<>"'`]+/i);
       const browserUrl=browserUrlMatch?.[0].replace(/[),.;!?]+$/,"");
-      // [deploy-isolated-metricool] Browser read routing uses real regex word boundaries and Unicode combining marks.
-      const normalizedBrowserText=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-PT");
-      const browserReadIntent=/\b(?:abrir|abre|consultar|consulta|ler|le|analisar|analisa|resumir|resume|visitar|visita|navegar|navega|verificar|verifica|extrair|recolher|pesquisar|pesquisa)\b/.test(normalizedBrowserText)||/\b(?:pagina|site|website|url|link)\b/.test(normalizedBrowserText);
-      if(browserUrl&&browserReadIntent){
+      // [deploy-isolated-metricool] Any explicit public URL is routed to Browser Run; never silently fall back to the chat model.
+      if(browserUrl){
         const browserResponse=await fetch("/api/browser/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:browserUrl})});
         const browserData=await browserResponse.json().catch(()=>({}));
         if(!browserResponse.ok)throw new Error(browserData.error||"Não foi possível consultar a página através do Browser Run.");
