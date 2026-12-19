@@ -48,17 +48,24 @@ test("chat UI requests a plan before dispatching a multi-domain command", async 
   assert.ok(planRequest < dispatcher, "planning must happen before command dispatch");
 });
 
-test("chat UI blocks multi-step and confirmation-required plans without partial execution", async () => {
+test("chat UI blocks confirmation-required plans and routes only read-only multi-step plans to the executor", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const gate = source.indexOf("steps.some(step=>step.requiresUserConfirmation)||steps.length>1");
-  const blockedReply = source.indexOf("não executei parcialmente nenhuma ação", gate);
-  const gateReturn = source.indexOf("return;", blockedReply);
+  const confirmationGate = source.indexOf("if(steps.some(step=>step.requiresUserConfirmation))");
+  const confirmationReturn = source.indexOf("return;", confirmationGate);
+  const multiStepGate = source.indexOf("if(steps.length>1)", confirmationReturn);
+  const nonReadGate = source.indexOf("if(steps.some(step=>step.action!==\\"read\\"))", multiStepGate);
+  const nonReadReturn = source.indexOf("return;", nonReadGate);
+  const executor = source.indexOf('fetch("/api/orchestrator/execute"', nonReadReturn);
   const dispatcher = source.indexOf('fetch("/api/commands"');
-  assert.notEqual(gate, -1, "multi-step or confirmation-required plans need a hard UI gate");
-  assert.notEqual(blockedReply, -1, "the user must be told that no partial action ran");
-  assert.ok(gateReturn > blockedReply && gateReturn < dispatcher,
-    "the UI must return before reaching the command dispatcher");
+  assert.notEqual(confirmationGate, -1, "confirmation-required plans need a hard UI gate");
+  assert.ok(confirmationReturn > confirmationGate && confirmationReturn < multiStepGate,
+    "confirmation-required plans must return before execution");
+  assert.notEqual(nonReadGate, -1, "multi-step plans must reject any non-read action");
+  assert.ok(nonReadReturn > nonReadGate && nonReadReturn < executor,
+    "non-read multi-step plans must return before the executor");
+  assert.notEqual(executor, -1, "multi-step read-only plans must use the sequential executor");
+  assert.ok(executor < dispatcher, "multi-step execution must not fall through to single-command dispatch");
 });
 
 test("chat UI fails closed when the central planner is unavailable", async () => {
