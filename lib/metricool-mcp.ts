@@ -212,7 +212,7 @@ export async function beginMetricoolOAuth(request: NextRequest, response: NextRe
   authorization.search = new URLSearchParams({
     response_type: "code", client_id: start.clientId, redirect_uri: redirectUri,
     code_challenge: challenge, code_challenge_method: "S256", state, resource: RESOURCE,
-    scope: "mcp:read mcp:write",
+    scope: "mcp:read",
   }).toString();
   return authorization;
 }
