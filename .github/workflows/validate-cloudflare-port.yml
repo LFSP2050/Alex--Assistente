@@ -277,7 +277,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Metricool read access
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -306,7 +306,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Business Manager read access
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -329,7 +329,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized learning memory read
-        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
