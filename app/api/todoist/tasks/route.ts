@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
   const limited = await enforceDistributedRateLimit(request, "todoist-task-write", 10, 60_000); if (limited) return limited;
-  const session = await await getTodoistSessionOrPersistent(request);
+  const session = await getTodoistSessionOrPersistent(request);
   if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
   try {
     const body = await readBoundedJson(request, 8_192) as { content?: unknown; projectId?: unknown; dueString?: unknown; priority?: unknown; confirmationToken?: unknown };
