@@ -68,3 +68,16 @@ test("enforces maximum step and tool-call limits", async () => {
   assert.equal(state.status, "completed");
   assert.equal(calls, 1);
 });
+
+
+test("rejects duplicate tool call IDs in the same model response", async () => {
+  const store = memoryStore();
+  await assert.rejects(runDevelopmentAgent({
+    ownerId: "owner", taskId, prompt: "Read twice", store,
+    tools: [{ name: "repo.read", access: "read", description: "Read.", inputSchema: { type: "object" }, validate: input => ({ ok: true, value: input }), execute: async () => ({ ok: true }) }],
+    model: async () => ({ content: "", toolCalls: [
+      { id: "same", name: "repo.read", input: {} },
+      { id: "same", name: "repo.read", input: {} }
+    ] })
+  }), /duplicate tool call ID/);
+});
