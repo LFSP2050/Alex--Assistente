@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { createExecutionPlan } from "@/lib/orchestrator-core";
-import { getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
-import { getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getTodoistBrowserSession, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
 import { readBusinessState } from "@/lib/business-manager";
@@ -43,9 +43,18 @@ export async function POST(request: NextRequest) {
 
     const command = resolveSafeCommand(body.command);
     const plan = createExecutionPlan(body.command);
+    // Informational commands are public; every private-data capability requires
+    // a valid browser session. Persistent server credentials alone never grant access.
+    const privateCapabilities = new Set(["learning.read", "business.read", "metricool.read", "calendar.read", "todoist.read"]);
+    const googleSession = await getGoogleSessionOrPersistent(request);
+    const todoistSession = await getTodoistBrowserSession(request);
+    const authenticatedOwner = googleSession?.sub || todoistSession?.owner_email?.toLowerCase() || null;
+    if (privateCapabilities.has(plan.capability) && !authenticatedOwner) {
+      return NextResponse.json({ error: "Sessão do proprietário necessária. Inicia sessão no ALEX para consultar dados privados." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    }
     if (plan.capability === "learning.read") {
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
-      const todoist = await getTodoistSessionOrPersistent(request);
+      const google = googleSession;
+      const todoist = todoistSession;
       const owner = google?.sub || todoist?.owner_email?.toLowerCase() || null;
       if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
       const memories = await listLearningMemories(owner, 50);
@@ -56,8 +65,8 @@ export async function POST(request: NextRequest) {
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
         return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar o teu negócio. Nenhuma alteração foi executada.", policy: "read_only" }, { status: 400 });
       }
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
-      const todoist = await getTodoistSessionOrPersistent(request);
+      const google = googleSession;
+      const todoist = todoistSession;
       const owner = google?.email || todoist?.owner_email || null;
       if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
       const state = await readBusinessState(owner);
@@ -81,7 +90,7 @@ export async function POST(request: NextRequest) {
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
         return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma publicação foi criada ou agendada.", policy: "read_only" }, { status: 400 });
       }
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      const google = googleSession;
       if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
       const session = await getMetricoolMcpSession(google.sub);
       if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
@@ -115,10 +124,7 @@ export async function POST(request: NextRequest) {
       }
       const wantsCalendar = plan.capability === "calendar.read" || /\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(normalized);
       const wantsTodoist = plan.capability === "todoist.read" || /\b(tarefas|todoist|lista de tarefas|minhas tarefas|to-do)\b/.test(normalized);
-      const googleCookie = getGoogleSession(request);
-      let googleSession = googleCookie;
-      const todoistSession = await getTodoistSessionOrPersistent(request);
-      if (wantsCalendar && !googleSession) googleSession = await getPersistentGoogleSession();
+      const googleCookie = googleSession;
       if (wantsCalendar && !googleSession) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
       if (wantsTodoist && !todoistSession) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
       const result: Record<string, unknown> = { status: "completed", executed: true, intent: wantsCalendar && wantsTodoist ? "calendar_and_tasks" : wantsCalendar ? "calendar" : "tasks", policy: "read_only" };

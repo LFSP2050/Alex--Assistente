@@ -318,13 +318,46 @@ export default function Home(){
         return;
       }
       const plan=createExecutionPlan(text);
+      let planSummary="";
+      try{
+        const planningResponse=await fetch("/api/orchestrator/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text})});
+        const planningData=await planningResponse.json().catch(()=>({}));
+        if(!planningResponse.ok||!Array.isArray(planningData.steps)){
+          setMessages([...next,{role:"assistant",content:"Não consegui validar o plano com o motor central. Por segurança, não executei o pedido. Tenta novamente quando a ligação estiver disponível."}]);
+          return;
+        }
+        const steps=planningData.steps as Array<{agent?:string;capability?:string;action?:string;reason?:string;requiresUserConfirmation?:boolean;dependsOn?:string[]}>;
+        planSummary="Plano ALEX ("+steps.length+" passo"+(steps.length===1?"":"s")+"):\n"+steps.map((step,index)=>(index+1)+". "+String(step.agent||"ALEX")+" — "+String(step.capability||"capacidade")+(step.action==="confirm"?" [requer confirmação]":step.action==="read"?" [leitura]":" [preparação]")+"\n   "+String(step.reason||"")).join("\n")+"\nPolítica: apenas capacidades autorizadas; escritas desativadas.";
+        if(steps.some(step=>step.requiresUserConfirmation)){
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nEste plano requer confirmação ou envolve uma operação que ainda não está autorizada. Não executei nenhuma ação."}]);
+          return;
+        }
+        if(steps.length>1){
+          if(steps.some(step=>step.action!=="read")){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\nO plano contém passos que não são apenas de leitura. A execução foi bloqueada."}]);
+            return;
+          }
+          const executionResponse=await fetch("/api/orchestrator/execute",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text,idempotencyKey:crypto.randomUUID()})});
+          const executionData=await executionResponse.json().catch(()=>({}));
+          if(!executionResponse.ok||executionData.status!=="completed"||!Array.isArray(executionData.results)){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\n"+String(executionData.error||executionData.message||"Não foi possível concluir o trabalho multiagente. Nenhuma escrita foi autorizada.")}]);
+            return;
+          }
+          const details=executionData.results.map((item:any,index:number)=>"Passo "+(index+1)+" — "+String(item.intent||"agente")+"\n"+formatCommandReply(item.result)).join("\n\n");
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nExecução multiagente concluída (somente leitura):\n\n"+details}]);
+          return;
+        }
+      }catch{
+        setMessages([...next,{role:"assistant",content:"O motor central não respondeu. Por segurança, não executei o pedido."}]);
+        return;
+      }
       const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","learning.read","agents.list","system.status","help.show"].includes(plan.capability);
       if(dispatchable){
         const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
         const commandData=await commandRes.json();
         if(!commandRes.ok)throw new Error(commandData.error||"Não foi possível executar a consulta.");
         if(commandData.status==="completed"){
-          const reply=formatCommandReply(commandData);
+          const reply=(planSummary?planSummary+"\n\n":"")+formatCommandReply(commandData);
           setMessages([...next,{role:"assistant",content:reply}]);
           return;
         }
@@ -332,7 +365,7 @@ export default function Home(){
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-      setMessages([...next,{role:"assistant",content:data.reply}]);
+      setMessages([...next,{role:"assistant",content:(planSummary?planSummary+"\n\n":"")+data.reply}]);
     }catch(err){setError(err instanceof Error?err.message:"Erro de ligação.");}
     finally{setBusy(false);}
   }

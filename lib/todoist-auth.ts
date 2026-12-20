@@ -96,6 +96,17 @@ export async function getTodoistSessionOrPersistent(request: NextRequest): Promi
   return getPersistentTodoistSession();
 }
 
+/** Browser-bound authorization for private dispatcher reads. A durable server session
+ * may validate an existing browser session, but can never create one on its own. */
+export async function getTodoistBrowserSession(request: NextRequest): Promise<TodoistSession | null> {
+  const browserSession = getTodoistSession(request);
+  if (!browserSession) return null;
+  if (!isPersistentRuntime()) return browserSession;
+  const persisted = await getPersistentTodoistSession();
+  if (!persisted || persisted.owner_email.trim().toLowerCase() !== browserSession.owner_email.trim().toLowerCase()) return null;
+  return browserSession;
+}
+
 function validSession(value: unknown): value is TodoistSession {
   return Boolean(value && typeof value === "object" &&
     typeof (value as TodoistSession).access_token === "string" &&
