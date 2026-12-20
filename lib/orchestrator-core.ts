@@ -1,10 +1,10 @@
-export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show";
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help" | "home";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show" | "home.read";
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
   policy: "read_only";
@@ -42,6 +42,7 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
+  home: { capability: "home.read", agent: "Home Assistant", authentication: "google_required", metered: false, policy: "read_only" },
 };
 
 export function createExecutionPlan(text: string): ExecutionPlan {
