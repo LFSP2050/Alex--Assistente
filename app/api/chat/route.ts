@@ -32,10 +32,9 @@ export async function POST(request: NextRequest) {
       // Authentication below fails closed if neither provider session is available.
     }
   }
-  if (!googleSession && !todoistSession) {
-    return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist ao ALEX para conversar." }, { status: 401 });
-  }
-
+  // Conversa básica não depende de OAuth. Sem sessão, o ALEX usa apenas o modelo
+  // configurado (Cloudflare Workers AI no deployment gratuito) e não lê dados privados.
+  const authenticatedOwner = Boolean(googleSession || todoistSession);
   const limited = enforceRateLimit(request, "chat", 20, 60_000);
   if (limited) return limited;
 
@@ -160,6 +159,7 @@ export async function POST(request: NextRequest) {
       routingReason: choice.reason,
       fallbackUsed,
       connectedDataRead: connectedData.some(item => item.includes("(consulta real, apenas leitura)")),
+      authenticatedOwner,
     }, { headers: { "Cache-Control": "no-store" } });
 
     if (refreshedGoogle && refreshedGoogle !== googleSession) {
