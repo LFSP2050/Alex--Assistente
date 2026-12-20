@@ -58,7 +58,7 @@ export async function searchPublicWeb(query: string, signal?: AbortSignal) {
   const html = await response.text();
   if (html.length > 2_000_000) throw new Error("A resposta da pesquisa excedeu o limite permitido.");
   const results: Array<{ title: string; url: string; description: string }> = [];
-  const anchors = html.matchAll(/<a\\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi);
+  const anchors = html.matchAll(/<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\\S]*?)<\/a>/gi);
   for (const match of anchors) {
     const href = match[1];
     const title = cleanText(match[2]);
@@ -67,7 +67,7 @@ export async function searchPublicWeb(query: string, signal?: AbortSignal) {
     const start = Math.max(0, (match.index ?? 0) - 100);
     const end = Math.min(html.length, (match.index ?? 0) + match[0].length + 1200);
     const nearby = html.slice(start, end);
-    const snippetMatch = nearby.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+    const snippetMatch = nearby.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\\S]*?)<\/[^>]+>/i);
     const description = snippetMatch ? cleanText(snippetMatch[1]) : "";
     if (!results.some(item => item.url === target)) results.push({ title, url: target, description });
     if (results.length >= RESULT_LIMIT) break;
