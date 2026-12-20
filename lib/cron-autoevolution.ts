@@ -119,10 +119,9 @@ export async function runScheduledAutoevolution() {
       const latest = await store.read(record.key);
       const current = latest ? parseJob(latest.value) : null;
       if (!latest || !current || current.status !== "tests_passed") continue;
-      await save(store, record.key, latest.version, current);
       // The next state is intentionally review_required: no autonomous merge.
       const review: EvolutionJob = { ...current, status: "review_required" };
-      await save(store, record.key, latest.version + 1, review).catch(() => false);
+      await save(store, record.key, latest.version, review);
     }
   }
 
