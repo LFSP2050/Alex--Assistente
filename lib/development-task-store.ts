@@ -25,13 +25,13 @@ async function ownerHash(ownerId: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(ownerId.trim().toLowerCase()));
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
 }
-async function encryptionKey(secret: string): Promise<CryptoKey> {
+async function encryptionKey(secret: string, owner: string): Promise<CryptoKey> {
   if (typeof secret !== "string" || encoder.encode(secret).byteLength < 32) {
     throw new Error("AUTH_SECRET tem de ter pelo menos 32 bytes para cifrar tarefas.");
   }
   const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: encoder.encode("ALEX-development-tasks-v1"), info: encoder.encode("owner-scoped-task-state") },
+    { name: "HKDF", hash: "SHA-256", salt: encoder.encode("ALEX-development-tasks-v1"), info: encoder.encode("owner-scoped-task-state:" + owner) },
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
   );
 }
@@ -67,7 +67,7 @@ export function createD1DevelopmentTaskStore(db: Database, secret: string, optio
     if (!/^[a-zA-Z0-9_-]{16,64}$/.test(taskId) || typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 512) {
       throw new Error("Identidade da tarefa inválida.");
     }
-    return { taskId, owner: await ownerHash(ownerId), key: await keyPromise };
+    const owner = await ownerHash(ownerId);\n    return { taskId, owner, key: await encryptionKey(secret, owner) };
   }
   return {
     async load(taskId, ownerId) {
