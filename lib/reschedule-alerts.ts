@@ -1,4 +1,5 @@
 import { get, put } from "@vercel/blob";
+import { seal, unseal } from "@/lib/google-auth";
 
 export type RescheduleAlert = {
   taskId: string;
@@ -15,6 +16,7 @@ export async function saveNoSlotAlerts(
   skippedIds: string[],
   now = new Date(),
 ) {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const existing = await getNoSlotAlerts();
   const byId = new Map(existing.map(alert => [alert.taskId, alert]));
   const next: RescheduleAlert[] = [];
@@ -32,7 +34,7 @@ export async function saveNoSlotAlerts(
     });
   }
 
-  await put(BLOB_PATH, JSON.stringify({ alerts: next, updatedAt: now.toISOString() }), {
+  await put(BLOB_PATH, JSON.stringify({ sealed: seal(next), updatedAt: now.toISOString() }), {
     access: "private",
     addRandomSuffix: false,
     allowOverwrite: true,
@@ -42,11 +44,13 @@ export async function saveNoSlotAlerts(
 }
 
 export async function getNoSlotAlerts(): Promise<RescheduleAlert[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
     const data = JSON.parse(await new Response(result.stream).text());
-    return Array.isArray(data.alerts) ? data.alerts.filter((item: any) =>
+    const decoded = typeof data.sealed === "string" ? unseal<RescheduleAlert[]>(data.sealed) : data.alerts;
+    return Array.isArray(decoded) ? decoded.filter((item: any) =>
       typeof item?.taskId === "string" && typeof item?.title === "string"
     ) : [];
   } catch {

@@ -6,6 +6,8 @@ export type GoogleSession = {
   access_token: string;
   refresh_token: string;
   expires_at: number;
+  email: string;
+  sub: string;
 };
 
 const SESSION_COOKIE = "alex_google_session";
@@ -76,9 +78,19 @@ export function getOAuthCookie(request: NextRequest) {
   return request.cookies.get(OAUTH_COOKIE)?.value;
 }
 
+export function allowedOwnerEmail() {
+  return (process.env.ALEX_ALLOWED_GOOGLE_EMAIL || "").trim().toLowerCase();
+}
+
+export function isAllowedOwnerEmail(email: unknown) {
+  const allowed = allowedOwnerEmail();
+  return Boolean(allowed && typeof email === "string" && email.trim().toLowerCase() === allowed);
+}
+
 export function getGoogleSession(request: NextRequest) {
   const value = request.cookies.get(SESSION_COOKIE)?.value;
-  return value ? unseal<GoogleSession>(value) : null;
+  const session = value ? unseal<GoogleSession>(value) : null;
+  return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
 }
 
 export async function getValidGoogleSession(session: GoogleSession): Promise<GoogleSession> {
@@ -101,6 +113,8 @@ export async function getValidGoogleSession(session: GoogleSession): Promise<Goo
     access_token: data.access_token,
     refresh_token: data.refresh_token || session.refresh_token,
     expires_at: Date.now() + Number(data.expires_in || 3600) * 1000,
+    email: session.email,
+    sub: session.sub,
   };
 }
 
@@ -121,6 +135,7 @@ export { REDIRECT_URI };
 const GOOGLE_SESSION_BLOB = "alex/private/google-calendar-session.json";
 
 export async function savePersistentGoogleSession(session: GoogleSession) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(GOOGLE_SESSION_BLOB, JSON.stringify({ sealed: seal(session), updatedAt: new Date().toISOString() }), {
     access: "private",
     addRandomSuffix: false,
@@ -130,17 +145,20 @@ export async function savePersistentGoogleSession(session: GoogleSession) {
 }
 
 export async function getPersistentGoogleSession(): Promise<GoogleSession | null> {
+  if (process.env.VERCEL_ENV !== "production") return null;
   const result = await get(GOOGLE_SESSION_BLOB, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
   try {
     const data = JSON.parse(raw);
-    return typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    const session = typeof data.sealed === "string" ? unseal<GoogleSession>(data.sealed) : null;
+    return session && isAllowedOwnerEmail(session.email) && typeof session.sub === "string" ? session : null;
   } catch {
     return null;
   }
 }
 
 export async function removePersistentGoogleSession() {
+  if (process.env.VERCEL_ENV !== "production") return;
   await del(GOOGLE_SESSION_BLOB);
 }

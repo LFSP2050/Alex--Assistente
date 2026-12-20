@@ -1,22 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearTodoistOAuthCookie, getTodoistOAuthCookie, savePersistentTodoistSession, setTodoistSessionCookie, TODOIST_CLIENT_ID, TODOIST_REDIRECT_URI, type TodoistSession } from "@/lib/todoist-auth";
-import { unseal } from "@/lib/google-auth";
+import { isAllowedOwnerEmail, unseal } from "@/lib/google-auth";
+import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const limited = enforceRateLimit(request, "todoist-oauth-callback", 10, 60_000); if (limited) return limited;
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const savedValue = getTodoistOAuthCookie(request);
-  const saved = savedValue ? unseal<{ state: string; verifier: string }>(savedValue) : null;
+  const saved = savedValue ? unseal<{ state: string; verifier: string; ownerEmail: string }>(savedValue) : null;
   const fail = (message: string) => {
     const response = NextResponse.redirect(new URL("/?todoist_error=" + encodeURIComponent(message), request.url));
     clearTodoistOAuthCookie(response);
     return response;
   };
   if (url.searchParams.get("error")) return fail("A autorização do Todoist foi cancelada.");
-  if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização do Todoist. Tenta novamente.");
+  if (!code || !state || !saved || state !== saved.state || !isAllowedOwnerEmail(saved.ownerEmail)) return fail("Não foi possível validar a autorização do Todoist. Tenta novamente.");
   const responseToken = await fetch("https://api.todoist.com/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -29,7 +31,8 @@ export async function GET(request: NextRequest) {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
     expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000,
-    scope: tokens.scope || ""
+    scope: tokens.scope || "",
+    owner_email: saved.ownerEmail,
   };
   try { await savePersistentTodoistSession(session); }
   catch { return fail("Não foi possível guardar a ligação segura ao Todoist. Tenta novamente."); }

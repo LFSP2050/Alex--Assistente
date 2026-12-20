@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { get, put } from "@vercel/blob";
 import webpush from "web-push";
 import { seal, unseal } from "@/lib/google-auth";
@@ -10,6 +11,30 @@ export type PushSubscriptionRecord = {
 };
 
 const BLOB_PATH = "alex/private/push-subscriptions.json";
+const MAX_PUSH_SUBSCRIPTIONS = 20;
+const ALLOWED_PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "push.services.mozilla.com",
+  "web.push.apple.com",
+  "notify.windows.com",
+];
+
+export function isValidPushSubscription(value: unknown): value is webpush.PushSubscription {
+  if (!value || typeof value !== "object") return false;
+  const subscription = value as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+  if (typeof subscription.endpoint !== "string" || subscription.endpoint.length > 2048) return false;
+  if (typeof subscription.keys?.p256dh !== "string" || subscription.keys.p256dh.length < 40 || subscription.keys.p256dh.length > 256) return false;
+  if (typeof subscription.keys?.auth !== "string" || subscription.keys.auth.length < 16 || subscription.keys.auth.length > 256) return false;
+  try {
+    const endpoint = new URL(subscription.endpoint);
+    const host = endpoint.hostname.toLowerCase();
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port && endpoint.port !== "443" || endpoint.hash) return false;
+    if (isIP(host) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false;
+    return ALLOWED_PUSH_HOSTS.some(allowed => host === allowed || host.endsWith("." + allowed));
+  } catch {
+    return false;
+  }
+}
 
 function configurePush() {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -24,6 +49,7 @@ export function getPushPublicKey() {
 }
 
 async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  if (process.env.VERCEL_ENV !== "production") return [];
   const result = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return [];
   try {
@@ -34,21 +60,26 @@ async function readSubscriptions(): Promise<PushSubscriptionRecord[]> {
 }
 
 async function writeSubscriptions(records: PushSubscriptionRecord[]) {
+  if (process.env.VERCEL_ENV !== "production") return;
   await put(BLOB_PATH, JSON.stringify({ sealed: seal(records), updatedAt: new Date().toISOString() }), {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
 
 export async function savePushSubscription(subscription: webpush.PushSubscription) {
+  if (process.env.VERCEL_ENV !== "production") throw new Error("As notificações push só podem ser ativadas na produção.");
+  if (!isValidPushSubscription(subscription)) throw new Error("Endpoint de notificações inválido ou não suportado.");
   const id = createHash("sha256").update(subscription.endpoint).digest("hex");
   const records = await readSubscriptions();
   const next = records.filter(record => record.id !== id);
+  if (next.length >= MAX_PUSH_SUBSCRIPTIONS) throw new Error("Foi atingido o limite de dispositivos com notificações.");
   next.push({ id, subscription, createdAt: new Date().toISOString() });
   await writeSubscriptions(next);
   return next.length;
 }
 
 export async function sendPushNotification(payload: { title: string; body: string; url?: string }) {
+  if (process.env.VERCEL_ENV !== "production") return { sent: 0, removed: 0 };
   configurePush();
   const records = await readSubscriptions();
   let sent = 0;
