@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { configureD1PrivateStore } from "../lib/d1-runtime.ts";
-import { readEmergencyState, setEmergencyState } from "../lib/emergency-state.ts";
+import { assertEmergencyActive, readEmergencyState, setEmergencyState } from "../lib/emergency-state.ts";
 
 function memoryD1() {
   const rows = new Map();
@@ -46,6 +46,7 @@ test("emergency transitions record attempts and verified outcomes", async () => 
   const suspended = await readEmergencyState();
   assert.equal(suspended.status, "suspended");
   assert.equal(suspended.version, 1);
+  await assert.rejects(assertEmergencyActive(), /emergency suspension is active/);
 
   const firstAudit = [...db.rows.entries()].filter(([key]) => key.startsWith("alex/system/emergency-audit/"))
     .map(([, row]) => JSON.parse(row.record_value));
@@ -55,6 +56,7 @@ test("emergency transitions record attempts and verified outcomes", async () => 
   const active = await readEmergencyState();
   assert.equal(active.status, "active");
   assert.equal(active.version, 2);
+  assert.equal((await assertEmergencyActive()).status, "active");
 
   const allAudit = [...db.rows.entries()].filter(([key]) => key.startsWith("alex/system/emergency-audit/"))
     .map(([, row]) => JSON.parse(row.record_value));
