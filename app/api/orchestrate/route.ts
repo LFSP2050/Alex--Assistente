@@ -91,7 +91,9 @@ export async function POST(request: NextRequest): Promise<Response> {
           ? { windowDays: 7 }
           : plan.capability === "todoist.read"
             ? { limit: 30 }
-            : {};
+            : plan.capability === "browser.read"
+              ? { url: (message.match(/https?:\\/\\/[^\\s]+/i)?.[0] || "").replace(/[),.!?]+$/, "") }
+              : {};
     const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
@@ -159,6 +161,42 @@ export async function POST(request: NextRequest): Promise<Response> {
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "browser") {
+      if (!googleSessionForOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para navegar." }, { status: 401 });
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "browser.read": async (input, context) => {
+              const response = await fetch(new URL("/api/browser/read", request.url), {
+                method: "POST",
+                headers: {
+                  cookie: request.headers.get("cookie") || "",
+                  origin: request.nextUrl.origin,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify({ url: input.url }),
+                cache: "no-store",
+                signal: context.signal,
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) return NextResponse.json(data, { status: response.status, headers: { "Cache-Control": "no-store" } });
+              const title = typeof data.title === "string" ? data.title : "Página sem título";
+              const text = typeof data.text === "string" ? data.text : "";
+              const reply = "Página consultada: " + title + "\\nURL: " + String(data.url || input.url) + "\\n\\n" + text.slice(0, 12_000);
+              return NextResponse.json({ reply, page: data, agent: "Cloudflare Browser Run", intent, policy: "read_only", capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            }
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
       );
     }
