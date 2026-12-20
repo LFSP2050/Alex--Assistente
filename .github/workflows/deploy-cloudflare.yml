@@ -1,9 +1,11 @@
+# Diagnostic routing fix deployment trigger 2026-12-20
 name: Deploy ALEX to Cloudflare Free — Metricool port
 
 on:
   push:
     branches:
       - cloudflare/metricool-port
+      - feature/voice-app-free
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/cloudflare/metricool-port' && ((github.event_name == 'workflow_dispatch' && github.event.inputs.confirm_deploy == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-isolated-metricool]')))
+    if: (github.ref == 'refs/heads/cloudflare/metricool-port' || github.ref == 'refs/heads/feature/voice-app-free') && ((github.event_name == 'workflow_dispatch' && github.event.inputs.confirm_deploy == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-isolated-metricool]')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -37,12 +39,14 @@ jobs:
       VAPID_PUBLIC_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY }}
       VAPID_PRIVATE_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY }}
       VAPID_SUBJECT: ${{ secrets.ALEX_CLOUDFLARE_VAPID_SUBJECT }}
+      OPENAI_ENABLED: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_ENABLED }}
+      OPENAI_API_KEY: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ secrets.ALEX_CLOUDFLARE_OPENAI_MODEL }}
     steps:
       - name: Checkout isolated prototype
         uses: actions/checkout@v4
         with:
-          ref: cloudflare/metricool-port
-
+          ref: ${{ github.ref_name }}
       - name: Validate deployment credentials and target
         shell: bash
         run: |
@@ -54,31 +58,21 @@ jobs:
             echo "AUTH_SECRET and CRON_SECRET must each contain at least 32 characters."; exit 1
           fi
           echo "Isolated Cloudflare credentials present; no Vercel credentials are requested or read."
-
       - name: Discover Cloudflare workers.dev subdomain
         shell: bash
         run: |
           set -euo pipefail
-          RESPONSE=$(curl --silent --show-error --fail \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
-          SUBDOMAIN=$(printf '%s' "$RESPONSE" | node -e '
-            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const j=JSON.parse(s); if(!j.success || !j.result?.subdomain) process.exit(2);
-              process.stdout.write(j.result.subdomain);
-            });')
+          RESPONSE=$(curl --silent --show-error --fail -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          SUBDOMAIN=$(printf '%s' "$RESPONSE" | node -e 'let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); if(!j.success || !j.result?.subdomain) process.exit(2); process.stdout.write(j.result.subdomain);});')
           APP_URL="https://alex-assistente-metricool.$SUBDOMAIN.workers.dev"
           echo "ALEX_APP_URL=$APP_URL" >> "$GITHUB_ENV"
           echo "Discovered the Worker hostname from the authenticated Cloudflare account (hostname hidden)."
-
       - name: Synchronize dependency lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
       - name: Install application and Cloudflare deployment tools
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.0 wrangler@4.176.0
-
       - name: Build Next.js and OpenNext Worker
         run: |
           npm run build
@@ -87,16 +81,14 @@ jobs:
         run: |
           node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
           npm audit --audit-level=high
-
       - name: Apply D1 migrations to a local database
         run: npx wrangler d1 migrations apply alex-assistente-metricool --local --force
-
       - name: Smoke test local Worker and scheduled handlers before remote deployment
         shell: bash
         run: |
           set -euo pipefail
           printf 'CRON_SECRET=local-test-secret\n' > .dev.vars
-          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          NODE_ENV=production npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
           READY=0
@@ -113,52 +105,21 @@ jobs:
           curl --silent --show-error --fail --get --data-urlencode "cron=*/15 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reminders-cron.json
           curl --silent --show-error --fail --get --data-urlencode "cron=*/30 * * * *" --data-urlencode "format=json" http://127.0.0.1:8787/cdn-cgi/local/scheduled -o /tmp/alex-reschedule-cron.json
           node -e 'const fs=require("node:fs"); for(const file of ["/tmp/alex-reminders-cron.json","/tmp/alex-reschedule-cron.json"]){const result=JSON.parse(fs.readFileSync(file,"utf8"));if(result.outcome!=="ok")throw new Error("Scheduled handler failed: "+file+" "+JSON.stringify(result));} console.log("Both scheduled handlers passed against local D1.");'
-
       - name: Find or create EU D1 database and bind it
         shell: bash
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
-          LIST=$(curl --silent --show-error --fail \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=alex-assistente-metricool&per_page=100")
-          DB_ID=$(printf '%s' "$LIST" | node -e '
-            let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const j=JSON.parse(s); if(!j.success) process.exit(2);
-              const matches=(j.result||[]).filter(x=>x.name==="alex-assistente-metricool");
-              if(matches.length>1) throw new Error("More than one D1 database has the target name.");
-              if(matches.length===1) {
-                if(matches[0].jurisdiction!=="eu") throw new Error("Existing D1 database is not EU-restricted; refusing to bind it.");
-                process.stdout.write(matches[0].uuid || matches[0].id);
-              }
-            });')
+          LIST=$(curl --silent --show-error --fail -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=alex-assistente-metricool&per_page=100")
+          DB_ID=$(printf '%s' "$LIST" | node -e 'let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); if(!j.success) process.exit(2); const matches=(j.result||[]).filter(x=>x.name==="alex-assistente-metricool"); if(matches.length>1) throw new Error("More than one D1 database has the target name."); if(matches.length===1) {if(matches[0].jurisdiction!=="eu") throw new Error("Existing D1 database is not EU-restricted; refusing to bind it."); process.stdout.write(matches[0].uuid || matches[0].id);}});')
           if [ -z "$DB_ID" ]; then
-            CREATED=$(curl --silent --show-error --fail -X POST \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H "Content-Type: application/json" "$API" \
-              --data '{"name":"alex-assistente-metricool","jurisdiction":"eu"}')
-            DB_ID=$(printf '%s' "$CREATED" | node -e '
-              let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
-                const j=JSON.parse(s); if(!j.success || !j.result?.uuid || j.result.jurisdiction!=="eu") process.exit(2);
-                process.stdout.write(j.result.uuid);
-              });')
+            CREATED=$(curl --silent --show-error --fail -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$API" --data '{"name":"alex-assistente-metricool","jurisdiction":"eu"}')
+            DB_ID=$(printf '%s' "$CREATED" | node -e 'let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s); if(!j.success || !j.result?.uuid || j.result.jurisdiction!=="eu") process.exit(2); process.stdout.write(j.result.uuid);});')
           fi
-          DB_ID="$DB_ID" node -e '
-            const fs=require("fs");
-            const p="wrangler.jsonc";
-            const c=JSON.parse(fs.readFileSync(p,"utf8"));
-            const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");
-            if(!db) throw new Error("ALEX_DB binding not found");
-            db.database_name="alex-assistente-metricool";
-            db.database_id=process.env.DB_ID;
-            c.workers_dev=true;
-            c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL};
-            fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");
-          '
+          DB_ID="$DB_ID" node -e 'const fs=require("fs"); const p="wrangler.jsonc"; const c=JSON.parse(fs.readFileSync(p,"utf8")); const db=c.d1_databases.find(x=>x.binding==="ALEX_DB"); if(!db) throw new Error("ALEX_DB binding not found"); db.database_name="alex-assistente-metricool"; db.database_id=process.env.DB_ID; c.workers_dev=true; c.vars={...(c.vars||{}),ALEX_APP_URL:process.env.ALEX_APP_URL}; fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n");'
           echo "EU D1 database found or created and bound (identifier hidden)."
-
       - name: Apply D1 migrations to remote EU database
         run: npx wrangler d1 migrations apply alex-assistente-metricool --remote --force
-
       - name: Deploy Worker with encrypted secrets in one version
         shell: bash
         run: |
@@ -168,21 +129,14 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "ALEX_ALLOWED_GOOGLE_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
-          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL"];
+          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL", "OPENAI_ENABLED", "OPENAI_API_KEY", "OPENAI_MODEL"];
           const secrets = {};
-          for (const key of required) {
-            const value = process.env[key];
-            if (!value) throw new Error(`Required Worker secret is missing: ${key}`);
-            secrets[key] = value;
-          }
-          for (const key of optional) {
-            if (process.env[key]) secrets[key] = process.env[key];
-          }
+          for (const key of required) { const value = process.env[key]; if (!value) throw new Error(`Required Worker secret is missing: ${key}`); secrets[key] = value; }
+          for (const key of optional) { if (process.env[key]) secrets[key] = process.env[key]; }
           fs.writeFileSync(".cloudflare-secrets.json", JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
           console.log(`Prepared ${Object.keys(secrets).length} encrypted Worker secrets; values hidden.`);
           NODE
           npx wrangler deploy --secrets-file "$SECRETS_FILE"
-
       - name: Verify live Worker endpoints and OAuth metadata
         shell: bash
         run: |
@@ -193,40 +147,39 @@ jobs:
           const routes = ["/", "/api/agents", "/api/oauth/metricool/client-metadata", "/oauth/client-metadata.json", "/api/auth/google", "/api/push/key"];
           const results = {};
           for (const route of routes) {
-            try {
-              const response = await fetch(base + route, { redirect: "manual", signal: AbortSignal.timeout(20000) });
-              const body = await response.text();
-              results[route] = { status: response.status, location: response.headers.get("location"), body };
-            } catch (error) {
-              results[route] = { error: error.message };
-            }
+            try { const response = await fetch(base + route, { redirect: "manual", signal: AbortSignal.timeout(20000) }); const body = await response.text(); results[route] = { status: response.status, location: response.headers.get("location"), body }; }
+            catch (error) { results[route] = { error: error.message }; }
           }
-          for (const [route, result] of Object.entries(results)) {
-            console.log("Live endpoint diagnostic:", route, JSON.stringify({ ...result, body: typeof result.body === "string" ? result.body.slice(0, 400) : result.body }));
-          }
+          for (const [route, result] of Object.entries(results)) console.log("Live endpoint diagnostic:", route, JSON.stringify({ ...result, body: typeof result.body === "string" ? result.body.slice(0, 400) : result.body }));
           const agentsResponse = results["/api/agents"];
           if (agentsResponse.status !== 200) throw new Error("Live agent API returned HTTP " + agentsResponse.status);
           const agents = await (await fetch(base + "/api/agents")).json();
           if (!Array.isArray(agents.agents) || !agents.agents.some(agent => agent?.id === "alex-core")) throw new Error("Live agent API is missing the ALEX core agent.");
-          const firecrawl = agents.agents.find(agent => agent?.id === "firecrawl");
-          console.log("Firecrawl live metadata:", JSON.stringify({ found: Boolean(firecrawl), implementation: firecrawl?.implementation, notes: firecrawl?.notes }));
-          const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata");
-          const metricool = await metricoolResponse.json();
+          const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata"); const metricool = await metricoolResponse.json();
           if (!metricoolResponse.ok || metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
-          const pushResponse = await fetch(base + "/api/push/key");
-          const push = await pushResponse.json();
+          const pushResponse = await fetch(base + "/api/push/key"); const push = await pushResponse.json();
           if (!pushResponse.ok || typeof push.publicKey !== "string" || push.publicKey.length < 80) throw new Error("Live Web Push public key is missing.");
-          const todoistResponse = await fetch(base + "/oauth/client-metadata.json");
-          const todoist = await todoistResponse.json();
+          const businessGet = await fetch(base + "/api/business", { redirect: "manual", cache: "no-store" });
+          if (businessGet.status !== 401) throw new Error("Business Manager GET must reject anonymous requests with HTTP 401; received " + businessGet.status);
+          const businessPost = await fetch(base + "/api/business", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ action: "generate-plan" }) });
+          if (businessPost.status !== 401) throw new Error("Business Manager POST must reject anonymous requests with HTTP 401; received " + businessPost.status);
+          const browserUnauthenticated = await fetch(base + "/api/browser/read", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com" }) });
+          if (browserUnauthenticated.status !== 401) throw new Error("Browser navigation endpoint did not reject a same-origin request without an owner session.");
+          const chatUnauthenticated = await fetch(base + "/api/chat", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "https://example.com" }] }) });
+          if (chatUnauthenticated.status !== 401) throw new Error("Chat URL navigation did not reject a same-origin request without an owner session.");
+          const todoistResponse = await fetch(base + "/oauth/client-metadata.json"); const todoist = await todoistResponse.json();
           if (!todoistResponse.ok || todoist.client_id !== base + "/oauth/client-metadata.json" || todoist.redirect_uris?.[0] !== base + "/api/auth/callback/todoist") throw new Error("Live Todoist OAuth metadata is inconsistent.");
           const googleLocation = results["/api/auth/google"].location;
           if (results["/api/auth/google"].status !== 307 && results["/api/auth/google"].status !== 302) throw new Error("Google OAuth start did not return a redirect.");
           const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
-          console.log("Live homepage, agent API, Google OAuth, Metricool metadata and Todoist metadata passed. Live AI inference was intentionally skipped to avoid consuming inference quota.");
+          const aiResponse = await fetch(base + "/api/internal/ai-smoke", { method: "POST", headers: { "Authorization": "Bearer " + process.env.CRON_SECRET }, signal: AbortSignal.timeout(60000) });
+          const ai = await aiResponse.json().catch(() => ({}));
+          if (!aiResponse.ok || ai.ok !== true || typeof ai.output !== "string" || !ai.output.trim()) throw new Error("Live Workers AI inference failed: HTTP " + aiResponse.status + " " + JSON.stringify({ error: ai.error, model: ai.model }));
+          console.log("Live homepage, agent API, Business Manager anonymous GET/POST 401, Google OAuth, Metricool/Todoist metadata and real Workers AI inference passed. Model: " + ai.model + ".");
+
           })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
-
       - name: Deployment summary
         run: |
           {
@@ -239,7 +192,13 @@ jobs:
             echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
             echo "- Metricool OAuth callback: ${ALEX_APP_URL}/api/auth/callback/metricool"
             echo "- Metricool OAuth client metadata: ${ALEX_APP_URL}/api/oauth/metricool/client-metadata"
-            echo "- Add the Google redirect URI above in Google Cloud Console before interactive sign-in."
-            echo "- Google, Todoist and Metricool must be reauthorized on the isolated Cloudflare store; Vercel sessions are not copied."
+            echo "- Google OAuth callback configured for this isolated Cloudflare Worker: ${ALEX_APP_URL}/api/auth/callback/google."
+            echo "- OAuth sessions are isolated in Cloudflare D1 and are not copied from Vercel; verify each provider through its authenticated status/read endpoint."
             echo "- Vercel production remains unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
+# Isolated Cloudflare Free deployment authorized by the owner; trigger commit marker only.
+# Trigger isolated Cloudflare Free deployment for the already-integrated chat diagnostics.
+# Retry isolated Cloudflare Free deployment after TypeScript diagnostics fix.
+# Retry isolated Cloudflare Free deployment after updating connected-data intent tests.
+# Trigger Cloudflare deployment after merging the Markdown renderer fix.
+# [deploy-isolated-metricool] Publish the validated JARVIS formatting correction.

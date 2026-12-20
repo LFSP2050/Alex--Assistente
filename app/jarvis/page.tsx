@@ -4,6 +4,14 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
+// [deploy-isolated-metricool] Publish iOS default voice fallback to isolated Cloudflare staging.
+function choosePortugueseVoice(voices: SpeechSynthesisVoice[]) {
+  const portuguese = voices.filter((voice) => voice.lang.toLowerCase() === "pt-pt");
+  // Only pin Joaquim when Safari explicitly exposes it. Otherwise leave
+  // utterance.voice unset so iOS can apply its system-selected default voice.
+  return portuguese.find((voice) => /joaquim/i.test(voice.name)) || null;
+}
+
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -21,15 +29,20 @@ export default function JarvisPage() {
   const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
     const loadVoice = () => {
       const voices = window.speechSynthesis?.getVoices() || [];
-      const preferred = voices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
-        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"));
+      const preferred = choosePortugueseVoice(voices);
       setPortugueseVoice(preferred || null);
+      const availablePortuguese = [...new Set(voices
+        .filter((voice) => voice.lang.toLowerCase() === "pt-pt")
+        .map((voice) => voice.name))];
+      setVoiceNotice("Vozes pt-PT expostas pelo Safari: " + (availablePortuguese.length ? availablePortuguese.join(", ") : "nenhuma") +
+        (preferred ? " · Joaquim selecionável" : " · Joaquim não exposto; será usada a voz predefinida do iPhone"));
     };
     loadVoice();
     window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
@@ -82,21 +95,44 @@ export default function JarvisPage() {
     }
   }
 
-  function speak(text: string) {
-    if (!voiceEnabled || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+  function speak(text: string, force = false) {
+    if ((!voiceEnabled && !force) || !("speechSynthesis" in window) || !text.trim()) {
+      setSpeaking(false);
+      setVoiceNotice("A leitura de voz não está disponível neste navegador.");
+      return;
+    }
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.trim());
+    utteranceRef.current = utterance;
     utterance.lang = "pt-PT";
-    if (portugueseVoice) utterance.voice = portugueseVoice;
-    utterance.rate = 1;
+    utterance.rate = 0.88;
     utterance.pitch = 1;
-    utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    window.speechSynthesis.speak(utterance);
-  }
-
-  async function runSafeCommand(command: string) {
+    const availableVoices = synth.getVoices();
+    const preferred = choosePortugueseVoice(availableVoices) || portugueseVoice;
+    if (preferred) utterance.voice = preferred;
+    setSpeaking(false);
+    setVoiceNotice(preferred
+      ? "A iniciar leitura com " + preferred.name + "…"
+      : "A iniciar leitura com a voz predefinida do iPhone (sem substituir a escolha das Definições)…");
+    utterance.onstart = () => {
+      setSpeaking(true);
+      setVoiceNotice("ALEX está a ler · " + (preferred?.name || "voz predefinida"));
+    };
+    utterance.onend = () => {
+      setSpeaking(false);
+      setVoiceNotice("Leitura concluída · voz utilizada: " + (preferred?.name || "voz predefinida do iPhone") + ".");
+      utteranceRef.current = null;
+    };
+    utterance.onerror = (event) => {
+      setSpeaking(false);
+      setVoiceNotice("Falha de áudio do navegador: " + String(event.error || "erro desconhecido") + ". A síntese foi chamada, mas não reproduziu.");
+      utteranceRef.current = null;
+    };
+    synth.resume();
+    synth.speak(utterance);
+    synth.resume();
+  }  async function runSafeCommand(command: string) {
     if (busy) return;
     const next = [...messages, { role: "user" as const, content: command }];
     setMessages(next); setBusy(true); setError("");
@@ -138,6 +174,68 @@ export default function JarvisPage() {
     pendingIdempotency.current = { message: text, key: idempotencyKey };
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
+      // Use the shared multi-agent planner before the single-intent JARVIS dispatcher.
+      // This lets one request coordinate multiple read-only providers safely.
+      const planningResponse = await fetch("/api/orchestrator/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: text }),
+      });
+      const planningData = await planningResponse.json().catch(() => ({}));
+      if (!planningResponse.ok || !Array.isArray(planningData.steps)) {
+        throw new Error(planningData.error || "O motor central não conseguiu validar o plano.");
+      }
+      const steps = planningData.steps as Array<{ agent?: string; capability?: string; action?: string; requiresUserConfirmation?: boolean }>;
+      if (steps.some((step) => step.requiresUserConfirmation || (step.action !== "read" && steps.length > 1))) {
+        const summary = "Plano ALEX (" + steps.length + " passos):\\n" +
+          steps.map((step, index) => (index + 1) + ". " + String(step.agent || "ALEX") + " — " + String(step.capability || "capacidade") + (step.action === "read" ? " [leitura]" : " [confirmação necessária]")).join("\\n") +
+          "\\n\\nNão executei ações que exigem confirmação.";
+        pendingIdempotency.current = null;
+        setMessages([...next, { role: "assistant", content: summary, agent: "ALEX Planner" }]);
+        speak(summary);
+        return;
+      }
+      if (steps.length > 1) {
+        if (steps.some((step) => step.action !== "read")) {
+          throw new Error("O plano contém operações que não são apenas de leitura.");
+        }
+        const executionResponse = await fetch("/api/orchestrator/execute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify({ goal: text, idempotencyKey }),
+        });
+        const executionData = await executionResponse.json().catch(() => ({}));
+        if (!executionResponse.ok || executionData.status !== "completed" || !Array.isArray(executionData.results)) {
+          throw new Error(executionData.error || executionData.message || "A execução multiagente não foi concluída.");
+        }
+        const details = executionData.results.map((item: any, index: number) => {
+          const payload = item?.result?.payload ?? item?.result ?? {};
+          let detail = "";
+          if (item.intent === "calendar") {
+            const events = Array.isArray(payload.events) ? payload.events : [];
+            detail = events.length
+              ? events.map((event: any) => "• " + String(event.title || "(Sem título)") + (event.start ? " — " + new Date(event.start).toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: event.start.includes("T") ? "short" : undefined }) : "")).join("\n")
+              : "Não existem eventos na agenda no período consultado.";
+          } else if (item.intent === "tasks") {
+            const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+            detail = tasks.length
+              ? tasks.map((task: any) => "• " + String(task.content || "(Sem título)") + (task.due ? " — prazo: " + String(task.due) : "") + (task.priority ? " — prioridade " + String(5 - Number(task.priority)) : "")).join("\n")
+              : "Não existem tarefas pendentes no Todoist.";
+          } else if (typeof payload.reply === "string") {
+            detail = payload.reply;
+          } else if (typeof payload.message === "string") {
+            detail = payload.message;
+          } else {
+            detail = "Consulta concluída; não foram devolvidos dados para apresentar.";
+          }
+          return "Passo " + (index + 1) + " — " + String(item.intent || "agente") + "\n" + detail;
+        }).join("\n\n");
+        const reply = "Execução multiagente concluída (somente leitura):\n\n" + details;
+        pendingIdempotency.current = null;
+        setMessages([...next, { role: "assistant", content: reply, agent: "ALEX Multi-Agent" }]);
+        speak(reply);
+        return;
+      }
       const response = await fetch("/api/orchestrate", {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ message: text, messages: next }),
@@ -188,6 +286,9 @@ export default function JarvisPage() {
             </button>
             <button type="button" className={voiceEnabled ? "control-button secondary active-toggle" : "control-button secondary"} onClick={() => { setVoiceEnabled(!voiceEnabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }}>
               <span>◖</span> Voz {voiceEnabled ? "ativa" : "desativada"}
+            </button>
+            <button type="button" className="control-button secondary" onClick={() => { const latest = [...messages].reverse().find((message) => message.role === "assistant"); if (latest) { setVoiceEnabled(true); speak(latest.content, true); } }} disabled={!messages.some((message) => message.role === "assistant")}>
+              <span>🔊</span> Ouvir última resposta
             </button>
             <button type="button" className="control-button secondary" onClick={() => { setMessages([]); setError(""); window.speechSynthesis?.cancel(); }}>
               <span>↺</span> Limpar conversa

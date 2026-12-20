@@ -1,3 +1,4 @@
+// [deploy-isolated-metricool] Retest and publish the Business Manager browser-session fix.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -24,15 +25,22 @@ test("Google Calendar, ALEX task and Metricool routes resolve durable sessions",
     "../app/api/tasks/[taskId]/route.ts",
     "../app/api/metricool/posts/route.ts",
     "../app/api/metricool/status/route.ts",
-    "../app/api/business/route.ts",
     "../app/api/learning/route.ts",
   ];
   for (const path of paths) {
     const source = await read(path);
-    assert.match(source, /getGoogleSessionOrPersistent/ , path);
+    assert.match(source, /getGoogleSessionOrPersistent/, path);
     assert.doesNotMatch(source, /(?<!OrPersistent)\bgetGoogleSession\(request\)/, path);
     assert.match(source, /await getGoogleSessionOrPersistent\(request\)/, path);
   }
+});
+
+test("Business Manager requires a browser-bound owner session", async () => {
+  const route = await read("../app/api/business/route.ts");
+  assert.match(route, /getGoogleSessionOrPersistent/);
+  assert.match(route, /getTodoistBrowserSession/);
+  assert.match(route, /await getTodoistBrowserSession\(request\)/);
+  assert.doesNotMatch(route, /getTodoistSessionOrPersistent/);
 });
 
 test("Todoist task completion uses the durable session and does not rely on a stale cookie", async () => {
@@ -44,7 +52,6 @@ test("Todoist task completion uses the durable session and does not rely on a st
 
 test("Todoist owner-scoped features and reschedule alerts use durable sessions", async () => {
   for (const path of [
-    "../app/api/business/route.ts",
     "../app/api/learning/route.ts",
     "../app/api/todoist/reschedule-alerts/route.ts",
   ]) {
@@ -59,7 +66,6 @@ test("Todoist task route has no redundant nested await", async () => {
   const route = await read("../app/api/todoist/tasks/route.ts");
   assert.doesNotMatch(route, /\bgetTodoistSession\(request\)/);
 });
-
 
 test("action confirmation preparation resolves canonical Google and durable Todoist sessions", async () => {
   const route = await read("../app/api/actions/prepare/route.ts");

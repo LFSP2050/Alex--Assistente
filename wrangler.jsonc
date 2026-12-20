@@ -33,5 +33,8 @@
   "vars": {
     "CLOUDFLARE_AI_ENABLED": "true",
     "CLOUDFLARE_AI_MODEL": "@cf/zai-org/glm-4.7-flash"
+  },
+  "browser": {
+    "binding": "BROWSER"
   }
 }

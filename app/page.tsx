@@ -5,6 +5,7 @@ import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
+import VoiceControls from "./components/VoiceControls";
 import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
@@ -236,6 +237,19 @@ export default function Home(){
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setError("");setBusy(true);
     try{
+      const browserUrlMatch=text.match(/https?:\/\/[^\s<>"'`]+/i);
+      const browserUrl=browserUrlMatch?.[0].replace(/[),.;!?]+$/,"");
+      // [deploy-isolated-metricool] Any explicit public URL is routed to Browser Run; never silently fall back to the chat model.
+      if(browserUrl){
+        const browserResponse=await fetch("/api/browser/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:browserUrl})});
+        const browserData=await browserResponse.json().catch(()=>({}));
+        if(!browserResponse.ok)throw new Error(browserData.error||"Não foi possível consultar a página através do Browser Run.");
+        const pageText=typeof browserData.text==="string"?browserData.text.slice(0,12000):"";
+        const foundLinks=Array.isArray(browserData.links)?browserData.links.slice(0,12).map((link:any)=>"• "+String(link.text||"Ligação")+": "+String(link.url||"")).join("\n"):"";
+        const reply=["Página consultada: "+String(browserData.title||"Sem título"),"URL: "+String(browserData.url||browserUrl),"Estado HTTP: "+String(browserData.status??"não indicado"),"Modo: leitura apenas","",pageText||"Não foi possível extrair texto visível.",foundLinks?"\nLigações encontradas:\n"+foundLinks:""].join("\n");
+        setMessages([...next,{role:"assistant",content:reply}]);
+        return;
+      }
       const calendarDraft=parseCalendarEventCommand(text);
       if(calendarDraft){
         const confirmationToken=await prepareConfirmedAction("calendar.create",calendarDraft);
@@ -303,14 +317,61 @@ export default function Home(){
         await loadTodoist();
         return;
       }
+      // Integration diagnostics use the dedicated read-only chat handler.
+      // Do not send a multi-provider diagnostic through the sequential orchestrator:
+      // one disconnected provider must not prevent the remaining checks from running.
+      const normalizedDiagnostic=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      const isIntegrationDiagnostic=/\b(diagnostico|verifica.*ligac|testa.*ligac)\b/.test(normalizedDiagnostic)
+        && /calendar|agenda|todoist|tarefas|metricool/.test(normalizedDiagnostic);
+      if(isIntegrationDiagnostic){
+        const diagnosticResponse=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
+        const diagnosticData=await diagnosticResponse.json().catch(()=>({}));
+        if(!diagnosticResponse.ok)throw new Error(diagnosticData.error||"Não foi possível executar o diagnóstico das integrações.");
+        if(typeof diagnosticData.reply!=="string")throw new Error("O diagnóstico não devolveu um resultado válido.");
+        setMessages([...next,{role:"assistant",content:diagnosticData.reply}]);
+        return;
+      }
       const plan=createExecutionPlan(text);
+      let planSummary="";
+      try{
+        const planningResponse=await fetch("/api/orchestrator/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text})});
+        const planningData=await planningResponse.json().catch(()=>({}));
+        if(!planningResponse.ok||!Array.isArray(planningData.steps)){
+          setMessages([...next,{role:"assistant",content:"Não consegui validar o plano com o motor central. Por segurança, não executei o pedido. Tenta novamente quando a ligação estiver disponível."}]);
+          return;
+        }
+        const steps=planningData.steps as Array<{agent?:string;capability?:string;action?:string;reason?:string;requiresUserConfirmation?:boolean;dependsOn?:string[]}>;
+        planSummary="Plano ALEX ("+steps.length+" passo"+(steps.length===1?"":"s")+"):\n"+steps.map((step,index)=>(index+1)+". "+String(step.agent||"ALEX")+" — "+String(step.capability||"capacidade")+(step.action==="confirm"?" [requer confirmação]":step.action==="read"?" [leitura]":" [preparação]")+"\n   "+String(step.reason||"")).join("\n")+"\nPolítica: apenas capacidades autorizadas; escritas desativadas.";
+        if(steps.some(step=>step.requiresUserConfirmation)){
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nEste plano requer confirmação ou envolve uma operação que ainda não está autorizada. Não executei nenhuma ação."}]);
+          return;
+        }
+        if(steps.length>1){
+          if(steps.some(step=>step.action!=="read")){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\nO plano contém passos que não são apenas de leitura. A execução foi bloqueada."}]);
+            return;
+          }
+          const executionResponse=await fetch("/api/orchestrator/execute",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({goal:text,idempotencyKey:crypto.randomUUID()})});
+          const executionData=await executionResponse.json().catch(()=>({}));
+          if(!executionResponse.ok||executionData.status!=="completed"||!Array.isArray(executionData.results)){
+            setMessages([...next,{role:"assistant",content:planSummary+"\n\n"+String(executionData.error||executionData.message||"Não foi possível concluir o trabalho multiagente. Nenhuma escrita foi autorizada.")}]);
+            return;
+          }
+          const details=executionData.results.map((item:any,index:number)=>"Passo "+(index+1)+" — "+String(item.intent||"agente")+"\n"+formatCommandReply(item.result)).join("\n\n");
+          setMessages([...next,{role:"assistant",content:planSummary+"\n\nExecução multiagente concluída (somente leitura):\n\n"+details}]);
+          return;
+        }
+      }catch{
+        setMessages([...next,{role:"assistant",content:"O motor central não respondeu. Por segurança, não executei o pedido."}]);
+        return;
+      }
       const dispatchable=["calendar.read","todoist.read","metricool.read","business.read","learning.read","agents.list","system.status","help.show"].includes(plan.capability);
       if(dispatchable){
         const commandRes=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:text})});
         const commandData=await commandRes.json();
         if(!commandRes.ok)throw new Error(commandData.error||"Não foi possível executar a consulta.");
         if(commandData.status==="completed"){
-          const reply=formatCommandReply(commandData);
+          const reply=(planSummary?planSummary+"\n\n":"")+formatCommandReply(commandData);
           setMessages([...next,{role:"assistant",content:reply}]);
           return;
         }
@@ -318,7 +379,7 @@ export default function Home(){
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-      setMessages([...next,{role:"assistant",content:data.reply}]);
+      setMessages([...next,{role:"assistant",content:(planSummary?planSummary+"\n\n":"")+data.reply}]);
     }catch(err){setError(err instanceof Error?err.message:"Erro de ligação.");}
     finally{setBusy(false);}
   }
@@ -517,6 +578,7 @@ export default function Home(){
           {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}{learningNotice&&<p className="footnote" role="status">{learningNotice}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
+        <VoiceControls onTranscript={(text)=>setInput(text)} latestReply={[...messages].reverse().find((m)=>m.role==="assistant")?.content||""}/>
         <p className="footnote">O ALEX seleciona automaticamente o modelo disponível. A integração Google Calendar permite gerir os eventos do calendário principal.</p>
       </section>
     </section>

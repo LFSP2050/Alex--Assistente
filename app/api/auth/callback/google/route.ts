@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização Google. Tenta novamente.");
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
-  if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
+  if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas nesta instalação do ALEX.");
   if (!allowedOwnerEmail()) return fail("A conta autorizada do ALEX não está configurada.");
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",

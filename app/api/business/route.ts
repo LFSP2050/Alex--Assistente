@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
-import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
+import { getTodoistBrowserSession } from "@/lib/todoist-auth";
 import { callCloudflareAi } from "@/lib/cloudflare-ai";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { readBusinessState, saveBusinessState, validateProductDraft } from "@/lib/business-manager";
@@ -9,10 +9,11 @@ import { validateBusinessIdea } from "@/lib/business-manager-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// [deploy-isolated-metricool] Publish the owner-session security fix.
 
 async function ownerFor(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
-  const todoist = await getTodoistSessionOrPersistent(request);
+  const todoist = await getTodoistBrowserSession(request);
   return google?.email || todoist?.owner_email || null;
 }
 

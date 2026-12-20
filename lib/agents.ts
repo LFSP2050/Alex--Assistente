@@ -79,6 +79,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Integração preparada; requer GROQ_API_KEY e GROQ_ENABLED=true. Para evitar custos, usar apenas conta Free e manter o modelo dentro dos limites gratuitos; a conta Developer é paga. Desligado por omissão."
   },
   {
+    id: "openai-gpt6",
+    name: "OpenAI GPT-6",
+    description: "Motor de raciocínio avançado opcional para planeamento, programação e tarefas complexas.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["raciocínio avançado", "planeamento de tarefas", "programação", "análise"],
+    permissions: "read",
+    endpoint: "/api/orchestrate",
+    notes: "Integração Responses API preparada, mas desligada por omissão. Requer OPENAI_API_KEY e OPENAI_ENABLED=true. A API é faturada separadamente da subscrição ChatGPT; não ativar nem gerar pedidos sem autorização explícita de custos."
+  },
+  {
     id: "gemini",
     name: "Gemini",
     description: "Modelo alternativo de conversação, disponível quando existe uma chave Gemini configurada.",
@@ -113,6 +125,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     permissions: "read",
     endpoint: "/api/research",
     notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
+  },
+  {
+    id: "cloudflare-browser-run",
+    name: "Cloudflare Browser Run",
+    description: "Navegação Web pública e leitura de páginas com Chromium e Playwright geridos pelo Cloudflare.",
+    category: "browser",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["abrir páginas públicas", "ler conteúdo dinâmico", "extrair ligações", "bloquear destinos privados"],
+    permissions: "read",
+    endpoint: "/api/browser/read",
+    notes: "Primeira fase em modo somente leitura. No Workers Free há um limite de 10 minutos de Browser Run por dia; não existe cobrança automática além do incluído, mas a quota pode esgotar-se."
   },
   {
     id: "tinyfish",

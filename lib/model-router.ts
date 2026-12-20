@@ -1,4 +1,4 @@
-export type ModelProvider = "gemini" | "claude" | "muse" | "groq" | "cloudflare";
+export type ModelProvider = "gemini" | "claude" | "muse" | "groq" | "cloudflare" | "openai";
 export type ModelTask = "general" | "reasoning" | "coding";
 
 export type ModelChoice = {
@@ -9,6 +9,7 @@ export type ModelChoice = {
 };
 
 const has = (key: string) => Boolean(process.env[key]?.trim());
+const hasOpenAi = () => process.env.OPENAI_ENABLED === "true" && has("OPENAI_API_KEY");
 const hasMuseKey = () => process.env.MUSE_ENABLED === "true" && has("MODEL_API_KEY");
 const hasGroqKey = () => process.env.GROQ_ENABLED === "true" && has("GROQ_API_KEY");
 const hasClaudeKey = () => process.env.CLAUDE_ENABLED === "true" && has("CLAUDE_API_KEY") && has("CLAUDE_MODEL");
@@ -20,16 +21,18 @@ export function chooseModel(message: string): ModelChoice {
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
+    if (hasOpenAi()) return { provider: "openai", task: "coding", reason: "OpenAI GPT-6 selecionado para programação; utilização API faturada separadamente.", configured: true };
     if (hasGroqKey()) return { provider: "groq", task: "coding", reason: "Groq selecionado para programação.", configured: true };
     if (hasClaudeKey()) return { provider: "claude", task: "coding", reason: "Claude selecionado para programação.", configured: true };
     const provider = defaultProvider();
-    return { provider, task: "coding", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Gemini não está configurado." : "Claude não configurado; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
+    return { provider, task: "coding", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Gemini não está configurado." : "Claude/OpenAI não configurados; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
   }
   if (reasoning) {
+    if (hasOpenAi()) return { provider: "openai", task: "reasoning", reason: "OpenAI GPT-6 selecionado para raciocínio; utilização API faturada separadamente.", configured: true };
     if (hasGroqKey()) return { provider: "groq", task: "reasoning", reason: "Groq selecionado para raciocínio.", configured: true };
     if (hasMuseKey()) return { provider: "muse", task: "reasoning", reason: "Muse selecionado para raciocínio e análise complexa.", configured: true };
     const provider = defaultProvider();
-    return { provider, task: "reasoning", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Muse e Gemini não estão configurados." : "Muse não configurado; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
+    return { provider, task: "reasoning", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; OpenAI/Muse/Gemini não estão configurados." : "OpenAI/Muse não configurados; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
   }
   const provider = defaultProvider();
   return {
@@ -49,6 +52,29 @@ export async function callSelectedModel(input: {
   const timeout = input.signal
     ? AbortSignal.any([AbortSignal.timeout(25_000), input.signal])
     : AbortSignal.timeout(25_000);
+  if (input.provider === "openai") {
+    const key = hasOpenAi() ? process.env.OPENAI_API_KEY : undefined;
+    if (!key) throw new Error("OpenAI está desligado ou não tem uma chave API configurada.");
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-6-luna",
+        instructions: input.system,
+        input: input.transcript,
+        reasoning: { effort: "low" },
+        max_output_tokens: 1200,
+        store: false,
+      }),
+      cache: "no-store",
+      signal: timeout,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error("OpenAI indisponível: " + (data?.error?.message || response.status));
+    const text = (typeof data?.output_text === "string" ? data.output_text : Array.isArray(data?.output) ? data.output.flatMap((item: any) => item?.type === "message" && Array.isArray(item.content) ? item.content.filter((part: any) => part.type === "output_text").map((part: any) => part.text || "") : []).join("\n") : "").trim();
+    if (!text) throw new Error("OpenAI devolveu uma resposta vazia.");
+    return { text, provider: "openai" };
+  }
   if (input.provider === "groq") {
     const key = hasGroqKey() ? process.env.GROQ_API_KEY : undefined;
     if (!key) throw new Error("Groq não configurado.");

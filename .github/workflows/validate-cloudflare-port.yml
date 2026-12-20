@@ -7,6 +7,7 @@ on:
       - cloudflare/metricool-port
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
+      - feature/agent-planner-v1
   pull_request:
     paths:
       - "app/**"
@@ -47,6 +48,8 @@ jobs:
       - name: Build Next.js application
         run: npm run build
       - name: Run application and D1 contract tests
+        env:
+          AUTH_SECRET: ci-only-test-secret-never-used-outside-tests-2026
         run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
       - name: Build Cloudflare Worker adapter
         run: npx opennextjs-cloudflare build
@@ -57,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'CRON_SECRET=local-test-secret\nAUTH_SECRET=local-test-auth-secret-with-at-least-32-characters\nGOOGLE_CLIENT_ID=local-test-google-client-id\nGOOGLE_CLIENT_SECRET=local-test-google-client-secret\nALEX_ALLOWED_GOOGLE_EMAIL=alex@example.com\nALEX_APP_URL=https://alex-assistente-metricool.pratas-luis2001.workers.dev\nVAPID_PUBLIC_KEY=local-test-vapid-public-key-with-sufficient-length-12345678901234567890123456789012345678901234567890\nVAPID_PRIVATE_KEY=local-test-vapid-private-key\nVAPID_SUBJECT=mailto:alex@example.com\n' > .dev.vars
-          npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
+          NODE_ENV=production npx wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787 > /tmp/alex-wrangler.log 2>&1 &
           SERVER_PID=$!
           trap 'status=$?; if [ "$status" -ne 0 ]; then echo "Wrangler local runtime log (diagnostic):"; cat /tmp/alex-wrangler.log; fi; kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars; exit "$status"' EXIT
           READY=0
@@ -124,6 +127,28 @@ jobs:
             });
           }
           const owner = "local-learning-owner";
+          const unauthenticatedPlan = await fetch(base + "/api/orchestrator/plan", {
+            method: "POST",
+            headers: { origin: base, "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Consulta a minha agenda" }),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (unauthenticatedPlan.status !== 401) {
+            throw new Error("Planner must reject requests without an owner session: HTTP " + unauthenticatedPlan.status);
+          }
+          const crossOriginPlan = await fetch(base + "/api/orchestrator/plan", {
+            method: "POST",
+            headers: {
+              origin: "https://attacker.example",
+              cookie: ownerCookie(owner),
+              "content-type": "application/json"
+            },
+            body: JSON.stringify({ goal: "Consulta a minha agenda" }),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (crossOriginPlan.status !== 403) {
+            throw new Error("Planner must reject cross-origin requests: HTTP " + crossOriginPlan.status);
+          }
           const persistResponse = await request("/api/auth/persist", owner, { method: "POST" });
           const persisted = await persistResponse.json().catch(() => ({}));
           if (!persistResponse.ok || persisted.persistent !== true) {
@@ -159,12 +184,122 @@ jobs:
               dispatch.count !== 1 || dispatch.memories?.[0]?.title !== "Memória sintética de validação") {
             throw new Error("Local learning dispatcher read failed: HTTP " + dispatchResponse.status);
           }
+          const planResponse = await request("/api/orchestrator/plan", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Consulta a minha agenda, tarefas no Todoist e publicações agendadas na Metricool" })
+          });
+          const plan = await planResponse.json().catch(() => ({}));
+          if (!planResponse.ok || plan.status !== "ready" || plan.writesEnabled !== false ||
+              plan.executionPolicy !== "allow_list_only" || plan.execution !== "not_started" ||
+              !Array.isArray(plan.steps) || plan.steps.length !== 3 ||
+              plan.steps.some(step => step.action !== "read" || step.requiresUserConfirmation)) {
+            throw new Error("Authenticated multi-agent plan failed: HTTP " + planResponse.status +
+              ", status=" + String(plan.status || plan.error || "unknown"));
+          }
+          const executionKey = "local-read-execution-smoke-001";
+          const executionBody = {
+            goal: "Mostra o meu negócio e a minha memória",
+            idempotencyKey: executionKey
+          };
+          const executionResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(executionBody)
+          });
+          const execution = await executionResponse.json().catch(() => ({}));
+          if (!executionResponse.ok || execution.status !== "completed" ||
+              execution.executed !== true || execution.policy !== "read_only" ||
+              execution.replay !== false || execution.job?.steps?.length !== 2 ||
+              execution.job.steps.some(step => step.status !== "completed") ||
+              execution.results?.length !== 2 ||
+              !execution.results.some(item => item.intent === "business") ||
+              !execution.results.some(item => item.intent === "learning")) {
+            throw new Error("Local multi-agent read execution failed: HTTP " + executionResponse.status +
+              ", status=" + String(execution.status || execution.error || "unknown"));
+          }
+          const executionReplayResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(executionBody)
+          });
+          const executionReplay = await executionReplayResponse.json().catch(() => ({}));
+          if (!executionReplayResponse.ok || executionReplay.replay !== true ||
+              executionReplay.status !== "completed" || executionReplay.executed !== false ||
+              executionReplay.job?.id !== execution.job.id ||
+              executionReplay.results?.length !== 2) {
+            throw new Error("Completed multi-agent execution replay was not safely idempotent.");
+          }
+          console.log("Local D1 multi-agent execution passed: two owner-scoped read steps completed sequentially; replay returned stored results without re-execution.");
+          const unsafePlanResponse = await request("/api/orchestrator/plan", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ goal: "Cria uma publicação na Metricool" })
+          });
+          const unsafePlan = await unsafePlanResponse.json().catch(() => ({}));
+          if (!unsafePlanResponse.ok || unsafePlan.writesEnabled !== false ||
+              !unsafePlan.steps?.some(step => step.requiresUserConfirmation && step.action === "confirm")) {
+            throw new Error("Write request was not safely gated by the planner.");
+          }
+          const blockedKey = "blocked-write-smoke-001";
+          const blockedBody = {
+            goal: "Cria uma publicação na Metricool",
+            idempotencyKey: blockedKey
+          };
+          const blockedResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          const blocked = await blockedResponse.json().catch(() => ({}));
+          if (!blockedResponse.ok || blocked.status !== "blocked" || blocked.executed !== false ||
+              blocked.policy !== "read_only" || blocked.job?.steps?.[0]?.status !== "blocked" ||
+              blocked.results?.length) {
+            throw new Error("Executor must persist and block write requests before side effects: HTTP " +
+              blockedResponse.status + ", status=" + String(blocked.status || blocked.error || "unknown"));
+          }
+          const blockedReplayResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          const blockedReplay = await blockedReplayResponse.json().catch(() => ({}));
+          if (!blockedReplayResponse.ok || blockedReplay.replay !== true ||
+              blockedReplay.status !== "blocked" || blockedReplay.executed !== false ||
+              blockedReplay.job?.id !== blocked.job?.id) {
+            throw new Error("Executor replay must return the original blocked job without re-execution.");
+          }
+          const otherOwnerReplay = await request("/api/orchestrator/execute", "local-different-owner", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(blockedBody)
+          });
+          if (otherOwnerReplay.status !== 401) {
+            throw new Error("Executor must isolate persisted jobs by owner: HTTP " + otherOwnerReplay.status);
+          }
+          const researchKey = "metered-research-smoke-001";
+          const researchResponse = await request("/api/orchestrator/execute", owner, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "cf-connecting-ip": "198.51.100.77"
+            },
+            body: JSON.stringify({
+              goal: "Pesquisa na web sobre ferramentas gratuitas",
+              idempotencyKey: researchKey
+            })
+          });
+          const research = await researchResponse.json().catch(() => ({}));
+          if (!researchResponse.ok || research.status !== "blocked" || research.executed !== false ||
+              research.job?.steps?.[0]?.status !== "blocked" || research.results?.length) {
+            throw new Error("Executor must block metered research before consuming provider quota.");
+          }
           const otherResponse = await request("/api/learning", "local-different-owner");
           const other = await otherResponse.json().catch(() => ({}));
           if (otherResponse.status !== 401) {
             throw new Error("Learning memory rejected a different browser owner incorrectly: HTTP " + otherResponse.status);
           }
-          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
+          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher, authenticated multi-agent planner and owner isolation passed; synthetic content was not logged.");
           NODE
           curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
           curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json
@@ -173,7 +308,7 @@ jobs:
           node -e 'const fs=require("node:fs"); const base="https://alex-assistente-metricool.pratas-luis2001.workers.dev"; const m=JSON.parse(fs.readFileSync("/tmp/alex-metricool-metadata.json","utf8")); const push=JSON.parse(fs.readFileSync("/tmp/alex-push-key.json","utf8")); const t=JSON.parse(fs.readFileSync("/tmp/alex-todoist-metadata.json","utf8")); const h=fs.readFileSync("/tmp/alex-google-headers","utf8"); const loc=h.split(/\r?\n/).find(x=>/^location:/i.test(x))?.slice(9).trim(); if(m.client_id!==base+"/api/oauth/metricool/client-metadata"||m.redirect_uris?.[0]!==base+"/api/auth/callback/metricool")throw new Error("Metricool OAuth metadata mismatch."); if(typeof push.publicKey!=="string"||push.publicKey.length<80)throw new Error("Web Push public key missing."); if(t.client_id!==base+"/oauth/client-metadata.json"||t.redirect_uris?.[0]!==base+"/api/auth/callback/todoist")throw new Error("Todoist OAuth metadata mismatch."); if(!loc)throw new Error("Google OAuth redirect missing."); const g=new URL(loc); if(g.hostname!=="accounts.google.com"||g.searchParams.get("redirect_uri")!==base+"/api/auth/callback/google")throw new Error("Google OAuth redirect mismatch."); console.log("Google, Metricool and Todoist OAuth runtime metadata passed.");'
 
       - name: Verify live central command dispatcher
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -206,7 +341,7 @@ jobs:
           NODE
 
       - name: Verify live Google and Todoist OAuth endpoints without granting access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -265,7 +400,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Calendar and Todoist read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -295,7 +430,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Metricool read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -324,7 +459,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized Business Manager read access
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
@@ -347,7 +482,7 @@ jobs:
           NODE
 
       - name: Verify live owner-authorized learning memory read
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/cloudflare/metricool-port') || (github.event_name == 'pull_request' && github.head_ref == 'cloudflare/metricool-port')
+        if: (github.event_name == 'push' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.ref_name)) || (github.event_name == 'pull_request' && contains(fromJSON('["cloudflare/metricool-port","feature/agent-planner-v1"]'), github.head_ref))
         env:
           ALEX_APP_URL: https://alex-assistente-metricool.pratas-luis2001.workers.dev
         run: |
