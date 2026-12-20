@@ -109,6 +109,8 @@ jobs:
           done
           if [ "$READY" -ne 1 ]; then cat /tmp/alex-wrangler.log; exit 1; fi
           curl --silent --show-error --fail http://127.0.0.1:8787/ -o /dev/null
+          ALEXA_STATUS=$(curl --silent --show-error --output /tmp/alex-alexa-route.json --write-out "%{http_code}" http://127.0.0.1:8787/api/alexa)
+          if [ "$ALEXA_STATUS" != "405" ]; then cat /tmp/alex-alexa-route.json; echo "Alexa endpoint route is not registered as POST-only (expected GET 405, got $ALEXA_STATUS)."; exit 1; fi
           curl --silent --show-error --fail http://127.0.0.1:8787/business -o /dev/null
           BUSINESS_STATUS=$(curl --silent --show-error --output /tmp/alex-business-auth.json --write-out "%{http_code}" http://127.0.0.1:8787/api/business)
           if [ "$BUSINESS_STATUS" != "401" ]; then cat /tmp/alex-business-auth.json; echo "Business Manager API did not reject an unauthenticated request."; exit 1; fi
