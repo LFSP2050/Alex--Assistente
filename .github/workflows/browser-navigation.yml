@@ -12,6 +12,7 @@ on:
       - "package-lock.json"
       - "lib/agents.ts"
       - "tests/browser-navigation.test.mjs"
+      - "tests/todoist-disconnect.integration.test.mjs"
       - "tests/d1-rate-limit.test.mjs"
       - ".github/workflows/browser-navigation.yml"
   push:
