@@ -26,11 +26,12 @@ The private key is only used server-side to mint short-lived installation tokens
 ## Execution lifecycle
 
 1. A queued D1 job is claimed with compare-and-swap and its patch digest is recorded.
-2. The patch is applied only to `alex/evolution/<job-id>`, after the existing path/content validator.
-3. A Draft PR is opened against `cloudflare/metricool-port`.
-4. The Worker polls GitHub Check Runs on later Cron invocations.
-5. Passing checks move the job to `review_required`; failed checks mark it failed.
-6. No merge, production deployment, external publication, secret mutation, permission change, or data deletion is performed.
+2. The deterministic branch and PR lookup makes retries idempotent: an existing PR is reused, already-committed identical files are skipped, and partially applied updates resume on the same isolated branch.
+3. The patch is applied only to `alex/evolution/<job-id>`, after the existing path/content validator.
+4. A Draft PR is opened against `cloudflare/metricool-port`.
+5. The Worker polls GitHub Check Runs on later Cron invocations.
+6. Passing checks move the job to `review_required`; failed checks mark it failed.
+7. No merge, production deployment, external publication, secret mutation, permission change, or data deletion is performed.
 
 ## Operational constraints
 
