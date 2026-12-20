@@ -17,10 +17,13 @@ export async function POST(request: NextRequest) {
     const body = await readBoundedJson(request, 2048) as { confirm?: unknown; reason?: unknown };
     if (body?.confirm !== "REACTIVATE_ALEX") return NextResponse.json({ error: "Confirmação explícita em falta." }, { status: 400 });
     const current = await readEmergencyState();
-    if (current.corrupt) return NextResponse.json({ error: "O estado de emergência está inválido. A reativação automática foi recusada." }, { status: 503 });
+    // A verified creator may recover a malformed state explicitly; ordinary requests remain fail-closed until this authenticated action succeeds.
     if (current.status !== "suspended") return NextResponse.json({ status: "active", unchanged: true }, { headers: { "Cache-Control": "no-store" } });
-    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 240) : "Manual creator reactivation";
-    const result = await setEmergencyState("active", session.sub, reason || "Manual creator reactivation");
+    const suppliedReason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
+    const reason = current.corrupt
+      ? "Creator recovery from invalid emergency state" + (suppliedReason ? ": " + suppliedReason : "")
+      : suppliedReason || "Manual creator reactivation";
+    const result = await setEmergencyState("active", session.sub, reason);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Não foi possível verificar a reativação. ALEX mantém-se bloqueado por segurança." }, { status: 503, headers: { "Cache-Control": "no-store" } });
