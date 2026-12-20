@@ -64,5 +64,14 @@ Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel 
 ## Diagnóstico temporário da integração — 2026-12-20
 
 - Adicionado registo de erros de verificação/execução Alexa sem registar corpo do pedido, assinatura, código de emparelhamento, user ID ou tokens.
-- O próximo deployment abre uma janela temporária de observabilidade Cloudflare Workers Tail por 240 segundos para identificar a rejeição real enviada pela Amazon.
+- O próximo deployment abre uma janela temporária de observabilidade Cloudflare Workers Tail por 600 segundos para identificar a rejeição real enviada pela Amazon.
 - O endpoint, validações de segurança e dados de produção não foram enfraquecidos.
+
+
+## Diagnóstico Alexa persistente em D1 — 2026-12-20
+
+- O diagnóstico temporário foi reforçado: o endpoint grava apenas o último evento sanitizado em `alex/diagnostics/alexa/latest` na base D1 já existente.
+- O registo contém data/hora, ID aleatório, fase da validação e detalhe técnico limitado; nunca guarda corpo JSON, assinatura, Alexa user ID, e-mail, tokens ou código de emparelhamento.
+- A janela de observabilidade foi ampliada para 10 minutos para permitir o teste no simulador móvel.
+- Após a janela, o workflow consulta a linha de diagnóstico na D1 remota e apresenta o resultado nos logs do GitHub Actions.
+- Sem nova tabela ou migração; reutiliza `alex_private_records`. O endpoint mantém todas as validações de assinatura, timestamp, Skill ID, rate limit e emparelhamento.
