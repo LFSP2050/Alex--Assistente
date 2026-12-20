@@ -198,7 +198,7 @@ export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conc
   // Require three distinct GitHub check suites, not merely three job runs:
   // one workflow cannot satisfy the gate by emitting multiple successful jobs.
   const suiteIds = runs.map((check) => check.check_suite?.id);
-  if (suiteIds.some((id) => !Number.isSafeInteger(id))) {
+  if (suiteIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
     return { state: "pending" as const, total: runs.length };
   }
   const uniqueSuites = new Set(suiteIds);
