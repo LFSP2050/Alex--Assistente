@@ -2,6 +2,7 @@ import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarReques
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { sendDuePushReminders } from "@/lib/push-reminders";
 import { runOptionalProvider } from "@/lib/optional-provider";
+import { assertEmergencyActive } from "./emergency-state.ts";
 
 
 async function loadEvents(initial: any) {
@@ -59,6 +60,7 @@ export async function runScheduledReminders() {
       // suppress reminders for Google Calendar events.
       console.warn("ALEX Todoist reminders skipped; Google Calendar reminders continue", error);
     });
+    await assertEmergencyActive();
     const result = await sendDuePushReminders(calendar.events, tasks);
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX automatic push reminders completed", {
