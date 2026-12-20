@@ -185,7 +185,7 @@ export async function POST(request: NextRequest): Promise<Response> {
               if (!response.ok) return NextResponse.json(data, { status: response.status, headers: { "Cache-Control": "no-store" } });
               const entities = Array.isArray(data.entities) ? data.entities : [];
               const reply = data.connected
-                ? (entities.length ? "Estado atual da casa (Home Assistant):\\n" + entities.map((item: any) => "• " + String(item.name || item.entityId) + " — " + String(item.state)).join("\\n") : "Home Assistant ligado; não foram encontradas entidades.")
+                ? (entities.length ? "Estado atual da casa (Home Assistant):\n" + entities.map((item: any) => "• " + String(item.name || item.entityId) + " — " + String(item.state)).join("\n") : "Home Assistant ligado; não foram encontradas entidades.")
                 : String(data.message || data.error || "Home Assistant ainda não está configurado.");
               return NextResponse.json({ reply, agent: "Home Assistant", intent, connected: Boolean(data.connected), count: entities.length, entities, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
             }
