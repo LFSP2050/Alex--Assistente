@@ -15,8 +15,10 @@ const MAX_TEXT = 1200;
 
 async function ownerId(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
+  if (!google) return null;
   const todoist = await getTodoistSessionOrPersistent(request);
-  const owner = google?.sub || todoist?.owner_email?.toLowerCase();
+  if (todoist && todoist.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return null;
+  const owner = google.sub;
   return owner ? createHash("sha256").update(owner).digest("hex") : null;
 }
 function unsafeContent(value: string) {
