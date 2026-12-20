@@ -5,7 +5,7 @@ import { createExecutionPlan } from "@/lib/orchestrator-core";
 import { getGoogleSessionOrPersistent, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistBrowserSession, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
-import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
 import { readBusinessState } from "@/lib/business-manager";
 import { listLearningMemories } from "@/lib/learning-memory";
 
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
       const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
       const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
-      const selected = brands[0];
+      const selected = selectMetricoolProfile(brands);
       if (!selected) return NextResponse.json({ status: "completed", executed: true, connected: true, brand: null, brands: [], policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
       const brandId = String(selected.id ?? selected.blogId ?? selected.brandId ?? "");
       const brand = {
