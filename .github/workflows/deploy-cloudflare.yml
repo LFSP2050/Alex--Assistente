@@ -159,6 +159,10 @@ jobs:
           if (!metricoolResponse.ok || metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
           const pushResponse = await fetch(base + "/api/push/key"); const push = await pushResponse.json();
           if (!pushResponse.ok || typeof push.publicKey !== "string" || push.publicKey.length < 80) throw new Error("Live Web Push public key is missing.");
+          const businessGet = await fetch(base + "/api/business", { redirect: "manual", cache: "no-store" });
+          if (businessGet.status !== 401) throw new Error("Business Manager GET must reject anonymous requests with HTTP 401; received " + businessGet.status);
+          const businessPost = await fetch(base + "/api/business", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ action: "generate-plan" }) });
+          if (businessPost.status !== 401) throw new Error("Business Manager POST must reject anonymous requests with HTTP 401; received " + businessPost.status);
           const browserUnauthenticated = await fetch(base + "/api/browser/read", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.com" }) });
           if (browserUnauthenticated.status !== 401) throw new Error("Browser navigation endpoint did not reject a same-origin request without an owner session.");
           const chatUnauthenticated = await fetch(base + "/api/chat", { method: "POST", headers: { "Origin": base, "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "https://example.com" }] }) });
@@ -169,7 +173,11 @@ jobs:
           if (results["/api/auth/google"].status !== 307 && results["/api/auth/google"].status !== 302) throw new Error("Google OAuth start did not return a redirect.");
           const google = new URL(googleLocation);
           if (google.hostname !== "accounts.google.com" || google.searchParams.get("redirect_uri") !== base + "/api/auth/callback/google") throw new Error("Google OAuth redirect target is inconsistent.");
-          console.log("Live homepage, agent API, Google OAuth, Metricool metadata and Todoist metadata passed. Live AI inference was intentionally skipped to avoid consuming inference quota.");
+          const aiResponse = await fetch(base + "/api/internal/ai-smoke", { method: "POST", headers: { "Authorization": "Bearer " + process.env.CRON_SECRET }, signal: AbortSignal.timeout(60000) });
+          const ai = await aiResponse.json().catch(() => ({}));
+          if (!aiResponse.ok || ai.ok !== true || typeof ai.output !== "string" || !ai.output.trim()) throw new Error("Live Workers AI inference failed: HTTP " + aiResponse.status + " " + JSON.stringify({ error: ai.error, model: ai.model }));
+          console.log("Live homepage, agent API, Business Manager anonymous GET/POST 401, Google OAuth, Metricool/Todoist metadata and real Workers AI inference passed. Model: " + ai.model + ".");
+
           })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
       - name: Deployment summary
