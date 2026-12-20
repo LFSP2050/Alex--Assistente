@@ -51,10 +51,12 @@ export async function runScheduledAutoevolution() {
   }
 
   const prefix = ownerPrefix(owner.sub);
-  const records = await store.listPrefix(prefix, 1000, undefined, false);
   let claimed = 0, opened = 0, passed = 0, failed = 0;
-
-  for (const record of records) {
+  let afterKey: string | undefined;
+  while (true) {
+    const records = await store.listPrefix(prefix, 1000, afterKey, false);
+    if (!records.length) break;
+    for (const record of records) {
     const job = parseJob(record.value);
     if (!job || job.policy !== "isolated_branch_only") continue;
 
@@ -134,6 +136,9 @@ export async function runScheduledAutoevolution() {
       const review: EvolutionJob = { ...current, status: "review_required" };
       await save(store, record.key, latest.version, review);
     }
+    }
+    afterKey = records[records.length - 1].key;
+    if (records.length < 1000) break;
   }
 
   return { claimed, opened, passed, failed };
