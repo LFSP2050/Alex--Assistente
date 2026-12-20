@@ -11,7 +11,7 @@ test("sends documented function tools to GLM-4.7-Flash and parses tool calls", a
     binding: { async run(name, input) {
       request = { name, input };
       return { choices: [{ message: { role: "assistant", content: "", tool_calls: [
-        { id: "call_1", type: "function", function: { name: "repo.read", arguments: "{\\"path\\":\\"README.md\\"}" } }
+        { id: "call_1", type: "function", function: { name: "repo.read", arguments: JSON.stringify({ path: "README.md" }) } }
       ] } }] };
     } }
   });
@@ -32,12 +32,12 @@ test("serializes assistant tool calls and tool results for the next model turn",
     system: "System rules",
     messages: [
       { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "repo.read", input: { path: "README.md" } }] },
-      { role: "tool", toolCallId: "call_1", name: "repo.read", content: "{\\"ok\\":true}" }
+      { role: "tool", toolCallId: "call_1", name: "repo.read", content: JSON.stringify({ ok: true }) }
     ],
     tools, signal: controller.signal
   });
   assert.equal(request.messages[1].role, "assistant");
-  assert.equal(request.messages[1].tool_calls[0].function.arguments, "{\\"path\\":\\"README.md\\"}");
+  assert.equal(request.messages[1].tool_calls[0].function.arguments, JSON.stringify({ path: "README.md" }));
   assert.equal(request.messages[2].role, "tool");
   assert.equal(request.messages[2].tool_call_id, "call_1");
 });
