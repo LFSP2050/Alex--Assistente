@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 import { enforceDistributedRateLimit } from "./lib/api-security.ts";
+import { readEmergencyState } from "./lib/emergency-state.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -86,6 +87,24 @@ export default {
 
     try {
       configureRuntime(env);
+      // The emergency controller is the only route family allowed while suspended.
+      // Missing or unreadable state fails closed before OpenNext can dispatch any agent.
+      const emergencyControl = pathname.startsWith("/api/emergency/");
+      if (!emergencyControl) {
+        let emergency;
+        try {
+          emergency = await readEmergencyState();
+        } catch {
+          return NextResponse.json({ error: "ALEX bloqueado: não foi possível verificar o estado de emergência." }, {
+            status: 503, headers: { "Cache-Control": "no-store" },
+          });
+        }
+        if (emergency.status === "suspended") {
+          return NextResponse.json({ error: "ALEX está suspenso pelo controlo de emergência do criador.", status: "suspended" }, {
+            status: 503, headers: { "Cache-Control": "no-store" },
+          });
+        }
+      }
       const response = route === "/api/*" && pathname === "/api/browser/read"
         ? await handleBrowserRead(request, env)
         : await handler.fetch(request, env, ctx);
@@ -105,6 +124,16 @@ export default {
 
   async scheduled(controller: any, env: WorkerEnv) {
     configureRuntime(env);
+    try {
+      const emergency = await readEmergencyState();
+      if (emergency.status === "suspended") {
+        console.warn("ALEX cron skipped: emergency suspension is active.");
+        return;
+      }
+    } catch {
+      console.error("ALEX cron skipped: emergency state unavailable; failing closed.");
+      return;
+    }
     if (!env.CRON_SECRET) {
       console.error("ALEX cron skipped: CRON_SECRET is not configured.");
       return;
