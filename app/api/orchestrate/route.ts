@@ -233,6 +233,35 @@ export async function POST(request: NextRequest): Promise<Response> {
       );
     }
 
+    if (intent === "metricool" || intent === "business" || intent === "learning") {
+      // These read-only handlers already live in the safe command dispatcher.
+      // Route them through that server-side implementation rather than falling
+      // through to model.chat with an incompatible capability identifier.
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        async () => {
+          const response = await fetch(new URL("/api/commands", request.url), {
+            method: "POST",
+            headers: {
+              cookie: request.headers.get("cookie") || "",
+              origin: request.nextUrl.origin,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ command: message }),
+            cache: "no-store",
+          });
+          const data = await response.json().catch(() => ({}));
+          return NextResponse.json(data, {
+            status: response.status,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
+      );
+    }
+
     if (intent === "tasks") {
       return await dispatchWithAudit(
         runOwner,
