@@ -59,3 +59,10 @@ Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel 
 
 - O utilizador confirmou que criou o secret GitHub Actions `ALEX_CLOUDFLARE_PAIRING_CODE` (valor não partilhado no chat).
 - Reexecutar o deployment Cloudflare para sincronizar `ALEXA_PAIRING_CODE` no Worker; confirmar o resultado do workflow antes de declarar o emparelhamento operacional.
+
+
+## Diagnóstico temporário da integração — 2026-12-20
+
+- Adicionado registo de erros de verificação/execução Alexa sem registar corpo do pedido, assinatura, código de emparelhamento, user ID ou tokens.
+- O próximo deployment abre uma janela temporária de observabilidade Cloudflare Workers Tail por 240 segundos para identificar a rejeição real enviada pela Amazon.
+- O endpoint, validações de segurança e dados de produção não foram enfraquecidos.
