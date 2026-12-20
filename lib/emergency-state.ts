@@ -21,7 +21,11 @@ export async function readEmergencyState(): Promise<EmergencyState> {
   const store = getD1PrivateStore();
   if (!store) throw new Error("Emergency state storage is unavailable.");
   const record = await store.read(STATE_KEY);
-  if (!record) return { status: "active", updatedAt: null, reason: null, actorHash: null, version: null };
+  // A missing control record must never silently reactivate the application.
+  // Migration 0003 seeds the initial active record; any later disappearance is fail-closed.
+  if (!record) {
+    return { status: "suspended", updatedAt: null, reason: "missing_state", actorHash: null, corrupt: true, version: null };
+  }
   try {
     const value = JSON.parse(record.value) as Partial<EmergencyState>;
     if ((value.status !== "active" && value.status !== "suspended") ||
