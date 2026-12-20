@@ -7,6 +7,7 @@ import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
+import { enforceDistributedRateLimit } from "./lib/api-security.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -17,8 +18,6 @@ type WorkerEnv = {
   CLOUDFLARE_AI_MODEL?: string;
   BROWSER?: BrowserBinding;
 };
-
-const browserRate = new Map<string, { count: number; resetAt: number }>();
 
 async function handleBrowserRead(request: Request, env: WorkerEnv) {
   const origin = request.headers.get("origin");
@@ -33,12 +32,8 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
   if (!env.BROWSER) return NextResponse.json({ error: "Browser Run não está disponível nesta publicação." }, { status: 503 });
 
-  const now = Date.now();
-  const bucket = browserRate.get(session.sub);
-  const current = !bucket || bucket.resetAt <= now ? { count: 0, resetAt: now + 60_000 } : bucket;
-  current.count += 1;
-  browserRate.set(session.sub, current);
-  if (current.count > 5) return NextResponse.json({ error: "Limite de 5 navegações por minuto atingido." }, { status: 429, headers: { "Retry-After": String(Math.ceil((current.resetAt - now) / 1000)) } });
+  const limited = await enforceDistributedRateLimit(new NextRequest(request.clone()), "browser-read", 5, 60_000);
+  if (limited) return limited;
 
   try {
     const rawBody = await request.text();
