@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 import { ALEX_AGENTS } from "@/lib/agents";
@@ -97,9 +97,14 @@ export async function POST(request: NextRequest): Promise<Response> {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
     }
 
-    const googleSessionForOwner = getGoogleSession(request);
-    const todoistSessionForOwner = await getTodoistSessionOrPersistent(request).catch(() => null);
-    const runOwner = googleSessionForOwner?.sub || todoistSessionForOwner?.owner_email || null;
+    const googleSessionForOwner = await getGoogleSessionOrPersistent(request);
+    const candidateTodoistSession = googleSessionForOwner
+      ? await getTodoistSessionOrPersistent(request).catch(() => null)
+      : null;
+    const todoistSessionForOwner = candidateTodoistSession &&
+      candidateTodoistSession.owner_email.trim().toLowerCase() === googleSessionForOwner?.email.trim().toLowerCase()
+      ? candidateTodoistSession : null;
+    const runOwner = googleSessionForOwner?.sub || null;
 
     if (intent === "agents" || intent === "status" || intent === "help") {
       const reply = await dispatchWithAudit(
