@@ -148,9 +148,12 @@ export async function runDevelopmentAgent(args: {
         args.onEvent?.({ type: "task.completed", taskId: args.taskId });
         return state;
       }
+      const seenCallIds = new Set<string>();
       for (const call of calls) {
         if (!call || typeof call.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(call.id) ||
             typeof call.name !== "string" || !TOOL_NAME.test(call.name)) throw new Error("Model returned an invalid tool call.");
+        if (seenCallIds.has(call.id)) throw new Error("Model returned a duplicate tool call ID.");
+        seenCallIds.add(call.id);
         const tool = byName.get(call.name);
         if (!tool) throw new Error("Model requested an unregistered tool: " + call.name);
         const validation = tool.validate(call.input);
