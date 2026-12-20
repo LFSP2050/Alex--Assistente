@@ -20,6 +20,13 @@ type WorkerEnv = {
   BROWSER?: BrowserBinding;
 };
 
+function safeRouteLabel(pathname: string): string {
+  if (pathname === "/api/alexa") return "/api/alexa";
+  if (pathname === "/") return "/";
+  if (pathname.startsWith("/api/")) return "/api/*";
+  return "/page";
+}
+
 async function handleBrowserRead(request: Request, env: WorkerEnv) {
   const origin = request.headers.get("origin");
   if (!origin || origin !== new URL(request.url).origin) {
@@ -48,7 +55,7 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
     const result = await readPublicPage(env.BROWSER, body.url);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Falha na navegação."; 
+    const message = error instanceof Error ? error.message : "Falha na navegação.";
     const status = /URL inválido|não público/.test(message) ? 400 : /time limit|429|quota/i.test(message) ? 429 : 502;
     return NextResponse.json({ error: message.slice(0, 500) }, { status, headers: { "Cache-Control": "no-store" } });
   }
@@ -66,10 +73,34 @@ function configureRuntime(env: WorkerEnv) {
 
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: any) {
-    configureRuntime(env);
     const pathname = new URL(request.url).pathname;
-    if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
-    return handler.fetch(request, env, ctx);
+    const route = safeRouteLabel(pathname);
+    const requestId = request.headers.get("cf-ray")?.slice(0, 80) || crypto.randomUUID();
+    const startedAt = Date.now();
+
+    // Edge-level logs run before runtime configuration and the Next.js handler.
+    // Never log query strings, headers (other than the opaque Ray ID), or bodies.
+    console.info("[worker] request_start", JSON.stringify({
+      requestId, method: request.method, route, at: new Date(startedAt).toISOString(),
+    }));
+
+    try {
+      configureRuntime(env);
+      const response = route === "/api/*" && pathname === "/api/browser/read"
+        ? await handleBrowserRead(request, env)
+        : await handler.fetch(request, env, ctx);
+      console.info("[worker] request_complete", JSON.stringify({
+        requestId, method: request.method, route, status: response.status, durationMs: Date.now() - startedAt,
+      }));
+      return response;
+    } catch (error) {
+      console.error("[worker] request_failed", JSON.stringify({
+        requestId, method: request.method, route,
+        errorClass: error instanceof Error ? error.name : "unknown",
+        durationMs: Date.now() - startedAt,
+      }));
+      throw error;
+    }
   },
 
   async scheduled(controller: any, env: WorkerEnv) {
