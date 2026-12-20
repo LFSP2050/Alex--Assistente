@@ -1,6 +1,6 @@
 # ALEX para Echo Dot — Cloudflare Workers
 
-Estado: implementação em branch, isolada da produção Vercel.
+Estado: código integrado na branch Cloudflare; deployment do Worker em validação. A produção Vercel permanece intacta.
 
 ## Arquitetura
 - Alexa Custom Skill, locale pt-BR, invocation name `assistente alex`.
@@ -33,3 +33,12 @@ Estado: implementação em branch, isolada da produção Vercel.
 
 ## Deployment
 Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel Blob, Vercel Preview nem alteração à produção Vercel. O teste com o Echo Dot e a alteração do endpoint na consola Amazon continuam a exigir a configuração final do endpoint após o Worker ficar publicado.
+
+
+## Integração Cloudflare — 2026-12-20
+
+- PR #74 integrado por squash na branch `cloudflare/metricool-port`, commit `ebedae57ed9f58b3859e42eea712a351bfbfcc02`.
+- Build Next.js, 220 testes da suite, build OpenNext Worker, migrações D1 locais e smoke test local do endpoint Alexa POST-only passaram em GitHub Actions run [50656961817](https://github.com/LFSP2050/Alex--Assistente/actions/runs/50656961817).
+- O endpoint usa D1 privado; o deployment remoto ainda precisa de ser confirmado.
+- O secret GitHub Actions `ALEX_CLOUDFLARE_PAIRING_CODE` é opcional no workflow. Sem esse secret, o endpoint publica mas o emparelhamento Alexa permanece bloqueado até ser configurado.
+- A consola Amazon não foi alterada e o teste real Echo Dot continua pendente.
