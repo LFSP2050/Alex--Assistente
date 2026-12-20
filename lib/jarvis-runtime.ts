@@ -8,7 +8,8 @@ export type CapabilityId =
   | "learning.read"
   | "agents.list"
   | "system.status"
-  | "help.show";
+  | "help.show"
+  | "home.read";
 
 export type CapabilityManifest = {
   id: CapabilityId;
@@ -30,6 +31,7 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
+  "home.read": { id: "home.read", agent: "Home Assistant", access: "read_only", authentication: "google_required", metered: false, input: "empty" },
 };
 
 export type CapabilityInput = Readonly<Record<string, unknown>>;
