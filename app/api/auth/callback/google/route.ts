@@ -4,6 +4,8 @@ import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
+// OAuth callback is shared by the Cloudflare Worker and supported Vercel environments.
+
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "google-oauth-callback", 10, 60_000); if (limited) return limited;
   const url = new URL(request.url);
