@@ -13,7 +13,7 @@ export type CapabilityId =
 
 export type CapabilityManifest = {
   id: CapabilityId;
-  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant";
   access: "read_only";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
