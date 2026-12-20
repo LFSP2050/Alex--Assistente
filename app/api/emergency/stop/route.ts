@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "O estado está inválido e já se encontra bloqueado. A recuperação exige diagnóstico seguro." }, { status: 503 });
     }
     if (current.status === "suspended") return NextResponse.json({ status: "suspended", unchanged: true }, { headers: { "Cache-Control": "no-store" } });
-    const result = await setEmergencyState("suspended", session.sub, reason || "Manual creator emergency stop");
+    const result = await setEmergencyState("suspended", session.sub, reason || "Manual creator emergency stop", current.version);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Não foi possível ativar e verificar a suspensão. Não foi confirmada qualquer alteração." }, { status: 503, headers: { "Cache-Control": "no-store" } });
