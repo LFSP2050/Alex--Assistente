@@ -48,9 +48,9 @@ function sqliteD1(db) {
       let args = [];
       const statement = {
         bind(...values) { args = values; return statement; },
-        async first() { return db.prepare(sql).get(...args) ?? null; },
+        async first() { return db.prepare(sql.replace(/\\?\\d+/g, "?")).get(...args) ?? null; },
         async run() {
-          const result = db.prepare(sql).run(...args);
+          const result = db.prepare(sql.replace(/\\?\\d+/g, "?")).run(...args);
           return { meta: { changes: Number(result.changes) } };
         },
       };
