@@ -22,6 +22,7 @@ on:
       - feature/metricool-mcp-oauth
       - cloudflare/metricool-port
       - cloudflare/business-manager
+      - fix/chat-integration-diagnostics-ci
   pull_request:
     branches:
       - feature/voice-app-free
