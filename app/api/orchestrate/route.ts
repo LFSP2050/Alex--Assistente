@@ -243,7 +243,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         capabilityValidation.manifest.id,
         capabilityValidation.manifest.agent,
         request.headers.get("Idempotency-Key"),
-        () => dispatchReadOnlyCapability(
+        () => dispatchReadOnlyCapability<Response>(
           plan.capability,
           capabilityValidation.value,
           {
