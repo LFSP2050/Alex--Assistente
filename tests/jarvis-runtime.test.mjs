@@ -8,7 +8,7 @@ import {
 
 test("the capability registry contains only explicit read-only operations", () => {
   assert.deepEqual(Object.keys(READ_ONLY_CAPABILITIES).sort(), [
-    "agents.list", "business.read", "calendar.read", "help.show", "home.read", "learning.read", "metricool.read", "model.chat", "research.search", "system.status", "todoist.read",
+    "agents.list", "browser.read", "business.read", "calendar.read", "help.show", "home.read", "learning.read", "metricool.read", "model.chat", "research.search", "system.status", "todoist.read",
   ]);
   for (const manifest of Object.values(READ_ONLY_CAPABILITIES)) {
     assert.equal(manifest.access, "read_only");
@@ -36,6 +36,8 @@ test("input schemas enforce bounds and types", () => {
   assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);
   assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
   assert.equal(validateCapabilityInput("business.read", {}).ok, true);
+  assert.equal(validateCapabilityInput("browser.read", { url: "https://example.com" }).ok, true);
+  assert.equal(validateCapabilityInput("browser.read", { url: "file:///etc/passwd" }).ok, false);
   assert.equal(validateCapabilityInput("learning.read", {}).ok, true);
   assert.equal(validateCapabilityInput("learning.read", { owner: "other" }).ok, false);
   assert.equal(validateCapabilityInput("business.read", { owner: "other" }).ok, false);
@@ -79,6 +81,7 @@ test("every registered read-only capability can dispatch only through its matchi
     ["system.status", {}],
     ["help.show", {}],
     ["home.read", {}],
+    ["browser.read", { url: "https://example.com" }],
   ];
   for (const [capabilityId, input] of cases) {
     let called = false;
