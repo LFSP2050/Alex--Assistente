@@ -193,3 +193,4 @@ jobs:
 # Retry isolated Cloudflare Free deployment after TypeScript diagnostics fix.
 # Retry isolated Cloudflare Free deployment after updating connected-data intent tests.
 # Trigger Cloudflare deployment after merging the Markdown renderer fix.
+# [deploy-isolated-metricool] Publish the validated JARVIS formatting correction.
