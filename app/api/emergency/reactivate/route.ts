@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const reason = current.corrupt
       ? "Creator recovery from invalid emergency state" + (suppliedReason ? ": " + suppliedReason : "")
       : suppliedReason || "Manual creator reactivation";
-    const result = await setEmergencyState("active", session.sub, reason);
+    const result = await setEmergencyState("active", session.sub, reason, current.version);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Não foi possível verificar a reativação. ALEX mantém-se bloqueado por segurança." }, { status: 503, headers: { "Cache-Control": "no-store" } });
