@@ -3,6 +3,7 @@ import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth"
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
 import { isWithinRescheduleWindow } from "@/lib/reschedule-time";
 import { runOptionalProvider } from "@/lib/optional-provider";
+import { assertEmergencyActive } from "./emergency-state.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Europe/Lisbon";
@@ -121,6 +122,7 @@ export async function runScheduledReschedule() {
         alexTaskStatus: "open", rescheduleCount: String(Number(task.extendedProperties?.private?.rescheduleCount || 0) + 1),
         autoRescheduledAt: new Date(now).toISOString() };
       const description = [task.description || "Tarefa gerida pelo ALEX.", "Reagendada automaticamente pelo ALEX por ter ficado por concluir."].join("\n");
+      await assertEmergencyActive();
       const updated = await googleCalendarRequest(googleSession!, "/calendars/primary/events/" + encodeURIComponent(task.id), {
         method: "PATCH",
         body: JSON.stringify({
@@ -163,6 +165,7 @@ export async function runScheduledReschedule() {
 
       const newDue = new Date(slot).toISOString();
       try {
+        await assertEmergencyActive();
         const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
           method: "POST",
           body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
@@ -186,6 +189,7 @@ export async function runScheduledReschedule() {
 
     if (todoistSession) {
       try {
+        await assertEmergencyActive();
         await saveNoSlotAlerts(todoistTasks, skipped, new Date(now));
       } catch (error) {
         console.warn("ALEX Todoist no-slot alerts skipped; Google Calendar recovery continues", error);
