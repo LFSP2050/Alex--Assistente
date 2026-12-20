@@ -126,6 +126,8 @@ jobs:
         run: node --experimental-strip-types --test tests/metricool-validation.test.mjs
       - name: Build application
         run: npm run build
+      - name: Test private command dispatcher browser authentication boundary
+        run: node --experimental-strip-types --test tests/commands-auth-boundary.test.mjs
       - name: Test durable multi-agent executor, recovery and idempotency
         run: node --experimental-strip-types --test tests/orchestrator-executor.test.mjs tests/orchestrator-executor-store.test.mjs
       - name: Test orchestrator authentication and HTTP boundaries
