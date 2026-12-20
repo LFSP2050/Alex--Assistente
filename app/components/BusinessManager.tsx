@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import BusinessPlanRenderer from "./BusinessPlanRenderer";
 
 type ProductDraft = { id: string; title: string; description: string; status: "draft" | "review"; createdAt: string };
 type BusinessSettings = {
@@ -125,7 +126,7 @@ export default function BusinessManager() {
           <label>Ideia a desenvolver<textarea value={idea} onChange={event => setIdea(event.target.value)} minLength={10} maxLength={500} required rows={3} placeholder="Descreve o produto ou problema que queres resolver."/></label>
           <button type="submit" disabled={busy}>{busy ? "A processar…" : "Gerar plano de negócio"}</button>
         </form>
-        {state?.plan ? <article className="business-plan"><div className="eyebrow">PLANO GERADO · {state.planUpdatedAt ? new Date(state.planUpdatedAt).toLocaleString("pt-PT") : ""}</div><pre>{state.plan}</pre></article> : <p className="footnote">O plano ainda não foi gerado. A primeira execução usa apenas o modelo gratuito Workers AI, dentro dos limites disponíveis.</p>}
+        {state?.plan ? <article className="business-plan"><div className="eyebrow">PLANO GERADO · {state.planUpdatedAt ? new Date(state.planUpdatedAt).toLocaleString("pt-PT") : ""}</div><BusinessPlanRenderer markdown={state.plan} /></article> : <p className="footnote">O plano ainda não foi gerado. A primeira execução usa apenas o modelo gratuito Workers AI, dentro dos limites disponíveis.</p>}
       </section>
 
       <section className="business-section">
