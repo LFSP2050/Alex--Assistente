@@ -38,9 +38,6 @@ export async function POST(request: NextRequest) {
   const limited = await enforceDistributedRateLimit(request, "orchestrator-execute", 5, 60_000);
   if (limited) return limited;
 
-  const db = getD1PrivateStore();
-  if (!db) return responseError("O executor persistente só está disponível no ambiente Cloudflare.", 503);
-
   const google = await getGoogleSessionOrPersistent(request);
   const todoistBrowser = getTodoistSession(request);
   const todoist = todoistBrowser ? await getTodoistSessionOrPersistent(request) : null;
@@ -66,6 +63,9 @@ export async function POST(request: NextRequest) {
   if (plan.status !== "ready" || plan.steps.length === 0) {
     return NextResponse.json({ status: "needs_clarification", plan, executed: false }, { status: 422, headers: { "Cache-Control": "no-store" } });
   }
+
+  const db = getD1PrivateStore();
+  if (!db) return responseError("O executor persistente só está disponível no ambiente Cloudflare.", 503);
 
   let stored: Awaited<ReturnType<typeof createOrLoadExecutionJob>>;
   try {
