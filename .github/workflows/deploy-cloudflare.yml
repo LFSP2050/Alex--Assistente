@@ -251,3 +251,5 @@ jobs:
             echo "- OAuth sessions are isolated in Cloudflare D1 and are not copied from Vercel; verify each provider through its authenticated status/read endpoint."
             echo "- Vercel production remains unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Isolated Cloudflare Free deployment authorized by the owner; trigger commit marker only.
