@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
+
+// Isolated test-only key; never use production credentials in CI fixtures.
+process.env.AUTH_SECRET ??= "alex-test-only-auth-secret-32-bytes-minimum";
 import { createD1PrivateStore } from "../lib/d1-private-store.ts";
 import { completeExecutionStep, createExecutionJob, recordExecutionResult, startNextExecutionStep } from "../lib/orchestrator-executor.ts";
 import { createOrLoadExecutionJob, readExecutionJob, saveExecutionJob } from "../lib/orchestrator-executor-store.ts";
