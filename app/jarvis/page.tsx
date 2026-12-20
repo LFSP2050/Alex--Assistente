@@ -174,6 +174,53 @@ export default function JarvisPage() {
     pendingIdempotency.current = { message: text, key: idempotencyKey };
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
+      // Use the shared multi-agent planner before the single-intent JARVIS dispatcher.
+      // This lets one request coordinate multiple read-only providers safely.
+      const planningResponse = await fetch("/api/orchestrator/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: text }),
+      });
+      const planningData = await planningResponse.json().catch(() => ({}));
+      if (!planningResponse.ok || !Array.isArray(planningData.steps)) {
+        throw new Error(planningData.error || "O motor central não conseguiu validar o plano.");
+      }
+      const steps = planningData.steps as Array<{ agent?: string; capability?: string; action?: string; requiresUserConfirmation?: boolean }>;
+      if (steps.some((step) => step.requiresUserConfirmation || (step.action !== "read" && steps.length > 1))) {
+        const summary = "Plano ALEX (" + steps.length + " passos):\\n" +
+          steps.map((step, index) => (index + 1) + ". " + String(step.agent || "ALEX") + " — " + String(step.capability || "capacidade") + (step.action === "read" ? " [leitura]" : " [confirmação necessária]")).join("\\n") +
+          "\\n\\nNão executei ações que exigem confirmação.";
+        pendingIdempotency.current = null;
+        setMessages([...next, { role: "assistant", content: summary, agent: "ALEX Planner" }]);
+        speak(summary);
+        return;
+      }
+      if (steps.length > 1) {
+        if (steps.some((step) => step.action !== "read")) {
+          throw new Error("O plano contém operações que não são apenas de leitura.");
+        }
+        const executionResponse = await fetch("/api/orchestrator/execute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify({ goal: text, idempotencyKey }),
+        });
+        const executionData = await executionResponse.json().catch(() => ({}));
+        if (!executionResponse.ok || executionData.status !== "completed" || !Array.isArray(executionData.results)) {
+          throw new Error(executionData.error || executionData.message || "A execução multiagente não foi concluída.");
+        }
+        const details = executionData.results.map((item: any, index: number) => {
+          const payload = item?.result?.payload ?? item?.result ?? {};
+          const detail = typeof payload.reply === "string" ? payload.reply :
+            typeof payload.message === "string" ? payload.message :
+            JSON.stringify(payload);
+          return "Passo " + (index + 1) + " — " + String(item.intent || "agente") + "\\n" + detail;
+        }).join("\\n\\n");
+        const reply = "Execução multiagente concluída (somente leitura):\\n\\n" + details;
+        pendingIdempotency.current = null;
+        setMessages([...next, { role: "assistant", content: reply, agent: "ALEX Multi-Agent" }]);
+        speak(reply);
+        return;
+      }
       const response = await fetch("/api/orchestrate", {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ message: text, messages: next }),
