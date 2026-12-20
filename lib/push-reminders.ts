@@ -1,6 +1,7 @@
 import { sendPushNotification } from "@/lib/push-notifications";
 import { isPushReminderRuntimeEnabled, reservePushReminderWithStore } from "@/lib/push-reminder-idempotency";
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
+import { assertEmergencyActive } from "./emergency-state.ts";
 
 // The scheduler runs every 15 minutes; a 20-minute window tolerates jitter without missing a reminder.
 const WINDOW_MS = 20 * 60 * 1000;
@@ -81,6 +82,7 @@ export async function sendDuePushReminders(events: any[], tasks: any[], now = Da
   let delivered = 0;
 
   for (const item of candidates) {
+    await assertEmergencyActive();
     // Claim before sending so concurrent cron invocations cannot deliver the same reminder twice.
     // Claims are permanent (at-most-once attempt); a failed delivery is not automatically retried.
     const claimed = await reservePushReminderWithStore(item.key, async (pathname, body, options) => {
@@ -89,6 +91,7 @@ export async function sendDuePushReminders(events: any[], tasks: any[], now = Da
     }, d1Store);
     if (!claimed) continue;
 
+    await assertEmergencyActive();
     const result = await sendPushNotification({ title: item.title, body: item.body, url: "/" });
     if (result.sent > 0) delivered += 1;
   }
