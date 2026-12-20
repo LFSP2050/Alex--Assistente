@@ -51,7 +51,7 @@ export async function runScheduledAutoevolution() {
   }
 
   const prefix = ownerPrefix(owner.sub);
-  const records = await store.listPrefix(prefix, 50, undefined, false);
+  const records = await store.listPrefix(prefix, 1000, undefined, false);
   let claimed = 0, opened = 0, passed = 0, failed = 0;
 
   for (const record of records) {
