@@ -4,7 +4,7 @@ export type OrchestratorCapability = "model.chat" | "research.search" | "calenda
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
   policy: "read_only";
@@ -33,7 +33,7 @@ export function classifyIntent(text: string): OrchestratorIntent {
 
 const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
-  research: { capability: "research.search", agent: "Firecrawl", authentication: "account_required", metered: true, policy: "read_only" },
+  research: { capability: "research.search", agent: "ALEX Web Search", authentication: "account_required", metered: false, policy: "read_only" },
   calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
   tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
   metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
