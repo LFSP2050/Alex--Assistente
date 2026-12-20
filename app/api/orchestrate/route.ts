@@ -10,6 +10,10 @@ import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
+import { readBusinessState } from "@/lib/business-manager";
+import { listLearningMemories } from "@/lib/learning-memory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -234,31 +238,80 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
 
     if (intent === "metricool" || intent === "business" || intent === "learning") {
-      // These read-only handlers already live in the safe command dispatcher.
-      // Route them through that server-side implementation rather than falling
-      // through to model.chat with an incompatible capability identifier.
       return await dispatchWithAudit(
         runOwner,
         capabilityValidation.manifest.id,
         capabilityValidation.manifest.agent,
         request.headers.get("Idempotency-Key"),
-        async () => {
-          const response = await fetch(new URL("/api/commands", request.url), {
-            method: "POST",
-            headers: {
-              cookie: request.headers.get("cookie") || "",
-              origin: request.nextUrl.origin,
-              "content-type": "application/json",
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "metricool.read": async (_input, context) => {
+              const google = googleSessionForOwner;
+              if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
+              const session = await getMetricoolMcpSession(google.sub);
+              if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
+              const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+              const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+              const selected = selectMetricoolProfile(brands);
+              if (!selected) return NextResponse.json({ connected: true, brand: null, brands: [], policy: "read_only" });
+              const brandId = String(selected.id ?? selected.blogId ?? selected.brandId ?? "");
+              const brand = {
+                id: brandId,
+                name: String(selected.label ?? selected.name ?? "Marca Metricool"),
+                networks: normalizeMetricoolNetworks(selected),
+              };
+              const normalized = message.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+              const wantsPosts = /\\b(publicacoes|posts|publicados|agendados|planeador)\\b/.test(normalized);
+              if (!wantsPosts) {
+                return NextResponse.json({
+                  reply: "Ligação Metricool validada. Marca: " + brand.name,
+                  connected: true, brand,
+                  brands: brands.map(item => ({ id: String(item.id ?? item.blogId ?? item.brandId ?? ""), name: String(item.label ?? item.name ?? "Marca Metricool") })),
+                  agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
+                }, { headers: { "Cache-Control": "no-store" } });
+              }
+              if (!/^\\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+              const now = new Date();
+              const from = now.toISOString();
+              const to = new Date(now.getTime() + 30 * 86400000).toISOString();
+              const { result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+                brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
+              });
+              return NextResponse.json({
+                reply: "Publicações agendadas consultadas no Metricool.",
+                connected: true, brand, posts: extractMetricoolToolContent(postsResult),
+                window: { from, to, timezone: "Europe/Lisbon" },
+                agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
             },
-            body: JSON.stringify({ command: message }),
-            cache: "no-store",
-          });
-          const data = await response.json().catch(() => ({}));
-          return NextResponse.json(data, {
-            status: response.status,
-            headers: { "Cache-Control": "no-store" },
-          });
-        }
+            "business.read": async () => {
+              const owner = googleSessionForOwner?.email;
+              if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
+              const state = await readBusinessState(owner);
+              return NextResponse.json({
+                reply: "Estado do gestor de negócio consultado.",
+                business: {
+                  idea: state.idea, plan: state.plan, planUpdatedAt: state.planUpdatedAt,
+                  products: state.products.slice(0, 50).map(product => ({ title: product.title, description: product.description, status: product.status, createdAt: product.createdAt })),
+                  totalProducts: state.products.length, updatedAt: state.updatedAt,
+                },
+                agent: "ALEX Business Manager", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            },
+            "learning.read": async () => {
+              const owner = googleSessionForOwner?.sub;
+              if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
+              const memories = await listLearningMemories(owner, 50);
+              return NextResponse.json({
+                reply: memories.length ? "Memórias de aprendizagem consultadas: " + memories.length : "Ainda não existem memórias de aprendizagem guardadas.",
+                memories, count: memories.length, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            },
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
+        )
       );
     }
 
