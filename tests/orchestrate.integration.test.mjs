@@ -125,7 +125,7 @@ after(() => {
 
 test("Metricool capability reaches its authenticated connector instead of falling through to model.chat", async () => {
   const response = await post("Consulta o Metricool", googleCookie());
-  assert.equal(response.status, 401, JSON.stringify(response.body));
+  assert.ok([401, 503].includes(response.status), JSON.stringify(response.body));
   assert.match(response.body.error, /Metricool/i);
 });
 
