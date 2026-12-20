@@ -72,7 +72,7 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.match(client, /https:\/\/ai\.metricool\.com\/mcp/);
   assert.match(client, /code_challenge_method: "S256"/);
   assert.match(client, /scope: "mcp:read mcp:write"/);
-  assert.match(client, /scope: "mcp:read mcp:write"/);
+  assert.doesNotMatch(client, /scope: "mcp:read",/);
   assert.match(client, /registration_endpoint/);
   assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /application_type: "web"/);
