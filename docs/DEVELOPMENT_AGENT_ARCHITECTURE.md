@@ -58,3 +58,13 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - Migração `0004_create_alex_development_tasks.sql` cria tabela owner-scoped e índice de expiração.
 - Testes dedicados adicionados para o adapter e store. Os resultados CI do head mais recente ainda estão pendentes; não declarar os testes aprovados até os workflows terminarem.
 - Estes componentes ainda não estão ligados à rota autenticada nem à interface. Não há runner de terminal/testes, ferramentas GitHub executáveis ou teste end-to-end live.
+
+
+## Endpoint e interface inicial — 20/12/2026
+
+- Criada a rota autenticada `POST /api/development-agent`, que exige sessão Google válida do proprietário, proteção same-origin, rate limit distribuído e D1 Cloudflare.
+- A rota instancia o modelo Workers AI e o store D1 a partir das bindings reais do Worker. O store recebe o binding D1 bruto `ALEX_DB`, não o wrapper de armazenamento privado.
+- Ferramentas ativas nesta primeira fase são exclusivamente leitura: `repo.read_file` e `repo.list_files`, fixas à branch `cloudflare/metricool-port`, com allowlist de pastas e limite de tamanho.
+- Criada a página `/development` e entrada na navegação principal. A interface permite iniciar análise, ver estado/resposta e preparar nova tarefa.
+- O agente responde em português de Portugal e rejeita IDs de chamadas de ferramenta duplicados.
+- Limitação explícita: ainda não altera ficheiros, cria branches/PRs nem executa comandos/testes. A interface não é um editor nem um runner. A execução autónoma de escrita só será adicionada com isolamento, testes e autorização adequada.
