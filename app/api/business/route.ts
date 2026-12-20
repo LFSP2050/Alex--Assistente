@@ -9,6 +9,7 @@ import { validateBusinessIdea } from "@/lib/business-manager-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// [deploy-isolated-metricool] Publish the owner-session security fix.
 
 async function ownerFor(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
