@@ -11,6 +11,7 @@ import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { retrieveLearningContext } from "@/lib/learning-memory";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { createBrowserReadRequest } from "@/lib/browser-read-request.ts";
+import { formatUpcomingCalendarEvents } from "@/lib/calendar-chat-format.ts";
 
 export const runtime = "nodejs";
 
@@ -166,26 +167,7 @@ export async function POST(request: NextRequest) {
     // Explicit calendar-only requests return provider data directly instead of asking
     // a language model to interpret a JSON transcript and potentially claim the agenda is empty.
     if (intent.calendar && !intent.todoist && calendarEvents !== null) {
-      const now = Date.now();
-      const upcoming = calendarEvents
-        .filter((event: any) => event.status !== "cancelled" && event.start && Date.parse(event.start) >= now)
-        .sort((a: any, b: any) => Date.parse(a.start) - Date.parse(b.start))
-        .slice(0, 10);
-      const dateFormatter = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "full" });
-      const timeFormatter = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit" });
-      const lines = upcoming.map((event: any) => {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(event.start)) {
-          const [year, month, day] = event.start.split("-").map(Number);
-          const date = new Date(Date.UTC(year, month - 1, day, 12));
-          return "• " + event.title + " — " + dateFormatter.format(date) + " (dia inteiro)";
-        }
-        const start = new Date(event.start);
-        const end = event.end ? new Date(event.end) : null;
-        return "• " + event.title + " — " + dateFormatter.format(start) + " às " + timeFormatter.format(start) + (end ? "–" + timeFormatter.format(end) : "");
-      });
-      const reply = lines.length
-        ? "Encontrei " + upcoming.length + " próximo(s) compromisso(s) no Google Calendar:\n\n" + lines.join("\n")
-        : "A consulta ao Google Calendar foi concluída, mas não encontrei eventos futuros no intervalo consultado.";
+      const reply = formatUpcomingCalendarEvents(calendarEvents, new Date());
       const response = NextResponse.json({ reply, agent: "Google Calendar", model: "calendar", connectedDataRead: true }, { headers: { "Cache-Control": "no-store" } });
       if (refreshedGoogle && refreshedGoogle !== googleSession) {
         await savePersistentGoogleSession(refreshedGoogle).catch(() => undefined);
