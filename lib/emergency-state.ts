@@ -54,7 +54,7 @@ export async function setEmergencyState(
   const hash = actorHash(subject);
   const auditKey = AUDIT_PREFIX + now.replace(/[^0-9]/g, "") + "-" + crypto.randomUUID();
   const auditCreated = await store.createOnly(auditKey, JSON.stringify({
-    action: status === "suspended" ? "suspend_requested" : "reactivate_requested",
+    action: status === "suspended" ? "suspend_attempted" : "reactivate_attempted",
     at: now,
     actorHash: hash,
     reason: reason.slice(0, 240),
@@ -68,6 +68,15 @@ export async function setEmergencyState(
     actorHash: hash,
   });
   const changed = await store.compareAndSwap(STATE_KEY, expectedVersion, nextValue);
+  const outcomeAt = new Date().toISOString();
+  const outcomeKey = AUDIT_PREFIX + outcomeAt.replace(/[^0-9]/g, "") + "-" + crypto.randomUUID();
+  const outcomeCreated = await store.createOnly(outcomeKey, JSON.stringify({
+    action: changed ? (status === "suspended" ? "suspended" : "reactivated") : "state_change_rejected",
+    at: outcomeAt,
+    actorHash: hash,
+    reason: reason.slice(0, 240),
+  }));
+  if (!outcomeCreated) throw new Error("Emergency outcome audit event could not be recorded.");
   if (!changed) throw new Error("Emergency state changed concurrently; refusing to overwrite it.");
   const verified = await store.read(STATE_KEY);
   if (!verified || verified.value !== nextValue) throw new Error("Emergency state write could not be verified.");
