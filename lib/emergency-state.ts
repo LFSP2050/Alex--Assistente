@@ -42,6 +42,12 @@ export async function readEmergencyState(): Promise<EmergencyState> {
   }
 }
 
+export async function assertEmergencyActive() {
+  const state = await readEmergencyState();
+  if (state.status !== "active") throw new Error("ALEX emergency suspension is active; refusing further work.");
+  return state;
+}
+
 export async function setEmergencyState(
   status: "active" | "suspended",
   subject: string,
