@@ -26,3 +26,14 @@ Não fazer merge deste port para a branch de produção nem alterar a Vercel Pro
 ## Estado inicial
 
 A CI local/isolada tem de estar verde antes do deploy. A conclusão operacional só pode ser declarada depois dos smoke tests live e da autenticação OAuth real.
+
+## Verificação operacional — 2026-12-20
+
+- O commit `b2c12aac796dc5c587fd984c23a368e79879bbdd` foi publicado pelo GitHub Actions run `50666338334`; todos os 17 passos do job de deploy terminaram com sucesso, incluindo build, testes, migrações D1 EU, publicação e verificações públicas.
+- O PR #78 foi integrado no commit `279b4172156679595c195da7a43d87dd8f307aaa`. A validação de CI desse commit passou, mas o job de deploy foi explicitamente `skipped`, porque a mensagem do commit não continha o marcador `[deploy-isolated-metricool]`.
+- A publicação desta revisão deve voltar a executar o workflow completo. O resultado de CI não substitui a confirmação de publicação.
+- O diagnóstico Alexa continua inconclusivo: na janela anterior não foi observado um pedido `POST /api/alexa` e não foi criado registo de diagnóstico D1. É necessário um novo pedido real da Skill durante uma janela de captura para identificar a falha.
+- O controlo de emergência está publicado, mas ainda não foi validado com sessão autenticada no browser. A autenticação usa a sessão Google allowlisted; não existe ainda MFA independente nem cancelamento comprovado de operações que já estejam em curso.
+- A ligação Alexa continua dependente do secret privado de emparelhamento de oito dígitos e da validação de ponta a ponta com a consola Amazon/Echo. Não registar nem expor o secret no repositório.
+
+A conclusão operacional permanece pendente até haver evidência de autenticação OAuth real, integração Alexa testada e verificação do controlo de emergência.
