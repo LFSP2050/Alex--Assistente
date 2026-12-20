@@ -102,7 +102,8 @@ export async function POST(request: NextRequest) {
     const owner = googleSession?.sub || todoistSession?.owner_email || null;
     const memoryContext = await retrieveLearningContext(owner, lastUserMessage, 5);
     const diagnosisRequest = /\b(diagnostico|diagnosticar|diagnostico completo|verifica.*ligac|testa.*ligac)\b/i.test(lastUserMessage.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) && /calendar|agenda|todoist|tarefas|metricool/i.test(lastUserMessage);
-    const intent = detectConnectedDataIntent(lastUserMessage);
+    const detectedIntent = detectConnectedDataIntent(lastUserMessage);
+    const intent: { calendar: boolean; todoist: boolean; metricool: boolean } = { ...detectedIntent, metricool: Boolean((detectedIntent as { metricool?: boolean }).metricool) };
     if (diagnosisRequest) { intent.calendar = true; intent.todoist = true; intent.metricool = true; }
     const connectedData: string[] = [];
     const diagnosticResults: Record<string, { status: "ok" | "failed" | "not_connected"; detail: string }> = {};
