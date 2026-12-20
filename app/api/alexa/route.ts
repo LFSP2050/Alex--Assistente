@@ -207,18 +207,24 @@ export async function POST(request: NextRequest) {
     rawBody = await readAlexaRawBody(request, MAX_BODY_BYTES);
     await verifyAlexaRequestSignature(rawBody, request.headers.get("signaturecertchainurl"), request.headers.get("signature-256"));
     envelope = JSON.parse(rawBody) as AlexaEnvelope;
-  } catch {
+  } catch (error) {
+    console.error("[alexa] request verification failed:", error instanceof Error ? error.message : "unknown verification error");
     return NextResponse.json({ error: "Pedido Alexa não autenticado." }, { status: 400 });
   }
   if (!isFreshAlexaTimestamp(envelope.request?.timestamp)) {
+    console.error("[alexa] rejected stale or invalid request timestamp");
     return NextResponse.json({ error: "Pedido Alexa expirado ou com data inválida." }, { status: 400 });
   }
   if (!isExpectedAlexaSkill(envelope, SKILL_ID)) {
+    console.error("[alexa] rejected unexpected skill application ID");
     return NextResponse.json({ error: "Skill Alexa não autorizada." }, { status: 400 });
   }
 
   const userId = getAlexaUserId(envelope);
-  if (!userId) return alexaResponse("Não foi possível identificar este utilizador Alexa.");
+  if (!userId) {
+    console.error("[alexa] request missing a valid Alexa user ID");
+    return alexaResponse("Não foi possível identificar este utilizador Alexa.");
+  }
 
   try {
     const googleSession = await getOwnerGoogleSession();
@@ -248,7 +254,8 @@ export async function POST(request: NextRequest) {
       case "AMAZON.CancelIntent": return alexaResponse("Até breve.");
       default: return alexaResponse("Ainda não tenho esse comando disponível. Podes perguntar pelo plano de hoje, próximo compromisso ou tarefas.");
     }
-  } catch {
+  } catch (error) {
+    console.error("[alexa] request handling failed:", error instanceof Error ? error.message : "unknown handler error");
     return alexaResponse("Não consegui concluir o pedido. Verifica se as ligações do Google Calendar e Todoist estão ativas e tenta novamente.");
   }
 }
