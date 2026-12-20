@@ -11,8 +11,8 @@ function memoryStore() {
   };
 }
 const binding = { userId: "amzn1.ask.account.user-12345678901234567890", ownerEmail: "owner@example.com", skillId: "amzn1.ask.skill.167e0f00-960b-4964-8e62-f8eb0fc48b19", pairedAt: "2026-12-20T12:00:00.000Z" };
-const seal = value => "sealed:" + JSON.stringify(value);
-const unseal = value => value.startsWith("sealed:") ? JSON.parse(value.slice(7)) : null;
+const seal = value => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+const unseal = value => JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
 
 test("stores the Alexa binding encrypted and reads it back", async () => {
   const store = memoryStore();
