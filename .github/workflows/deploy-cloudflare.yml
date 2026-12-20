@@ -237,9 +237,17 @@ jobs:
         run: |
           set +e
           echo "Alexa diagnostic window open for 240 seconds. Trigger one test from the Alexa Developer Console now."
-          timeout 240s npx wrangler tail alex-assistente-metricool --format pretty
+          timeout 600s npx wrangler tail alex-assistente-metricool --format pretty
           STATUS=$?
           if [ "$STATUS" -eq 124 ]; then echo "Diagnostic window closed after 240 seconds."; elif [ "$STATUS" -ne 0 ]; then echo "Cloudflare tail unavailable (exit $STATUS); deployment remains successful."; fi
+
+      - name: Read persisted Alexa diagnostic from D1
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Reading the latest sanitized Alexa diagnostic (no request body, user ID, token or pairing code is stored)."
+          npx wrangler d1 execute alex-assistente-metricool --remote --command "SELECT record_value FROM alex_private_records WHERE record_key = 'alex/diagnostics/alexa/latest' LIMIT 1;"
 
       - name: Deployment summary
         run: |
