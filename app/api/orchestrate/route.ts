@@ -443,6 +443,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       )
     );
   } catch (error) {
+    console.error("ALEX orchestrator dispatch failed:", error);
     const message = error instanceof Error ? error.message : "";
     return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }
