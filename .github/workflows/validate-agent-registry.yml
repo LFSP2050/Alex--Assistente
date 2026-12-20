@@ -13,6 +13,7 @@ on:
       - fix/preview-google-session-persistence
       - fix/google-preview-oauth-host
       - fix/metricool-reconnect-error-state
+      - fix/calendar-format-and-cache-diagnostics
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
       - security/csp-report-only-hardening

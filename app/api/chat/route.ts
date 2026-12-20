@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
       const dateFormatter = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "full" });
       const timeFormatter = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit" });
       const lines = upcoming.map((event: any) => {
-        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(event.start)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(event.start)) {
           const [year, month, day] = event.start.split("-").map(Number);
           const date = new Date(Date.UTC(year, month - 1, day, 12));
           return "• " + event.title + " — " + dateFormatter.format(date) + " (dia inteiro)";
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
         return "• " + event.title + " — " + dateFormatter.format(start) + " às " + timeFormatter.format(start) + (end ? "–" + timeFormatter.format(end) : "");
       });
       const reply = lines.length
-        ? "Encontrei " + upcoming.length + " próximo(s) compromisso(s) no Google Calendar:\\n\\n" + lines.join("\\n")
+        ? "Encontrei " + upcoming.length + " próximo(s) compromisso(s) no Google Calendar:\n\n" + lines.join("\n")
         : "A consulta ao Google Calendar foi concluída, mas não encontrei eventos futuros no intervalo consultado.";
       const response = NextResponse.json({ reply, agent: "Google Calendar", model: "calendar", connectedDataRead: true }, { headers: { "Cache-Control": "no-store" } });
       if (refreshedGoogle && refreshedGoogle !== googleSession) {
