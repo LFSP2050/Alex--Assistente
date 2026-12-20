@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit } from "@/lib/api-security";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
@@ -30,6 +30,21 @@ function alexaResponse(text: string, shouldEndSession = true) {
   return NextResponse.json({ version: "1.0", response: {
     outputSpeech: { type: "PlainText", text: text.slice(0, 7500) }, shouldEndSession,
   } }, { headers: { "Cache-Control": "no-store" } });
+}
+
+async function persistAlexaDiagnostic(stage: string, detail: string) {
+  try {
+    const store = getD1PrivateStore();
+    if (!store) return;
+    await store.write("alex/diagnostics/alexa/latest", JSON.stringify({
+      at: new Date().toISOString(),
+      eventId: randomUUID(),
+      stage,
+      detail: detail.slice(0, 160),
+    }));
+  } catch (error) {
+    console.error("[alexa] diagnostic persistence failed:", error instanceof Error ? error.name : "unknown");
+  }
 }
 
 function getAlexaUserId(envelope: AlexaEnvelope): string | null {
@@ -208,21 +223,25 @@ export async function POST(request: NextRequest) {
     await verifyAlexaRequestSignature(rawBody, request.headers.get("signaturecertchainurl"), request.headers.get("signature-256"));
     envelope = JSON.parse(rawBody) as AlexaEnvelope;
   } catch (error) {
-    console.error("[alexa] request verification failed:", error instanceof Error ? error.message : "unknown verification error");
+    console.error("[alexa] request verification failed:", error instanceof Error ? error.name : "unknown");
+    await persistAlexaDiagnostic("request_verification_failed", error instanceof Error ? error.name : "unknown_error");
     return NextResponse.json({ error: "Pedido Alexa não autenticado." }, { status: 400 });
   }
   if (!isFreshAlexaTimestamp(envelope.request?.timestamp)) {
     console.error("[alexa] rejected stale or invalid request timestamp");
+    await persistAlexaDiagnostic("timestamp_rejected", "invalid_or_stale_timestamp");
     return NextResponse.json({ error: "Pedido Alexa expirado ou com data inválida." }, { status: 400 });
   }
   if (!isExpectedAlexaSkill(envelope, SKILL_ID)) {
     console.error("[alexa] rejected unexpected skill application ID");
+    await persistAlexaDiagnostic("skill_id_rejected", "unexpected_application_id");
     return NextResponse.json({ error: "Skill Alexa não autorizada." }, { status: 400 });
   }
 
   const userId = getAlexaUserId(envelope);
   if (!userId) {
     console.error("[alexa] request missing a valid Alexa user ID");
+    await persistAlexaDiagnostic("user_id_missing", "missing_or_invalid_user_id");
     return alexaResponse("Não foi possível identificar este utilizador Alexa.");
   }
 
@@ -231,6 +250,7 @@ export async function POST(request: NextRequest) {
     if (!googleSession) return alexaResponse("A ligação segura ao Google ainda não está disponível. Abre o ALEX no Safari e volta a ligar o Google Calendar.");
 
     const intentName = envelope.request?.intent?.name || "";
+    await persistAlexaDiagnostic("request_authenticated", intentName || envelope.request?.type || "unknown_request");
     const binding = await readBinding();
     if (!binding) {
       if (intentName === "PairALEXIntent") return pairAlexa(envelope, userId, googleSession.email);
@@ -255,7 +275,8 @@ export async function POST(request: NextRequest) {
       default: return alexaResponse("Ainda não tenho esse comando disponível. Podes perguntar pelo plano de hoje, próximo compromisso ou tarefas.");
     }
   } catch (error) {
-    console.error("[alexa] request handling failed:", error instanceof Error ? error.message : "unknown handler error");
+    console.error("[alexa] request handling failed:", error instanceof Error ? error.name : "unknown");
+    await persistAlexaDiagnostic("handler_failed", error instanceof Error ? error.name : "unknown_error");
     return alexaResponse("Não consegui concluir o pedido. Verifica se as ligações do Google Calendar e Todoist estão ativas e tenta novamente.");
   }
 }
