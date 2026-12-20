@@ -2,12 +2,10 @@
 import handler from "./.open-next/worker.js";
 import { configureD1PrivateStore } from "./lib/d1-runtime.ts";
 import type { D1Database } from "./lib/d1-private-store.ts";
-import { runScheduledReminders } from "./lib/cron-reminders.ts";
-import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
-import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
-import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
-import { createBrowserReadRequest } from "./lib/browser-read-request.ts";
+import type { BrowserBinding } from "./lib/browser-navigation.ts";
+
+// Keep browser automation, OAuth/session crypto, Next response helpers and cron
+// dependency graphs out of the Worker startup path. Load them only on demand.
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -50,6 +48,11 @@ async function readLimitedBody(request: Request, maxBytes: number): Promise<stri
 }
 
 async function handleBrowserRead(request: Request, env: WorkerEnv) {
+  const [{ NextRequest, NextResponse }, { getGoogleSessionOrPersistent }, { readPublicPage }] = await Promise.all([
+    import("next/server"),
+    import("./lib/google-auth.ts"),
+    import("./lib/browser-navigation.ts"),
+  ]);
   const origin = request.headers.get("origin");
   if (!origin || origin !== new URL(request.url).origin) {
     return NextResponse.json({ error: "Pedido de origem não autorizado." }, { status: 403 });
@@ -123,6 +126,7 @@ async function handleChatUrlRead(request: Request, env: WorkerEnv) {
   const match = last.content.match(/https?:[^\s<>"']+/i);
   if (!match) return null;
   const url = match[0].replace(/[),.;!?]+$/, "");
+  const { createBrowserReadRequest } = await import("./lib/browser-read-request.ts");
   const readRequest = createBrowserReadRequest(request, url);
   const result = await handleBrowserRead(readRequest, env);
   if (!result.ok) return result;
@@ -166,9 +170,9 @@ export default {
       return;
     }
     const job = controller.cron === "*/15 * * * *"
-      ? runScheduledReminders
+      ? (await import("./lib/cron-reminders.ts")).runScheduledReminders
       : controller.cron === "*/30 * * * *"
-        ? runScheduledReschedule
+        ? (await import("./lib/cron-reschedule.ts")).runScheduledReschedule
         : null;
     if (!job) {
       console.error("ALEX cron skipped: unknown schedule", controller.cron);
