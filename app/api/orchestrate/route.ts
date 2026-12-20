@@ -5,7 +5,7 @@ import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-aut
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
-import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
+import { searchPublicWeb } from "@/lib/free-web-search";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
@@ -147,37 +147,15 @@ export async function POST(request: NextRequest): Promise<Response> {
         capabilityValidation.value,
         {
           "research.search": async (input, context) => {
-            const query = String(input.query);
-            const apiKey = process.env.FIRECRAWL_API_KEY;
-            if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
+            if (!googleSessionForOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para pesquisar." }, { status: 401 });
             const researchLimit = enforceRateLimit(request, "orchestrate-research", 5, 60_000);
             if (researchLimit) return researchLimit;
-            let reservation;
-            try {
-              const idempotencyKey = request.headers.get("Idempotency-Key") || "";
-              reservation = await reserveFirecrawlSearch(researchOwner || "", idempotencyKey);
-            } catch {
-              return NextResponse.json({ error: "Não foi possível reservar esta tarefa Firecrawl. Pode já ter sido submetida; para evitar cobrança duplicada, não foi repetida." }, { status: 503 });
-            }
-            const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-              body: JSON.stringify({ query, limit: 8, sources: ["web"] }),
-              cache: "no-store",
-              signal: context.signal,
-            });
-            const data = await upstream.json().catch(() => ({}));
-            if (!upstream.ok) return NextResponse.json({ error: data?.error || data?.message || "A pesquisa não foi concluída." }, { status: upstream.status });
-            const items = Array.isArray(data?.data?.web) ? data.data.web : Array.isArray(data?.data) ? data.data : [];
-            const results = items.slice(0, 8).map((item: any) => ({
-              title: typeof item.title === "string" ? item.title.slice(0, 240) : "Resultado sem título",
-              url: typeof item.url === "string" ? item.url : "",
-              description: typeof item.description === "string" ? item.description.slice(0, 600) : typeof item.snippet === "string" ? item.snippet.slice(0, 600) : ""
-            })).filter((item: any) => item.url.startsWith("https://") || item.url.startsWith("http://"));
-            const reply = results.length
-              ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
+            const query = String(input.query);
+            const result = await searchPublicWeb(query, context.signal);
+            const reply = result.results.length
+              ? "Encontrei estes resultados para: " + query + "\n\n" + result.results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
               : "A pesquisa não devolveu resultados para: " + query;
-            return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: reservation.reservedCredits, taskCreditLimit: reservation.taskLimit, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            return NextResponse.json({ reply, results: result.results, agent: "ALEX Web Search", intent, resultCount: result.resultCount, metered: false, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
