@@ -257,3 +257,5 @@ jobs:
 # Trigger isolated Cloudflare Free deployment for the already-integrated chat diagnostics.
 
 # Retry isolated Cloudflare Free deployment after TypeScript diagnostics fix.
+
+# Retry isolated Cloudflare Free deployment after updating connected-data intent tests.
