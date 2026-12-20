@@ -123,7 +123,7 @@ export default {
       configureRuntime(env);
       // The emergency controller is the only route family allowed while suspended.
       // Missing or unreadable state fails closed before OpenNext can dispatch any agent.
-      const emergencyControl = pathname.startsWith("/api/emergency/") || pathname === "/emergency";
+      const emergencyControl = pathname.startsWith("/api/emergency/") || pathname === "/emergency" || pathname === "/api/auth/google" || pathname === "/api/auth/callback/google";
       if (!emergencyControl) {
         let emergency;
         try {
