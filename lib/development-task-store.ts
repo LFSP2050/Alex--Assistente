@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
 const MAX_STATE_BYTES = 256_000;
 const DEFAULT_TTL_DAYS = 30;
 
-function toBase64(bytes: Uint8Array): string {
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {\n  const buffer = new ArrayBuffer(bytes.byteLength);\n  new Uint8Array(buffer).set(bytes);\n  return buffer;\n}\nfunction toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
@@ -42,7 +42,7 @@ async function seal(state: DevelopmentTaskState, owner: string, taskId: string, 
   const plain = encoder.encode(JSON.stringify(state));
   if (plain.byteLength > MAX_STATE_BYTES) throw new Error("Estado da tarefa excede o limite permitido.");
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: associatedData(owner, taskId), tagLength: 128 }, key, plain);
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(associatedData(owner, taskId)), tagLength: 128 }, key, toArrayBuffer(plain));
   return "v1." + toBase64(iv) + "." + toBase64(new Uint8Array(encrypted));
 }
 async function unseal(value: string, owner: string, taskId: string, key: CryptoKey): Promise<DevelopmentTaskState> {
