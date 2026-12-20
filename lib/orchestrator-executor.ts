@@ -77,6 +77,39 @@ function safePlan(plan: AgentPlan): boolean {
     ));
 }
 
+/** Recover only abandoned read-only work. Running jobs get a five-minute lease. */
+export function recoverInterruptedExecutionJob(
+  job: ExecutionJob,
+  now = new Date().toISOString(),
+  staleAfterMs = 5 * 60_000,
+): ExecutionJob | null {
+  const nowMs = Date.parse(now);
+  const updatedMs = Date.parse(job.updatedAt);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(updatedMs) || !Number.isFinite(staleAfterMs) || staleAfterMs < 1) {
+    throw new Error("Invalid execution recovery timestamp.");
+  }
+  if (job.status === "queued") {
+    if (job.steps.some(step => step.status === "running")) throw new Error("Queued execution job contains a running step.");
+    return job.steps.some(step => step.status === "pending") ? job : null;
+  }
+  if (job.status !== "running" || nowMs - updatedMs < staleAfterMs) return null;
+  const running = job.steps.filter(step => step.status === "running");
+  if (running.length !== 1) throw new Error("Stale execution job has an inconsistent running-step state.");
+  const interrupted = running[0];
+  if (interrupted.action !== "read" || interrupted.requiresUserConfirmation ||
+      (job.results ?? []).some(result => result.stepId === interrupted.id)) {
+    throw new Error("Only unconfirmed read-only steps without a stored result can be recovered.");
+  }
+  return {
+    ...job,
+    status: "queued",
+    updatedAt: now,
+    steps: job.steps.map(step => step.id === interrupted.id
+      ? { ...step, status: "pending" as const, completedAt: null, errorCode: "recovered_after_interruption" }
+      : step),
+  };
+}
+
 export type ReadDispatchResponse = { ok: boolean; status: number; payload: any };
 
 export type ReadExecutionOutcome = {
