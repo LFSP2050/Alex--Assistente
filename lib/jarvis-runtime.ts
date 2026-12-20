@@ -9,15 +9,16 @@ export type CapabilityId =
   | "agents.list"
   | "system.status"
   | "help.show"
-  | "home.read";
+  | "home.read"
+  | "browser.read";
 
 export type CapabilityManifest = {
   id: CapabilityId;
-  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant" | "Cloudflare Browser Run";
   access: "read_only";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
-  input: "message" | "query" | "calendar_window" | "task_limit" | "metricool_window" | "empty";
+  input: "message" | "query" | "calendar_window" | "task_limit" | "metricool_window" | "empty" | "url";
 };
 
 export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = {
@@ -32,6 +33,7 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "home.read": { id: "home.read", agent: "Home Assistant", access: "read_only", authentication: "google_required", metered: false, input: "empty" },
+  "browser.read": { id: "browser.read", agent: "Cloudflare Browser Run", access: "read_only", authentication: "google_required", metered: false, input: "url" },
 };
 
 export type CapabilityInput = Readonly<Record<string, unknown>>;
@@ -89,6 +91,15 @@ export function validateCapabilityInput(
   } else if (manifest.input === "metricool_window") {
     if (!hasOnlyKeys(input, ["windowDays"]) || (input.windowDays !== undefined && (!Number.isInteger(input.windowDays) || Number(input.windowDays) < 1 || Number(input.windowDays) > 93))) {
       return { ok: false, error: "Invalid metricool.read input." };
+    }
+  } else if (manifest.input === "url") {
+    if (!hasOnlyKeys(input, ["url"]) || typeof input.url !== "string" || input.url.length > 2_048) {
+      return { ok: false, error: "Invalid browser.read input." };
+    }
+    let url: URL;
+    try { url = new URL(input.url); } catch { return { ok: false, error: "Invalid browser.read URL." }; }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      return { ok: false, error: "Browser navigation accepts only public HTTP(S) URLs." };
     }
   } else if (Object.keys(input).length !== 0) {
     return { ok: false, error: "This capability does not accept input fields." };
