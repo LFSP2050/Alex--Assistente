@@ -19,7 +19,12 @@ function decodeBase64Url(value: string): Uint8Array {
   const binary = atob(padded);
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {\n  const copy = new Uint8Array(bytes.byteLength);\n  copy.set(bytes);\n  return copy.buffer;\n}\nfunction decodeJson(segment: string): Record<string, unknown> {
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+function decodeJson(segment: string): Record<string, unknown> {
   const value: unknown = JSON.parse(new TextDecoder().decode(decodeBase64Url(segment)));
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Malformed JWT JSON.");
   return value as Record<string, unknown>;
