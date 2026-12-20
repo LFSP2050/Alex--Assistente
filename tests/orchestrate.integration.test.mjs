@@ -65,6 +65,21 @@ async function post(message, cookie) {
   return { status: response.status, body: await response.json() };
 }
 
+async function postApi(path, body, cookie, origin = baseUrl) {
+  const headers = {
+    "content-type": "application/json",
+    origin,
+    "x-forwarded-for": "127.0.0.1",
+  };
+  if (cookie) headers.cookie = cookie;
+  const response = await fetch(baseUrl + path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
 async function postCommand(command) {
   const response = await fetch(baseUrl + "/api/commands", {
     method: "POST",
@@ -121,6 +136,69 @@ before(async () => {
 
 after(() => {
   if (server && server.exitCode === null) server.kill("SIGTERM");
+});
+
+test("orchestrator planner rejects anonymous requests before creating a plan", async () => {
+  const response = await postApi("/api/orchestrator/plan", { goal: "Consulta a minha agenda" });
+  assert.equal(response.status, 401, JSON.stringify(response.body));
+  assert.match(response.body.error, /Liga uma conta Google ou Todoist/i);
+});
+
+test("orchestrator planner enforces same-origin requests", async () => {
+  const response = await postApi("/api/orchestrator/plan", { goal: "Consulta a minha agenda" }, googleCookie(), "https://attacker.example");
+  assert.equal(response.status, 403);
+});
+
+test("authenticated planner returns a deterministic read-only plan without executing it", async () => {
+  const response = await postApi("/api/orchestrator/plan", {
+    goal: "Consulta a minha agenda, tarefas no Todoist e publicações agendadas na Metricool",
+  }, googleCookie());
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.status, "ready");
+  assert.equal(response.body.execution, "not_started");
+  assert.equal(response.body.writesEnabled, false);
+  assert.equal(response.body.executionPolicy, "allow_list_only");
+  assert.deepEqual(response.body.steps.map(step => step.intent), ["calendar", "tasks", "metricool"]);
+  assert.match(response.body.message, /Nenhum agente foi executado/);
+});
+
+test("planner marks write requests for confirmation and never enables writes", async () => {
+  const response = await postApi("/api/orchestrator/plan", {
+    goal: "Cria uma reunião na agenda e publica nas redes sociais",
+  }, googleCookie());
+  assert.equal(response.status, 200);
+  assert.equal(response.body.writesEnabled, false);
+  assert.ok(response.body.steps.every(step => step.action === "confirm" && step.requiresUserConfirmation));
+});
+
+test("planner validates malformed and oversized goals", async () => {
+  const malformed = await postApi("/api/orchestrator/plan", { goal: "   " }, googleCookie());
+  assert.equal(malformed.status, 400);
+  const oversized = await postApi("/api/orchestrator/plan", { goal: "x".repeat(2001) }, googleCookie());
+  assert.equal(oversized.status, 400);
+});
+
+test("orchestrator executor rejects anonymous requests before checking runtime storage", async () => {
+  const response = await postApi("/api/orchestrator/execute", {
+    goal: "Consulta a minha agenda",
+    idempotencyKey: "integration-test-001",
+  });
+  assert.equal(response.status, 401, JSON.stringify(response.body));
+});
+
+test("orchestrator executor validates owner requests before requiring Cloudflare D1", async () => {
+  const missingKey = await postApi("/api/orchestrator/execute", {
+    goal: "Consulta a minha agenda",
+  }, googleCookie());
+  assert.equal(missingKey.status, 400);
+  assert.match(missingKey.body.error, /chave de idempotência/i);
+
+  const validRead = await postApi("/api/orchestrator/execute", {
+    goal: "Consulta a minha agenda",
+    idempotencyKey: "integration-test-002",
+  }, googleCookie());
+  assert.equal(validRead.status, 503);
+  assert.match(validRead.body.error, /ambiente Cloudflare/i);
 });
 
 test("anonymous conversation is rejected before Gemini can be reached", async () => {
