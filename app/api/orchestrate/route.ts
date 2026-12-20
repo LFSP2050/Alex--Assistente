@@ -196,8 +196,8 @@ export async function POST(request: NextRequest): Promise<Response> {
           capabilityValidation.value,
           {
             "todoist.read": async (input, context) => {
-              const session = await getTodoistSessionOrPersistent(request);
-              if (!session) return NextResponse.json({ error: "Para consultar tarefas, liga o Todoist ao ALEX." }, { status: 401 });
+              const session = todoistSessionForOwner;
+              if (!session) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
               const limit = Number(input.limit ?? 30);
               const result = await todoistRequest(session, "/tasks?limit=" + limit, { signal: context.signal });
               const source = Array.isArray(result.data) ? result.data : Array.isArray(result.data?.results) ? result.data.results : [];
