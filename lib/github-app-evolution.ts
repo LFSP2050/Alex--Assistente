@@ -138,7 +138,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
       if (typeof existing.sha !== "string" || typeof existing.content !== "string") {
         throw new Error("Existing branch file metadata is invalid.");
       }
-      const currentContent = Buffer.from(existing.content.replace(/\\s/g, ""), "base64").toString("utf8");
+      const currentContent = Buffer.from(existing.content.replace(/\s/g, ""), "base64").toString("utf8");
       if (currentContent === file.content) continue;
       if (file.operation === "add") {
         throw new Error("Patch add operation conflicts with different content already on its isolated branch.");
