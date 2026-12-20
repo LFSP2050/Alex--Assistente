@@ -221,6 +221,9 @@ test("recovery resets only a stale in-flight read step and preserves its attempt
   assert.equal(recovered?.steps[0].status, "pending");
   assert.equal(recovered?.steps[0].attempts, 1);
   assert.equal(recovered?.steps[0].errorCode, "recovered_after_interruption");
+  const resumed = startNextExecutionStep(recovered, "2026-12-20T00:05:03.000Z");
+  assert.equal(resumed.steps[0].attempts, 2);
+  assert.equal(resumed.steps[0].errorCode, null);
 });
 
 test("recovery refuses failed, completed, blocked, and unsafe in-flight jobs", () => {
