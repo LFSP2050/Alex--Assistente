@@ -366,3 +366,5 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }
 }
+
+// [deploy-isolated-metricool] Deploy validated Metricool read capability.
