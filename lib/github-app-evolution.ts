@@ -193,12 +193,19 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   }
 }
 
-export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string }> | null | undefined) {
+export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
   const runs = Array.isArray(checks) ? checks : [];
-  // The isolated executor expects the three independent CI workflows:
-  // Cloudflare port, D1 private store, and browser navigation.
-  if (runs.length < 3) return { state: "pending" as const, total: runs.length };
-  if (runs.some((check) => check.status !== "completed")) return { state: "pending" as const, total: runs.length };
+  // Require three distinct GitHub check suites, not merely three job runs:
+  // one workflow cannot satisfy the gate by emitting multiple successful jobs.
+  const suiteIds = runs.map((check) => check.check_suite?.id);
+  if (suiteIds.some((id) => !Number.isSafeInteger(id))) {
+    return { state: "pending" as const, total: runs.length };
+  }
+  const uniqueSuites = new Set(suiteIds);
+  if (uniqueSuites.size < 3) return { state: "pending" as const, total: runs.length };
+  if (runs.some((check) => check.status !== "completed")) {
+    return { state: "pending" as const, total: runs.length };
+  }
   // Only an explicit success is evidence that a check actually ran and passed.
   // Skipped/neutral/cancelled/timed_out/action_required are never approvals.
   if (runs.some((check) => check.conclusion !== "success")) {
