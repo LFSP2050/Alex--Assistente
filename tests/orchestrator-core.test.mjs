@@ -18,7 +18,8 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["mostra a minha memória", "learning", "learning.read", "account_required", false],
     ["o que aprendeste sobre mim", "learning", "learning.read", "account_required", false],
     ["abre o Todoist", "tasks", "todoist.read", "account_required", false],
-    ["pesquisa energia solar", "research", "research.search", "account_required", true],
+    ["pesquisa energia solar", "research", "research.search", "account_required", false],
+    ["mostra o estado da casa inteligente", "home", "home.read", "google_required", false],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
   ];
   for (const [message, intent, capability, authentication, metered] of cases) {
@@ -59,7 +60,7 @@ test("intent classification is accent-insensitive and case-insensitive", () => {
   assert.equal(classifyIntent("MOSTRA AS PUBLICAÇÕES AGENDADAS"), "metricool");
   assert.equal(classifyIntent("MOSTRA O MEU NEGÓCIO"), "business");
   assert.equal(classifyIntent("MOSTRA A MINHA MEMÓRIA"), "learning");
-  assert.equal(classifyIntent("MOSTRA A MINHA MEMÓRIA"), "learning");
+  assert.equal(classifyIntent("MOSTRA O ESTADO DA CASA INTELIGENTE"), "home");
 });
 
 
