@@ -53,11 +53,12 @@ export async function POST(request: NextRequest) {
 
     const proposalRecords = await store.listPrefix(proposalPrefix(owner), 50, undefined, true);
     let proposalRecord: typeof proposalRecords[number] | null = null;
-    let proposal: { id?: string; status?: string; execution?: string; executionId?: string } | null = null;
+    type ProposalRecord = { id?: string; status?: string; execution?: string; executionId?: string };
+    let proposal: ProposalRecord | null = null;
     for (const record of proposalRecords) {
       try {
         const envelope = JSON.parse(record.value) as { sealed?: string };
-        const candidate = typeof envelope.sealed === "string" ? unseal<typeof proposal>(envelope.sealed) : null;
+        const candidate: ProposalRecord | null = typeof envelope.sealed === "string" ? unseal<ProposalRecord>(envelope.sealed) : null;
         if (candidate?.id === body.proposalId) { proposalRecord = record; proposal = candidate; break; }
       } catch { /* malformed records are ignored */ }
     }
