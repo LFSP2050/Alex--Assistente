@@ -84,8 +84,8 @@ export async function verifyGitHubActionsOidc(token: string, expected: GitHubOid
   if (!jwk) throw new Error("GitHub OIDC signing key was not found.");
   const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
   const signatureValid = await crypto.subtle.verify(
-    "RSASSA-PKCS1-v1_5", publicKey, decodeBase64Url(parts[2]),
-    new TextEncoder().encode(parts[0] + "." + parts[1]),
+    "RSASSA-PKCS1-v1_5", publicKey, toArrayBuffer(decodeBase64Url(parts[2])),
+    toArrayBuffer(new TextEncoder().encode(parts[0] + "." + parts[1])),
   );
   if (!signatureValid) throw new Error("OIDC signature is invalid.");
   return claims;
