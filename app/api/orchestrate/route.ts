@@ -92,7 +92,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           : plan.capability === "todoist.read"
             ? { limit: 30 }
             : plan.capability === "browser.read"
-              ? { url: (message.match(/https?:\\/\\/[^\\s]+/i)?.[0] || "").replace(/[),.!?]+$/, "") }
+              ? { url: (message.match(/https?:\/\/[^\s]+/i)?.[0] || "").replace(/[),.!?]+$/, "") }
               : {};
     const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
@@ -192,7 +192,7 @@ export async function POST(request: NextRequest): Promise<Response> {
               if (!response.ok) return NextResponse.json(data, { status: response.status, headers: { "Cache-Control": "no-store" } });
               const title = typeof data.title === "string" ? data.title : "Página sem título";
               const text = typeof data.text === "string" ? data.text : "";
-              const reply = "Página consultada: " + title + "\\nURL: " + String(data.url || input.url) + "\\n\\n" + text.slice(0, 12_000);
+              const reply = "Página consultada: " + title + "\nURL: " + String(data.url || input.url) + "\n\n" + text.slice(0, 12_000);
               return NextResponse.json({ reply, page: data, agent: "Cloudflare Browser Run", intent, policy: "read_only", capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
             }
           },
