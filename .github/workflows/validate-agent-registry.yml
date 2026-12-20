@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - feature/voice-app-free
       - feature/agent-planner-v1
       - feature/agent-registry
       - feature/alex-jarvis-interface
