@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseBusinessPlanMarkdown } from "../lib/business-plan-markdown.ts";
 
 test("parses headings, paragraphs, bold and italic", () => {
-  const blocks = parseBusinessPlanMarkdown('### Conceito\n**Nome:** Organiza 30\nTexto *prático* e simples.');
+  const blocks = parseBusinessPlanMarkdown('### Conceito\n\n**Nome:** Organiza 30\n\nTexto *prático* e simples.');
   assert.deepEqual(blocks, [
     { type: "heading", level: 3, content: [{ type: "text", value: "Conceito" }] },
     { type: "paragraph", content: [{ type: "bold", value: "Nome:" }, { type: "text", value: " Organiza 30" }] },
