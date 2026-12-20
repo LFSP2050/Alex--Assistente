@@ -10,8 +10,8 @@ const rescheduleJob = readFileSync(new URL("../lib/cron-reschedule.ts", import.m
 
 test("Cloudflare scheduled handler calls the business functions directly", () => {
   const scheduled = worker.slice(worker.indexOf("async scheduled"));
-  assert.match(worker, /import \{ runScheduledReminders \} from "\.\/lib\/cron-reminders\.ts"/);
-  assert.match(worker, /import \{ runScheduledReschedule \} from "\.\/lib\/cron-reschedule\.ts"/);
+  assert.match(scheduled, /await import\("\.\/lib\/cron-reminders\.ts"\)\)\.runScheduledReminders/);
+  assert.match(scheduled, /await import\("\.\/lib\/cron-reschedule\.ts"\)\)\.runScheduledReschedule/);
   assert.match(scheduled, /await job\(\)/);
   assert.doesNotMatch(scheduled, /handler\.fetch/);
   assert.doesNotMatch(scheduled, /ce-vssscheduledat/);
