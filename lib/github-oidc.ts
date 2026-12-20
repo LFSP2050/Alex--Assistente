@@ -11,6 +11,7 @@ export type GitHubOidcClaims = {
 const ISSUER = "https://token.actions.githubusercontent.com";
 const JWKS_URL = ISSUER + "/.well-known/jwks";
 const MAX_TOKEN_AGE_SECONDS = 300;
+type GitHubJwk = JsonWebKey & { kid?: string; use?: string; alg?: string };
 
 function decodeBase64Url(value: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("Malformed JWT encoding.");
@@ -54,8 +55,8 @@ export async function verifyGitHubActionsOidc(token: string, expected: GitHubOid
   if (claims.iss !== ISSUER || !audienceMatches(claims.aud, expected.audience)) throw new Error("OIDC issuer or audience mismatch.");
   if (typeof claims.exp !== "number" || !Number.isSafeInteger(claims.exp) || claims.exp <= now ||
       typeof claims.iat !== "number" || !Number.isSafeInteger(claims.iat) || claims.iat > now + 30 ||
-      now - claims.iat > MAX_TOKEN_AGE_SECONDS ||
-      (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > now + 30))) {
+      now - claims.iat > MAX_TOKEN_AGE_SECONDS || claims.exp - claims.iat > 600 ||
+      (claims.nbf !== undefined && (typeof claims.nbf !== "number" || !Number.isSafeInteger(claims.nbf) || claims.nbf > now))) {
     throw new Error("OIDC token is expired, premature or too old.");
   }
   if (claims.repository !== expected.repository || claims.ref !== expected.ref ||
@@ -72,7 +73,7 @@ export async function verifyGitHubActionsOidc(token: string, expected: GitHubOid
   const fetcher = expected.fetcher ?? fetch;
   const response = await fetcher(JWKS_URL, { method: "GET", redirect: "error", headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("GitHub OIDC signing keys are unavailable.");
-  const jwks = await response.json() as { keys?: JsonWebKey[] };
+  const jwks = await response.json() as { keys?: GitHubJwk[] };
   if (!Array.isArray(jwks.keys) || jwks.keys.length > 20) throw new Error("GitHub OIDC signing key set is invalid.");
   const jwk = jwks.keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.use === "sig" && key.alg === "RS256");
   if (!jwk) throw new Error("GitHub OIDC signing key was not found.");
