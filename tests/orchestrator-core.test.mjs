@@ -20,6 +20,7 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["abre o Todoist", "tasks", "todoist.read", "account_required", false],
     ["pesquisa energia solar", "research", "research.search", "account_required", false],
     ["mostra o estado da casa inteligente", "home", "home.read", "google_required", false],
+    ["abre https://example.com", "browser", "browser.read", "google_required", false],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
   ];
   for (const [message, intent, capability, authentication, metered] of cases) {
@@ -61,6 +62,7 @@ test("intent classification is accent-insensitive and case-insensitive", () => {
   assert.equal(classifyIntent("MOSTRA O MEU NEGÓCIO"), "business");
   assert.equal(classifyIntent("MOSTRA A MINHA MEMÓRIA"), "learning");
   assert.equal(classifyIntent("MOSTRA O ESTADO DA CASA INTELIGENTE"), "home");
+  assert.equal(classifyIntent("ABRE https://example.com"), "browser");
 });
 
 
