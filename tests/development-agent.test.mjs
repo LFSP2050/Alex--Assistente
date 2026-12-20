@@ -20,7 +20,7 @@ test("runs a bounded model-tool-model loop and persists completion", async () =>
   const store = memoryStore(); let calls = 0, executions = 0;
   const state = await runDevelopmentAgent({
     ownerId: "owner", taskId, prompt: "Inspect the project",
-    store, tools: [{ name: "repo.read", access: "read", validate: input => ({ ok: true, value: input }), execute: async () => { executions++; return { files: 2 }; } }],
+    store, tools: [{ name: "repo.read", access: "read", description: "Read repository metadata.", inputSchema: { type: "object", additionalProperties: false }, validate: input => ({ ok: true, value: input }), execute: async () => { executions++; return { files: 2 }; } }],
     model: async ({ messages }) => {
       calls++;
       return calls === 1 ? { content: "Inspecting.", toolCalls: [{ id: "c1", name: "repo.read", input: {} }] } : { content: "Found two files." };
@@ -36,7 +36,7 @@ test("protected tools stop and request approval without executing", async () => 
   const store = memoryStore(); let executions = 0;
   const state = await runDevelopmentAgent({
     ownerId: "owner", taskId, prompt: "Deploy",
-    store, tools: [{ name: "deploy.production", access: "protected", validate: input => ({ ok: true, value: input }), execute: async () => { executions++; } }],
+    store, tools: [{ name: "deploy.production", access: "protected", description: "Deploy production.", inputSchema: { type: "object", additionalProperties: false }, validate: input => ({ ok: true, value: input }), execute: async () => { executions++; } }],
     model: async () => ({ content: "", toolCalls: [{ id: "c1", name: "deploy.production", input: {} }] })
   });
   assert.equal(state.status, "needs_approval");
