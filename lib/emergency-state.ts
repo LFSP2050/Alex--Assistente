@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 const STATE_KEY = "alex/system/emergency-state";
 const AUDIT_PREFIX = "alex/system/emergency-audit/";
