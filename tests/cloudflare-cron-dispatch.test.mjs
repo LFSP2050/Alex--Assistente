@@ -25,3 +25,14 @@ test("Vercel Schedules wrappers remain isolated in Next.js route modules", () =>
   assert.doesNotMatch(remindersRoute, /export async function runScheduledReminders/);
   assert.doesNotMatch(rescheduleRoute, /export async function runScheduledReschedule/);
 });
+
+test("scheduled jobs recheck emergency state before external side effects", async () => {
+  const pushJob = readFileSync(new URL("../lib/push-reminders.ts", import.meta.url), "utf8");
+  assert.match(remindersJob, /import \{ assertEmergencyActive \} from "\.\/emergency-state\.ts"/);
+  assert.match(remindersJob, /await assertEmergencyActive\(\);[\s\S]*?sendDuePushReminders\(calendar\.events, tasks\)/);
+  assert.match(pushJob, /for \(const item of candidates\) \{\s*await assertEmergencyActive\(\);/);
+  assert.match(pushJob, /await assertEmergencyActive\(\);\s*const result = await sendPushNotification/);
+  assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*const updated = await googleCalendarRequest/);
+  assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*const updated = await todoistRequest/);
+  assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*await saveNoSlotAlerts/);
+});
