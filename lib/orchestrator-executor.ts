@@ -221,7 +221,7 @@ export function startNextExecutionStep(job: ExecutionJob, now = new Date().toISO
   const dependenciesComplete = step.dependsOn.every(id => job.steps.some(item => item.id === id && item.status === "completed"));
   if (!dependenciesComplete) throw new Error("Execution dependencies are not complete.");
   const steps = job.steps.map((item, index) => index === nextIndex
-    ? { ...item, status: "running" as const, attempts: item.attempts + 1, startedAt: now }
+    ? { ...item, status: "running" as const, attempts: item.attempts + 1, startedAt: now, completedAt: null, errorCode: null }
     : item);
   return { ...job, steps, status: "running", updatedAt: now };
 }
