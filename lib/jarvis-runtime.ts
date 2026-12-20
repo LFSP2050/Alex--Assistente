@@ -8,20 +8,22 @@ export type CapabilityId =
   | "learning.read"
   | "agents.list"
   | "system.status"
-  | "help.show";
+  | "help.show"
+  | "home.read"
+  | "browser.read";
 
 export type CapabilityManifest = {
   id: CapabilityId;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant" | "Cloudflare Browser Run";
   access: "read_only";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
-  input: "message" | "query" | "calendar_window" | "task_limit" | "metricool_window" | "empty";
+  input: "message" | "query" | "calendar_window" | "task_limit" | "metricool_window" | "empty" | "url";
 };
 
 export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = {
   "model.chat": { id: "model.chat", agent: "Gemini", access: "read_only", authentication: "account_required", metered: true, input: "message" },
-  "research.search": { id: "research.search", agent: "Firecrawl", access: "read_only", authentication: "account_required", metered: true, input: "query" },
+  "research.search": { id: "research.search", agent: "ALEX Web Search", access: "read_only", authentication: "account_required", metered: false, input: "query" },
   "calendar.read": { id: "calendar.read", agent: "Google Calendar", access: "read_only", authentication: "google_required", metered: false, input: "calendar_window" },
   "todoist.read": { id: "todoist.read", agent: "Todoist", access: "read_only", authentication: "account_required", metered: false, input: "task_limit" },
   "metricool.read": { id: "metricool.read", agent: "Metricool", access: "read_only", authentication: "google_required", metered: false, input: "metricool_window" },
@@ -30,6 +32,8 @@ export const READ_ONLY_CAPABILITIES: Record<CapabilityId, CapabilityManifest> = 
   "agents.list": { id: "agents.list", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "system.status": { id: "system.status", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
   "help.show": { id: "help.show", agent: "ALEX Core", access: "read_only", authentication: "none", metered: false, input: "empty" },
+  "home.read": { id: "home.read", agent: "Home Assistant", access: "read_only", authentication: "google_required", metered: false, input: "empty" },
+  "browser.read": { id: "browser.read", agent: "Cloudflare Browser Run", access: "read_only", authentication: "google_required", metered: false, input: "url" },
 };
 
 export type CapabilityInput = Readonly<Record<string, unknown>>;
@@ -87,6 +91,15 @@ export function validateCapabilityInput(
   } else if (manifest.input === "metricool_window") {
     if (!hasOnlyKeys(input, ["windowDays"]) || (input.windowDays !== undefined && (!Number.isInteger(input.windowDays) || Number(input.windowDays) < 1 || Number(input.windowDays) > 93))) {
       return { ok: false, error: "Invalid metricool.read input." };
+    }
+  } else if (manifest.input === "url") {
+    if (!hasOnlyKeys(input, ["url"]) || typeof input.url !== "string" || input.url.length > 2_048) {
+      return { ok: false, error: "Invalid browser.read input." };
+    }
+    let url: URL;
+    try { url = new URL(input.url); } catch { return { ok: false, error: "Invalid browser.read URL." }; }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      return { ok: false, error: "Browser navigation accepts only public HTTP(S) URLs." };
     }
   } else if (Object.keys(input).length !== 0) {
     return { ok: false, error: "This capability does not accept input fields." };

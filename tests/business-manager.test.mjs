@@ -30,7 +30,7 @@ test("central Business Manager command is owner-bound and read-only", async () =
   const end = route.indexOf('if (plan.capability === "metricool.read")', start);
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
-  assert.match(handler, /getPersistentGoogleSession/);
+  assert.match(handler, /getGoogleSessionOrPersistent/);
   assert.match(handler, /getTodoistSessionOrPersistent/);
   assert.match(handler, /readBusinessState\(owner\)/);
   assert.match(handler, /policy: "read_only"/);
@@ -50,9 +50,9 @@ test("central learning memory command is owner-scoped and read-only", async () =
   const end = route.indexOf('if (plan.capability === "business.read")', start);
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
-  assert.match(handler, /getPersistentGoogleSession/);
+  assert.match(handler, /getGoogleSessionOrPersistent/);
   assert.match(handler, /google\?\.sub/);
-  assert.match(handler, /todoist\?\.owner_email\?\.toLowerCase/);
+  assert.match(handler, /owner = google\?\.sub/);
   assert.match(handler, /listLearningMemories\(owner, 50\)/);
   assert.match(handler, /policy: "read_only"/);
   assert.doesNotMatch(handler, /createOnly|seal\(|saveLearning|POST\(/);

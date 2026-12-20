@@ -103,16 +103,28 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Usa @cf/zai-org/glm-4.7-flash com 10.000 Neurons gratuitos por dia. No plano Free, pedidos que excedam o limite falham sem ativar faturação paga."
   },
   {
-    id: "firecrawl",
-    name: "Firecrawl",
-    description: "Pesquisa páginas e conteúdos públicos na Web.",
+    id: "web-search",
+    name: "ALEX Web Search",
+    description: "Pesquisa pública na Web sem chave de API ou serviço pago.",
     category: "research",
-    implementation: "partial",
+    implementation: "active",
     connection: "server",
-    capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
+    capabilities: ["pesquisa Web pública", "resultados e ligações", "limite de pedidos"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
+    notes: "Usa a página HTML pública do DuckDuckGo; sem chave de API, cobrança por pesquisa ou fallback pago. A disponibilidade depende do fornecedor público e dos limites de utilização."
+  },
+  {
+    id: "cloudflare-browser-run",
+    name: "Cloudflare Browser Run",
+    description: "Navegação Web pública e leitura de páginas com Chromium e Playwright geridos pelo Cloudflare.",
+    category: "browser",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["abrir páginas públicas", "ler conteúdo dinâmico", "extrair ligações", "bloquear destinos privados"],
+    permissions: "read",
+    endpoint: "/api/browser/read",
+    notes: "Primeira fase em modo somente leitura. No Workers Free há um limite de 10 minutos de Browser Run por dia; não existe cobrança automática além do incluído, mas a quota pode esgotar-se."
   },
   {
     id: "tinyfish",
@@ -164,13 +176,14 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "home-assistant",
     name: "Home Assistant",
-    description: "Automação e controlo da casa inteligente.",
+    description: "Consulta de estados e controlo limitado de dispositivos domésticos.",
     category: "home",
-    implementation: "planned",
-    connection: "none",
-    capabilities: ["consultar dispositivos", "controlar dispositivos", "automatizações"],
-    permissions: "not_enabled",
-    notes: "Sem servidor ou equipamentos configurados no ALEX."
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["consultar entidades", "controlar luzes e interruptores", "controlar estores", "ativar cenas e scripts"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/home",
+    notes: "Integração implementada com token de acesso longo guardado como secret e endpoint HTTPS público (Home Assistant Cloud ou Cloudflare Tunnel). A leitura exige sessão do proprietário; cada ação permitida exige confirmação única. Requer HOME_ASSISTANT_URL e HOME_ASSISTANT_TOKEN no Cloudflare."
   }
 ];
 

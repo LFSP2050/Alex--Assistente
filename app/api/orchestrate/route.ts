@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, todoistRequest } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime.ts";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
-import { reserveFirecrawlSearch } from "@/lib/firecrawl-budget";
+import { searchPublicWeb } from "@/lib/free-web-search";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
+import { readBusinessState } from "@/lib/business-manager";
+import { listLearningMemories } from "@/lib/learning-memory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,15 +95,22 @@ export async function POST(request: NextRequest): Promise<Response> {
           ? { windowDays: 7 }
           : plan.capability === "todoist.read"
             ? { limit: 30 }
-            : {};
+            : plan.capability === "browser.read"
+              ? { url: (message.match(/https?:\/\/[^\s]+/i)?.[0] || "").replace(/[),.!?]+$/, "") }
+              : {};
     const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
     }
 
-    const googleSessionForOwner = getGoogleSession(request);
-    const todoistSessionForOwner = await getTodoistSessionOrPersistent(request).catch(() => null);
-    const runOwner = googleSessionForOwner?.sub || todoistSessionForOwner?.owner_email || null;
+    const googleSessionForOwner = await getGoogleSessionOrPersistent(request);
+    const candidateTodoistSession = googleSessionForOwner
+      ? await getTodoistSessionOrPersistent(request).catch(() => null)
+      : null;
+    const todoistSessionForOwner = candidateTodoistSession &&
+      candidateTodoistSession.owner_email.trim().toLowerCase() === googleSessionForOwner?.email.trim().toLowerCase()
+      ? candidateTodoistSession : null;
+    const runOwner = googleSessionForOwner?.sub || null;
 
     if (intent === "agents" || intent === "status" || intent === "help") {
       const reply = await dispatchWithAudit(
@@ -142,40 +153,182 @@ export async function POST(request: NextRequest): Promise<Response> {
         capabilityValidation.value,
         {
           "research.search": async (input, context) => {
-            const query = String(input.query);
-            const apiKey = process.env.FIRECRAWL_API_KEY;
-            if (!apiKey) return NextResponse.json({ error: "Firecrawl ainda não está configurado no servidor." }, { status: 503 });
+            if (!googleSessionForOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para pesquisar." }, { status: 401 });
             const researchLimit = enforceRateLimit(request, "orchestrate-research", 5, 60_000);
             if (researchLimit) return researchLimit;
-            let reservation;
-            try {
-              const idempotencyKey = request.headers.get("Idempotency-Key") || "";
-              reservation = await reserveFirecrawlSearch(researchOwner || "", idempotencyKey);
-            } catch {
-              return NextResponse.json({ error: "Não foi possível reservar esta tarefa Firecrawl. Pode já ter sido submetida; para evitar cobrança duplicada, não foi repetida." }, { status: 503 });
-            }
-            const upstream = await fetch("https://api.firecrawl.dev/v2/search", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-              body: JSON.stringify({ query, limit: 8, sources: ["web"] }),
-              cache: "no-store",
-              signal: context.signal,
-            });
-            const data = await upstream.json().catch(() => ({}));
-            if (!upstream.ok) return NextResponse.json({ error: data?.error || data?.message || "A pesquisa não foi concluída." }, { status: upstream.status });
-            const items = Array.isArray(data?.data?.web) ? data.data.web : Array.isArray(data?.data) ? data.data : [];
-            const results = items.slice(0, 8).map((item: any) => ({
-              title: typeof item.title === "string" ? item.title.slice(0, 240) : "Resultado sem título",
-              url: typeof item.url === "string" ? item.url : "",
-              description: typeof item.description === "string" ? item.description.slice(0, 600) : typeof item.snippet === "string" ? item.snippet.slice(0, 600) : ""
-            })).filter((item: any) => item.url.startsWith("https://") || item.url.startsWith("http://"));
-            const reply = results.length
-              ? "Encontrei estes resultados para: " + query + "\n\n" + results.map((item: any, index: number) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
+            const query = String(input.query);
+            const result = await searchPublicWeb(query, context.signal);
+            const reply = result.results.length
+              ? "Encontrei estes resultados para: " + query + "\n\n" + result.results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
               : "A pesquisa não devolveu resultados para: " + query;
-            return NextResponse.json({ reply, agent: "Firecrawl", intent, resultCount: results.length, creditsEstimate: reservation.reservedCredits, taskCreditLimit: reservation.taskLimit, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            return NextResponse.json({ reply, results: result.results, agent: "ALEX Web Search", intent, resultCount: result.resultCount, metered: false, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "browser") {
+      if (!googleSessionForOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para navegar." }, { status: 401 });
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "browser.read": async (input, context) => {
+              const response = await fetch(new URL("/api/browser/read", request.url), {
+                method: "POST",
+                headers: {
+                  cookie: request.headers.get("cookie") || "",
+                  origin: request.nextUrl.origin,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify({ url: input.url }),
+                cache: "no-store",
+                signal: context.signal,
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) return NextResponse.json(data, { status: response.status, headers: { "Cache-Control": "no-store" } });
+              const title = typeof data.title === "string" ? data.title : "Página sem título";
+              const text = typeof data.text === "string" ? data.text : "";
+              const reply = "Página consultada: " + title + "\nURL: " + String(data.url || input.url) + "\n\n" + text.slice(0, 12_000);
+              return NextResponse.json({ reply, page: data, agent: "Cloudflare Browser Run", intent, policy: "read_only", capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            }
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "home") {
+      if (!googleSessionForOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para consultar a casa." }, { status: 401 });
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          {},
+          {
+            "home.read": async (_input, context) => {
+              const homeUrl = new URL("/api/home", request.url);
+              const response = await fetch(homeUrl, {
+                headers: { cookie: request.headers.get("cookie") || "", origin: request.nextUrl.origin },
+                cache: "no-store",
+                signal: context.signal,
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) return NextResponse.json(data, { status: response.status, headers: { "Cache-Control": "no-store" } });
+              const entities = Array.isArray(data.entities) ? data.entities : [];
+              const reply = data.connected
+                ? (entities.length ? "Estado atual da casa (Home Assistant):\n" + entities.map((item: any) => "• " + String(item.name || item.entityId) + " — " + String(item.state)).join("\n") : "Home Assistant ligado; não foram encontradas entidades.")
+                : String(data.message || data.error || "Home Assistant ainda não está configurado.");
+              return NextResponse.json({ reply, agent: "Home Assistant", intent, connected: Boolean(data.connected), count: entities.length, entities, policy: plan.policy, capability: plan.capability }, { headers: { "Cache-Control": "no-store" } });
+            }
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "metricool" || intent === "business" || intent === "learning") {
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability<Response>(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "metricool.read": async (_input, context) => {
+              const google = googleSessionForOwner;
+              if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
+              let session;
+              try { session = await getMetricoolMcpSession(google.sub); }
+              catch {
+                return NextResponse.json({ connected: false, error: "Não foi possível validar a sessão Metricool no armazenamento privado." }, { status: 503 });
+              }
+              if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
+              let brandsResult;
+              try {
+                ({ result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]));
+              } catch {
+                return NextResponse.json({ connected: false, error: "Não foi possível consultar as marcas Metricool." }, { status: 502 });
+              }
+              const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+              const selected = selectMetricoolProfile(brands);
+              if (!selected) return NextResponse.json({ connected: true, brand: null, brands: [], policy: "read_only" });
+              const brandId = String(selected.id ?? selected.blogId ?? selected.brandId ?? "");
+              const brand = {
+                id: brandId,
+                name: String(selected.label ?? selected.name ?? "Marca Metricool"),
+                networks: normalizeMetricoolNetworks(selected),
+              };
+              const normalized = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+              const wantsPosts = /\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized);
+              if (!wantsPosts) {
+                return NextResponse.json({
+                  reply: "Ligação Metricool validada. Marca: " + brand.name,
+                  connected: true, brand,
+                  brands: brands.map(item => ({ id: String(item.id ?? item.blogId ?? item.brandId ?? ""), name: String(item.label ?? item.name ?? "Marca Metricool") })),
+                  agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
+                }, { headers: { "Cache-Control": "no-store" } });
+              }
+              if (!/^\\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+              const now = new Date();
+              const from = now.toISOString();
+              const to = new Date(now.getTime() + 30 * 86400000).toISOString();
+              let postsResult;
+              try {
+                ({ result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+                  brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
+                }));
+              } catch {
+                return NextResponse.json({ error: "Não foi possível consultar as publicações agendadas no Metricool." }, { status: 502 });
+              }
+              return NextResponse.json({
+                reply: "Publicações agendadas consultadas no Metricool.",
+                connected: true, brand, posts: extractMetricoolToolContent(postsResult),
+                window: { from, to, timezone: "Europe/Lisbon" },
+                agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            },
+            "business.read": async () => {
+              const owner = googleSessionForOwner?.email;
+              if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
+              let state;
+              try { state = await readBusinessState(owner); }
+              catch { return NextResponse.json({ error: "O armazenamento do gestor de negócio está indisponível." }, { status: 503 }); }
+              return NextResponse.json({
+                reply: "Estado do gestor de negócio consultado.",
+                business: {
+                  idea: state.idea, plan: state.plan, planUpdatedAt: state.planUpdatedAt,
+                  products: state.products.slice(0, 50).map(product => ({ title: product.title, description: product.description, status: product.status, createdAt: product.createdAt })),
+                  totalProducts: state.products.length, updatedAt: state.updatedAt,
+                },
+                agent: "ALEX Business Manager", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            },
+            "learning.read": async () => {
+              const owner = googleSessionForOwner?.sub;
+              if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
+              let memories;
+              try { memories = await listLearningMemories(owner, 50); }
+              catch { return NextResponse.json({ error: "O armazenamento de aprendizagem está indisponível." }, { status: 503 }); }
+              return NextResponse.json({
+                reply: memories.length ? "Memórias de aprendizagem consultadas: " + memories.length : "Ainda não existem memórias de aprendizagem guardadas.",
+                memories, count: memories.length, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            },
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
       );
     }
@@ -191,8 +344,8 @@ export async function POST(request: NextRequest): Promise<Response> {
           capabilityValidation.value,
           {
             "todoist.read": async (input, context) => {
-              const session = await getTodoistSessionOrPersistent(request);
-              if (!session) return NextResponse.json({ error: "Para consultar tarefas, liga o Todoist ao ALEX." }, { status: 401 });
+              const session = todoistSessionForOwner;
+              if (!session) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
               const limit = Number(input.limit ?? 30);
               const result = await todoistRequest(session, "/tasks?limit=" + limit, { signal: context.signal });
               const source = Array.isArray(result.data) ? result.data : Array.isArray(result.data?.results) ? result.data.results : [];
@@ -308,6 +461,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       )
     );
   } catch (error) {
+    console.error("ALEX orchestrator dispatch failed:", error);
     const message = error instanceof Error ? error.message : "";
     return NextResponse.json({ error: message.includes("tamanho permitido") ? message : "Pedido inválido ou erro interno do orquestrador." }, { status: message.includes("tamanho permitido") ? 413 : 400 });
   }

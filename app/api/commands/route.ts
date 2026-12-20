@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { ALEX_AGENTS } from "@/lib/agents";
 import { createExecutionPlan } from "@/lib/orchestrator-core";
-import { getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSession, getGoogleSessionOrPersistent, savePersistentGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie } from "@/lib/todoist-auth";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
@@ -44,9 +44,9 @@ export async function POST(request: NextRequest) {
     const command = resolveSafeCommand(body.command);
     const plan = createExecutionPlan(body.command);
     if (plan.capability === "learning.read") {
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
-      const todoist = await getTodoistSessionOrPersistent(request);
-      const owner = google?.sub || todoist?.owner_email?.toLowerCase() || null;
+      const google = await getGoogleSessionOrPersistent(request);
+      const todoist = google ? await getTodoistSessionOrPersistent(request) : null;
+      const owner = google?.sub || null;
       if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
       const memories = await listLearningMemories(owner, 50);
       return NextResponse.json({ status: "completed", executed: true, intent: "learning", memories, count: memories.length, policy: "read_only" }, { headers: { "Cache-Control": "no-store" } });
@@ -56,9 +56,9 @@ export async function POST(request: NextRequest) {
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
         return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar o teu negócio. Nenhuma alteração foi executada.", policy: "read_only" }, { status: 400 });
       }
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
-      const todoist = await getTodoistSessionOrPersistent(request);
-      const owner = google?.email || todoist?.owner_email || null;
+      const google = await getGoogleSessionOrPersistent(request);
+      const todoist = google ? await getTodoistSessionOrPersistent(request) : null;
+      const owner = google?.email || null;
       if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google ou Todoist autorizada ao ALEX." }, { status: 401 });
       const state = await readBusinessState(owner);
       return NextResponse.json({
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|agenda|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(normalized)) {
         return NextResponse.json({ status: "not_enabled", executed: false, message: "Este pedido pode alterar dados. Nenhuma publicação foi criada ou agendada.", policy: "read_only" }, { status: 400 });
       }
-      const google = getGoogleSession(request) ?? await getPersistentGoogleSession();
+      const google = await getGoogleSessionOrPersistent(request);
       if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
       const session = await getMetricoolMcpSession(google.sub);
       if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
@@ -116,11 +116,14 @@ export async function POST(request: NextRequest) {
       const wantsCalendar = plan.capability === "calendar.read" || /\b(agenda|calendario|compromissos|eventos|reunioes)\b/.test(normalized);
       const wantsTodoist = plan.capability === "todoist.read" || /\b(tarefas|todoist|lista de tarefas|minhas tarefas|to-do)\b/.test(normalized);
       const googleCookie = getGoogleSession(request);
-      let googleSession = googleCookie;
-      const todoistSession = await getTodoistSessionOrPersistent(request);
-      if (wantsCalendar && !googleSession) googleSession = await getPersistentGoogleSession();
+      const googleSession = (wantsCalendar || wantsTodoist) ? await getGoogleSessionOrPersistent(request) : null;
+      const candidateTodoistSession = wantsTodoist && googleSession ? await getTodoistSessionOrPersistent(request) : null;
+      const todoistSession = candidateTodoistSession && googleSession &&
+        candidateTodoistSession.owner_email.trim().toLowerCase() === googleSession.email.trim().toLowerCase()
+        ? candidateTodoistSession : null;
+      if ((wantsCalendar || wantsTodoist) && !googleSession) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX e liga as integrações." }, { status: 401 });
       if (wantsCalendar && !googleSession) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
-      if (wantsTodoist && !todoistSession) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+      if (wantsTodoist && !todoistSession) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
       const result: Record<string, unknown> = { status: "completed", executed: true, intent: wantsCalendar && wantsTodoist ? "calendar_and_tasks" : wantsCalendar ? "calendar" : "tasks", policy: "read_only" };
       let refreshedGoogle: Awaited<ReturnType<typeof googleCalendarRequest>>["session"] | null = null;
       let refreshedTodoist: Awaited<ReturnType<typeof todoistRequest>>["session"] | null = null;

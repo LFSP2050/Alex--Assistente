@@ -1,10 +1,10 @@
-export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show";
+export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help" | "home" | "browser";
+export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show" | "home.read" | "browser.read";
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "Firecrawl" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core";
+  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant" | "Cloudflare Browser Run";
   authentication: "account_required" | "google_required" | "none";
   metered: boolean;
   policy: "read_only";
@@ -22,6 +22,8 @@ export function classifyIntent(text: string): OrchestratorIntent {
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
+  if (/\b(casa inteligente|home assistant|dispositivos da casa|estado da casa|luzes da casa)\b/.test(value)) return "home";
+  if (/https?:\/\//i.test(value) && /\b(abre|abrir|le|ler|visita|visitar|navega|navegar|consulta a pagina)\b/.test(value)) return "browser";
   if (/\b(metricool|redes sociais|publicacoes agendadas|posts agendados|planeador de redes)\b/.test(value)) return "metricool";
   if (/\b(gestor de negocio|meu negocio|produtos digitais|rascunhos de produto|plano do negocio|estado do negocio)\b/.test(value)) return "business";
   if (/\b(minha memoria|memoria de aprendizagem|aprendizagens guardadas|o que aprendeste|o que guardaste sobre mim)\b/.test(value)) return "learning";
@@ -33,7 +35,7 @@ export function classifyIntent(text: string): OrchestratorIntent {
 
 const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
-  research: { capability: "research.search", agent: "Firecrawl", authentication: "account_required", metered: true, policy: "read_only" },
+  research: { capability: "research.search", agent: "ALEX Web Search", authentication: "account_required", metered: false, policy: "read_only" },
   calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
   tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
   metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
@@ -42,6 +44,8 @@ const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
   agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
   help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
+  home: { capability: "home.read", agent: "Home Assistant", authentication: "google_required", metered: false, policy: "read_only" },
+  browser: { capability: "browser.read", agent: "Cloudflare Browser Run", authentication: "google_required", metered: false, policy: "read_only" },
 };
 
 export function createExecutionPlan(text: string): ExecutionPlan {

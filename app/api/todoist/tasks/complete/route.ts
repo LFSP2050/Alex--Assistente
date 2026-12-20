@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,10 @@ export async function POST(request: NextRequest) {
   const limited = await enforceDistributedRateLimit(request, "todoist-complete", 5, 60_000);
   if (limited) return limited;
 
+  const google = await getGoogleSessionOrPersistent(request);
+  if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
   const session = await getTodoistSessionOrPersistent(request);
-  if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+  if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
 
   try {
     const body = await readBoundedJson(request, 8_192) as Record<string, unknown>;
