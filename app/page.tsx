@@ -320,8 +320,8 @@ export default function Home(){
       // Integration diagnostics use the dedicated read-only chat handler.
       // Do not send a multi-provider diagnostic through the sequential orchestrator:
       // one disconnected provider must not prevent the remaining checks from running.
-      const normalizedDiagnostic=text.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
-      const isIntegrationDiagnostic=/\\b(diagnostico|verifica.*ligac|testa.*ligac)\\b/.test(normalizedDiagnostic)
+      const normalizedDiagnostic=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      const isIntegrationDiagnostic=/\b(diagnostico|verifica.*ligac|testa.*ligac)\b/.test(normalizedDiagnostic)
         && /calendar|agenda|todoist|tarefas|metricool/.test(normalizedDiagnostic);
       if(isIntegrationDiagnostic){
         const diagnosticResponse=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
