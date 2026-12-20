@@ -1,6 +1,6 @@
 # ALEX para Echo Dot — Cloudflare Workers
 
-Estado: código integrado na branch Cloudflare; deployment do Worker em validação. A produção Vercel permanece intacta.
+Estado: endpoint publicado e verificado no Worker Cloudflare Free. A produção Vercel permanece intacta.
 
 ## Arquitetura
 - Alexa Custom Skill, locale pt-BR, invocation name `assistente alex`.
@@ -42,3 +42,14 @@ Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel 
 - O endpoint usa D1 privado; o deployment remoto ainda precisa de ser confirmado.
 - O secret GitHub Actions `ALEX_CLOUDFLARE_PAIRING_CODE` é opcional no workflow. Sem esse secret, o endpoint publica mas o emparelhamento Alexa permanece bloqueado até ser configurado.
 - A consola Amazon não foi alterada e o teste real Echo Dot continua pendente.
+
+
+## Deployment confirmado — 2026-12-20
+
+- Worker: [https://alex-assistente-metricool.pratas-luis2001.workers.dev](https://alex-assistente-metricool.pratas-luis2001.workers.dev)
+- Versão Cloudflare: `258c51eb-e9c0-4db5-af05-d8cc04b698f3`.
+- Deployment GitHub Actions [50657230501](https://github.com/LFSP2050/Alex--Assistente/actions/runs/50657230501): build, testes, migrações D1 locais/remotas EU, smoke tests e verificação live dos endpoints públicos concluídos com sucesso.
+- Teste live adicional `GET /api/alexa`: HTTP 405 Method Not Allowed, comportamento esperado para endpoint POST-only; confirma que a rota está publicada.
+- O log de deployment mostrou `ALEXA_PAIRING_CODE` vazio. O endpoint está publicado, mas o emparelhamento não funciona até criar o secret de repositório `ALEX_CLOUDFLARE_PAIRING_CODE` com exatamente oito algarismos e voltar a executar o deployment.
+- A consola Amazon ainda não foi alterada. Endpoint a configurar na Skill: `https://alex-assistente-metricool.pratas-luis2001.workers.dev/api/alexa`.
+- Não foi executada inferência live Workers AI para preservar a quota gratuita; o deploy e endpoints públicos foram validados.
