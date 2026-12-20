@@ -1,3 +1,4 @@
+# Isolated Cloudflare deployment workflow; Vercel Production is intentionally out of scope.
 name: Deploy ALEX to Cloudflare Free — Metricool port
 
 on:
