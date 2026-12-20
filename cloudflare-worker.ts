@@ -118,6 +118,7 @@ function configureRuntime(env: WorkerEnv) {
 
 // [deploy-isolated-metricool] Server-side URL interception protects clients with stale cached chat bundles; forwards only owner cookie and same-origin Origin.
 async function handleChatUrlRead(request: Request, env: WorkerEnv) {
+  const { NextResponse } = await import("next/server");
   let body: any;
   try { body = await request.clone().json(); } catch { return null; }
   const messages = Array.isArray(body?.messages) ? body.messages : [];
