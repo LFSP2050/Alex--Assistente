@@ -103,16 +103,16 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Usa @cf/zai-org/glm-4.7-flash com 10.000 Neurons gratuitos por dia. No plano Free, pedidos que excedam o limite falham sem ativar faturação paga."
   },
   {
-    id: "firecrawl",
-    name: "Firecrawl",
-    description: "Pesquisa páginas e conteúdos públicos na Web.",
+    id: "web-search",
+    name: "ALEX Web Search",
+    description: "Pesquisa pública na Web sem chave de API ou serviço pago.",
     category: "research",
-    implementation: "partial",
+    implementation: "active",
     connection: "server",
-    capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
+    capabilities: ["pesquisa Web pública", "resultados e ligações", "limite de pedidos"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "Código preparado, mas FIRECRAWL_API_KEY não foi disponibilizada ao Worker nesta publicação. O endpoint devolve 503 até configurar uma chave Free válida; não executar pesquisas nem gerar custos antes disso."
+    notes: "Usa a página HTML pública do DuckDuckGo; sem chave de API, cobrança por pesquisa ou fallback pago. A disponibilidade depende do fornecedor público e dos limites de utilização."
   },
   {
     id: "tinyfish",
