@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createAgentPlan } from "../lib/agent-planner.ts";
 import {
   completeExecutionStep, createExecutionJob, executionIdempotencyKey, commandForExecutionStep,
-  failExecutionStep, recordExecutionResult, startNextExecutionStep, runReadOnlyExecution,
+  failExecutionStep, recordExecutionResult, startNextExecutionStep, runReadOnlyExecution, recoverInterruptedExecutionJob,
 } from "../lib/orchestrator-executor.ts";
 
 test("Metricool execution preserves whether the user asked for scheduled publications", () => {
@@ -193,4 +193,42 @@ test("production read executor stops after an integration failure without dispat
   assert.equal(outcome.job.steps[0].errorCode, "integration_auth_required");
   assert.equal(outcome.job.steps[1].status, "pending");
   assert.equal(outcome.failure?.status, 401);
+});
+
+
+test("recovery resumes queued jobs without replaying completed read steps", () => {
+  const goal = "Consulta a minha agenda e tarefas no Todoist";
+  const plan = createAgentPlan(goal);
+  let job = createExecutionJob(plan, "owner-recovery", "queued-recovery", "2026-12-20T00:00:00.000Z");
+  job = startNextExecutionStep(job, "2026-12-20T00:00:01.000Z");
+  job = recordExecutionResult(job, "step-1", "calendar", { status: "completed", executed: true });
+  job = completeExecutionStep(job, "step-1", "2026-12-20T00:00:02.000Z");
+  const recovered = recoverInterruptedExecutionJob(job, "2026-12-20T00:00:03.000Z");
+  assert.equal(recovered?.status, "queued");
+  assert.equal(recovered?.steps[0].status, "completed");
+  assert.equal(recovered?.steps[1].status, "pending");
+  assert.equal(recovered?.results.length, 1);
+});
+
+test("recovery resets only a stale in-flight read step and preserves its attempt count", () => {
+  const job = startNextExecutionStep(
+    createExecutionJob(createAgentPlan("Consulta a minha agenda"), "owner-recovery", "stale-read", "2026-12-20T00:00:00.000Z"),
+    "2026-12-20T00:00:01.000Z"
+  );
+  assert.equal(recoverInterruptedExecutionJob(job, "2026-12-20T00:04:59.000Z"), null);
+  const recovered = recoverInterruptedExecutionJob(job, "2026-12-20T00:05:02.000Z");
+  assert.equal(recovered?.status, "queued");
+  assert.equal(recovered?.steps[0].status, "pending");
+  assert.equal(recovered?.steps[0].attempts, 1);
+  assert.equal(recovered?.steps[0].errorCode, "recovered_after_interruption");
+});
+
+test("recovery refuses failed, completed, blocked, and unsafe in-flight jobs", () => {
+  const base = createExecutionJob(createAgentPlan("Consulta a minha agenda"), "owner-recovery", "no-recover");
+  assert.equal(recoverInterruptedExecutionJob({ ...base, status: "completed" }, "2026-12-20T01:00:00.000Z"), null);
+  assert.equal(recoverInterruptedExecutionJob({ ...base, status: "failed" }, "2026-12-20T01:00:00.000Z"), null);
+  assert.equal(recoverInterruptedExecutionJob({ ...base, status: "blocked" }, "2026-12-20T01:00:00.000Z"), null);
+  const running = startNextExecutionStep(base, "2026-12-20T00:00:01.000Z");
+  const unsafe = { ...running, steps: running.steps.map(step => ({ ...step, action: "confirm", requiresUserConfirmation: true })) };
+  assert.throws(() => recoverInterruptedExecutionJob(unsafe, "2026-12-20T00:06:00.000Z"), /Only unconfirmed read-only/);
 });
