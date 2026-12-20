@@ -262,8 +262,8 @@ export async function POST(request: NextRequest): Promise<Response> {
                 name: String(selected.label ?? selected.name ?? "Marca Metricool"),
                 networks: normalizeMetricoolNetworks(selected),
               };
-              const normalized = message.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-              const wantsPosts = /\\b(publicacoes|posts|publicados|agendados|planeador)\\b/.test(normalized);
+              const normalized = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+              const wantsPosts = /\b(publicacoes|posts|publicados|agendados|planeador)\b/.test(normalized);
               if (!wantsPosts) {
                 return NextResponse.json({
                   reply: "Ligação Metricool validada. Marca: " + brand.name,
