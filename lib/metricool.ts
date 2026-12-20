@@ -13,6 +13,11 @@ export function normalizeMetricoolProfiles(value: unknown): Array<Record<string,
   return [];
 }
 
+/** Select the same primary Metricool brand across status and command APIs. */
+export function selectMetricoolProfile(profiles: Array<Record<string, unknown>>): Record<string, unknown> | null {
+  return profiles[0] ?? null;
+}
+
 export function normalizeMetricoolNetworks(profile: Record<string, unknown>): string[] {
   const data = profile.networksData;
   if (!data || typeof data !== "object" || Array.isArray(data)) return [];
