@@ -6,7 +6,7 @@ export type CalendarChatEvent = {
 };
 
 const TIME_ZONE = "Europe/Lisbon";
-const DATE_ONLY = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 function lisbonDateKey(value: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
