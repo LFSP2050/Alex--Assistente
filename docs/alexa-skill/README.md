@@ -1,0 +1,35 @@
+# ALEX para Echo Dot — Cloudflare Workers
+
+Estado: implementação em branch, isolada da produção Vercel.
+
+## Arquitetura
+- Alexa Custom Skill, locale pt-BR, invocation name `assistente alex`.
+- Endpoint: `POST /api/alexa` no Worker Cloudflare `alex-assistente-metricool`.
+- Skill ID autorizado: `amzn1.ask.skill.167e0f00-960b-4964-8e62-f8eb0fc48b19`.
+- Usa sessões Google/Todoist cifradas e persistidas no D1 EU do ALEX.
+- O registo de associação Alexa é cifrado com `AUTH_SECRET` e guardado em D1 com operação create-only.
+
+## Segurança
+1. Valida a origem HTTPS e o caminho do certificado Alexa em S3, sem query, credenciais ou redirects.
+2. Limita tamanho e tempo de obtenção do certificado; valida validade, SAN `echo-api.amazon.com`, cadeia e raiz Amazon Root CA 1 fixada no código.
+3. Verifica `Signature-256` sobre o corpo original antes de interpretar JSON.
+4. Rejeita timestamps fora de 150 segundos e Skill ID diferente.
+5. Aplica rate limit distribuído em D1 e respostas `no-store`.
+6. Exige sessão persistente da conta Google proprietária autorizada.
+7. Emparelha o ID Alexa com um código de oito algarismos; binding cifrado em D1 e create-only.
+8. Primeira versão apenas de leitura: agenda, próximo compromisso e tarefas.
+
+## Configuração necessária
+- `ALEXA_PAIRING_CODE`: segredo de oito algarismos como secret do Worker Cloudflare. No pipeline GitHub Actions, mapear o secret do repositório `ALEX_CLOUDFLARE_PAIRING_CODE` para `ALEXA_PAIRING_CODE`. Não guardar o código no repositório, logs ou Notion.
+- Reutiliza `AUTH_SECRET` e `ALEX_ALLOWED_GOOGLE_EMAIL` já existentes no Worker.
+- O callback Google e Todoist continuam a usar o domínio público Cloudflare configurado em `ALEX_APP_URL`.
+
+## Intents
+- `PairALEXIntent`: associação inicial.
+- `GetTodayPlanIntent`: agenda e tarefas Todoist com vencimento hoje.
+- `GetNextEventIntent`: próximo compromisso nos 30 dias seguintes.
+- `GetTasksIntent`: tarefas ALEX no Calendar e Todoist.
+- Help, Stop e Cancel.
+
+## Deployment
+Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel Blob, Vercel Preview nem alteração à produção Vercel. O teste com o Echo Dot e a alteração do endpoint na consola Amazon continuam a exigir a configuração final do endpoint após o Worker ficar publicado.
