@@ -255,3 +255,5 @@ jobs:
 # Isolated Cloudflare Free deployment authorized by the owner; trigger commit marker only.
 
 # Trigger isolated Cloudflare Free deployment for the already-integrated chat diagnostics.
+
+# Retry isolated Cloudflare Free deployment after TypeScript diagnostics fix.
