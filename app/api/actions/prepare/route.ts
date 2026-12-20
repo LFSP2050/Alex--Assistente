@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create", "home.service",
 ]);
 
 function text(value: unknown, max: number) {
@@ -81,6 +81,23 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!taskId || !content) return null;
     return { taskId, content };
   }
+  if (action === "home.service") {
+    const services: Record<string, string[]> = {
+      light: ["turn_on", "turn_off", "toggle"],
+      switch: ["turn_on", "turn_off", "toggle"],
+      cover: ["open_cover", "close_cover", "stop_cover"],
+      climate: ["turn_off"],
+      scene: ["turn_on"],
+      script: ["turn_on"],
+    };
+    const domain = text(input.domain, 40);
+    const service = text(input.service, 40);
+    const entityIds = Array.isArray(input.entityIds) ? input.entityIds : [];
+    if (!Object.prototype.hasOwnProperty.call(services, domain) || !services[domain].includes(service) ||
+        entityIds.length < 1 || entityIds.length > 20 ||
+        !entityIds.every(id => typeof id === "string" && id.length <= 200 && id.startsWith(domain + "."))) return null;
+    return { domain, service, entityIds };
+  }
   return null;
 }
 
@@ -94,6 +111,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
     case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
+    case "home.service": return "Confirmas o controlo do dispositivo Home Assistant?\n\n" + payload.domain + "." + payload.service + "\nEntidades: " + (payload.entityIds as string[]).join(", ") + "\n\nEsta ação altera dispositivos da tua casa.";
   }
 }
 
@@ -113,8 +131,10 @@ export async function POST(request: NextRequest) {
 
     let owner = "";
     if (action.startsWith("todoist.")) {
+      const google = await getGoogleSessionOrPersistent(request);
+      if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
       const session = await getTodoistSessionOrPersistent(request);
-      if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
       owner = session.owner_email.toLowerCase();
     } else {
       const session = await getGoogleSessionOrPersistent(request);
