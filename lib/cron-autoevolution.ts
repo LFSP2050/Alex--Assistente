@@ -78,16 +78,27 @@ export async function runScheduledAutoevolution() {
         };
         if (await save(store, record.key, latest.version, withPr)) opened++;
       } catch (error) {
+        // Keep the claimed job recoverable. The next Cron retries the same
+        // deterministic branch and resumes any partially completed GitHub work.
+        console.error("ALEX isolated PR creation deferred for recovery", job.id, error instanceof Error ? error.name : "unknown");
+      }
+      continue;
+    }
+
+    if (job.status === "validating" && job.execution === "claimed" && !job.pullRequestHeadSha) {
+      try {
+        const pr = await createEvolutionPullRequest(job.id, job.branch, job.patch);
         const latest = await store.read(record.key);
         const current = latest ? parseJob(latest.value) : null;
-        if (latest && current?.status === "validating" && current.patchSha256 === patchSha256) {
-          const failedJob: EvolutionJob = {
-            ...current, status: "failed", execution: "failed",
-            completedAt: new Date().toISOString(), failureCode: "github_app_or_pr_creation_failed",
-          };
-          if (await save(store, record.key, latest.version, failedJob)) failed++;
-        }
-        console.error("ALEX isolated PR creation failed", job.id, error instanceof Error ? error.name : "unknown");
+        if (!latest || !current || current.status !== "validating" ||
+            current.execution !== "claimed" || current.patchSha256 !== job.patchSha256) continue;
+        const withPr: EvolutionJob = {
+          ...current, pullRequestNumber: pr.number,
+          pullRequestUrl: pr.url, pullRequestHeadSha: pr.headSha,
+        };
+        if (await save(store, record.key, latest.version, withPr)) opened++;
+      } catch (error) {
+        console.error("ALEX isolated PR recovery deferred", job.id, error instanceof Error ? error.name : "unknown");
       }
       continue;
     }
