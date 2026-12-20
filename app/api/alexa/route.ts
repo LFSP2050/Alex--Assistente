@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit } from "@/lib/api-security";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { createAlexaBinding, readAlexaBinding, type AlexaBinding } from "@/lib/alexa-binding";
 import {
   allowedOwnerEmail, getPersistentGoogleSession, googleCalendarRequest,
   savePersistentGoogleSession, seal, unseal,
@@ -15,12 +16,10 @@ export const runtime = "nodejs";
 export const maxDuration = 10;
 
 const SKILL_ID = "amzn1.ask.skill.167e0f00-960b-4964-8e62-f8eb0fc48b19";
-const PAIRING_BLOB = "alex/private/alexa-user-binding.json";
 const MAX_BODY_BYTES = 32 * 1024;
 const TIME_ZONE = "Europe/Lisbon";
 const pairingAttempts = new Map<string, { count: number; resetAt: number }>();
 
-type AlexaBinding = { userId: string; ownerEmail: string; skillId: string; pairedAt: string };
 type AlexaEnvelope = {
   request?: { type?: string; timestamp?: string; intent?: { name?: string; slots?: Record<string, { value?: string }> } };
   session?: { application?: { applicationId?: string }; user?: { userId?: string } };
@@ -55,28 +54,16 @@ function pairingRateLimited(userId: string): boolean {
   return bucket.count > 5;
 }
 
-const PAIRING_RECORD_KEY = "alex/private/alexa-user-binding.json";
-
 async function readBinding(): Promise<AlexaBinding | null> {
   const store = getD1PrivateStore();
   if (!store) throw new Error("Armazenamento persistente D1 indisponível.");
-  const result = await store.read(PAIRING_RECORD_KEY);
-  if (!result) return null;
-  let data: any;
-  try { data = JSON.parse(result.value); } catch { throw new Error("Registo de associação Alexa inválido; não será substituído."); }
-  const binding = typeof data?.sealed === "string" ? unseal<AlexaBinding>(data.sealed) : null;
-  if (!binding || typeof binding.userId !== "string" || typeof binding.ownerEmail !== "string" ||
-      typeof binding.skillId !== "string" || typeof binding.pairedAt !== "string") {
-    throw new Error("Registo de associação Alexa inválido; não será substituído.");
-  }
-  return binding;
+  return readAlexaBinding(store, unseal);
 }
 
 async function createBinding(binding: AlexaBinding): Promise<boolean> {
   const store = getD1PrivateStore();
   if (!store) throw new Error("Armazenamento persistente D1 indisponível.");
-  const value = JSON.stringify({ sealed: seal(binding), updatedAt: new Date().toISOString() });
-  return store.createOnly(PAIRING_RECORD_KEY, value);
+  return createAlexaBinding(store, binding, seal);
 }
 
 function zonedMidnightUtc(year: number, month: number, day: number): Date {
