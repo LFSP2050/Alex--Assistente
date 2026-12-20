@@ -193,14 +193,22 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   }
 }
 
+export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string }> | null | undefined) {
+  const runs = Array.isArray(checks) ? checks : [];
+  // The isolated executor expects the three independent CI workflows:
+  // Cloudflare port, D1 private store, and browser navigation.
+  if (runs.length < 3) return { state: "pending" as const, total: runs.length };
+  if (runs.some((check) => check.status !== "completed")) return { state: "pending" as const, total: runs.length };
+  // Only an explicit success is evidence that a check actually ran and passed.
+  // Skipped/neutral/cancelled/timed_out/action_required are never approvals.
+  if (runs.some((check) => check.conclusion !== "success")) {
+    return { state: "failed" as const, total: runs.length };
+  }
+  return { state: "success" as const, total: runs.length };
+}
+
 export async function getEvolutionPullRequestChecks(headSha: string) {
   if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("Pull request head SHA is invalid.");
   const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100");
-  const checks = Array.isArray(data?.check_runs) ? data.check_runs : [];
-  if (!checks.length) return { state: "pending" as const, total: 0 };
-  if (checks.some((check: any) => check.status !== "completed")) return { state: "pending" as const, total: checks.length };
-  if (checks.some((check: any) => check.conclusion !== "success" && check.conclusion !== "skipped" && check.conclusion !== "neutral")) {
-    return { state: "failed" as const, total: checks.length };
-  }
-  return { state: "success" as const, total: checks.length };
+  return evaluateEvolutionCheckRuns(Array.isArray(data?.check_runs) ? data.check_runs : []);
 }
