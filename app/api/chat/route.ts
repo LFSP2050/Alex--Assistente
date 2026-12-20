@@ -12,6 +12,8 @@ import { retrieveLearningContext } from "@/lib/learning-memory";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { createBrowserReadRequest } from "@/lib/browser-read-request.ts";
 import { formatUpcomingCalendarEvents } from "@/lib/calendar-chat-format.ts";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 
@@ -99,8 +101,11 @@ export async function POST(request: NextRequest) {
 
     const owner = googleSession?.sub || todoistSession?.owner_email || null;
     const memoryContext = await retrieveLearningContext(owner, lastUserMessage, 5);
+    const diagnosisRequest = /\b(diagnostico|diagnosticar|diagnostico completo|verifica.*ligac|testa.*ligac)\b/i.test(lastUserMessage.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")) && /calendar|agenda|todoist|tarefas|metricool/i.test(lastUserMessage);
     const intent = detectConnectedDataIntent(lastUserMessage);
+    if (diagnosisRequest) { intent.calendar = true; intent.todoist = true; intent.metricool = true; }
     const connectedData: string[] = [];
+    const diagnosticResults: Record<string, { status: "ok" | "failed" | "not_connected"; detail: string }> = {};
     let calendarEvents: any[] | null = null;
     let refreshedGoogle: Awaited<ReturnType<typeof googleCalendarRequest>>["session"] | null = null;
     let refreshedTodoist: Awaited<ReturnType<typeof todoistRequest>>["session"] | null = null;
@@ -110,6 +115,7 @@ export async function POST(request: NextRequest) {
         googleSession = googleSession || await getPersistentGoogleSession();
         if (!googleSession) {
           connectedData.push("Google Calendar: não existe uma sessão ligada nesta instalação.");
+          if (diagnosisRequest) diagnosticResults.calendar = { status: "not_connected", detail: "Sessão Google não encontrada nesta instalação" };
         } else {
           const now = new Date();
           const query = new URLSearchParams({
@@ -134,9 +140,11 @@ export async function POST(request: NextRequest) {
           })) : [];
           calendarEvents = events;
           connectedData.push("Google Calendar (consulta real, apenas leitura): " + JSON.stringify(events));
+          if (diagnosisRequest) diagnosticResults.calendar = { status: "ok", detail: events.length + " eventos lidos" };
         }
       } catch (error) {
         connectedData.push("Google Calendar: a consulta falhou — " + (error instanceof Error ? error.message : "erro não identificado") + ". Não inventes eventos.");
+        if (diagnosisRequest) diagnosticResults.calendar = { status: "failed", detail: error instanceof Error ? error.message : "Erro não identificado" };
       }
     }
 
@@ -145,6 +153,7 @@ export async function POST(request: NextRequest) {
         todoistSession = todoistSession || await getTodoistSessionOrPersistent(request);
         if (!todoistSession) {
           connectedData.push("Todoist: não existe uma sessão ligada nesta instalação.");
+          if (diagnosisRequest) diagnosticResults.todoist = { status: "not_connected", detail: "Sessão Todoist não encontrada nesta instalação" };
         } else {
           const result = await todoistRequest(todoistSession, "/tasks?limit=100", {
             signal: AbortSignal.timeout(9_000),
@@ -158,10 +167,47 @@ export async function POST(request: NextRequest) {
             isCompleted: Boolean(task.is_completed ?? task.isCompleted),
           }));
           connectedData.push("Todoist (consulta real, apenas leitura): " + JSON.stringify(tasks));
+          if (diagnosisRequest) diagnosticResults.todoist = { status: "ok", detail: tasks.length + " tarefas lidas" };
         }
       } catch (error) {
         connectedData.push("Todoist: a consulta falhou — " + (error instanceof Error ? error.message : "erro não identificado") + ". Não inventes tarefas.");
+        if (diagnosisRequest) diagnosticResults.todoist = { status: "failed", detail: error instanceof Error ? error.message : "Erro não identificado" };
       }
+    }
+
+    if (intent.metricool) {
+      try {
+        if (!googleSession) {
+          diagnosticResults.metricool = { status: "not_connected", detail: "É necessária a sessão Google proprietária para validar a ligação Metricool" };
+          connectedData.push("Metricool: sessão Google não disponível.");
+        } else {
+          const metricoolSession = await getMetricoolMcpSession(googleSession.sub);
+          if (!metricoolSession) {
+            diagnosticResults.metricool = { status: "not_connected", detail: "Sessão OAuth Metricool não encontrada nesta instalação" };
+            connectedData.push("Metricool: não existe sessão OAuth nesta instalação.");
+          } else {
+            const { result: brandsResult } = await callMetricoolToolByAliases(googleSession.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+            const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+            const networks = brands.flatMap(brand => normalizeMetricoolNetworks(brand));
+            diagnosticResults.metricool = { status: "ok", detail: brands.length + " marcas; redes: " + (networks.join(", ") || "não identificadas") };
+            connectedData.push("Metricool (consulta real, apenas leitura): " + JSON.stringify({ brands: brands.length, networks }));
+          }
+        }
+      } catch (error) {
+        diagnosticResults.metricool = { status: "failed", detail: error instanceof Error ? error.message : "Erro não identificado" };
+        connectedData.push("Metricool: consulta falhou — " + (error instanceof Error ? error.message : "erro não identificado") + ".");
+      }
+    }
+
+    if (diagnosisRequest) {
+      const labels: Record<string, string> = { calendar: "Google Calendar", todoist: "Todoist", metricool: "Metricool" };
+      const rows = Object.entries(diagnosticResults).map(([key, value]) => labels[key] + ": " + (value.status === "ok" ? "OK" : value.status === "not_connected" ? "NÃO LIGADO" : "FALHOU") + " — " + value.detail);
+      const allOk = Object.keys(diagnosticResults).length === 3 && Object.values(diagnosticResults).every(value => value.status === "ok");
+      const reply = "Diagnóstico de integrações (somente leitura)\\n" + rows.join("\\n") + "\\n\\nResultado: " + (allOk ? "as três integrações responderam a consultas reais." : "há ligações por concluir ou erros a corrigir.");
+      const response = NextResponse.json({ reply, agent: "ALEX Integration Diagnostics", model: "diagnostics", diagnosticResults, connectedDataRead: Object.values(diagnosticResults).some(value => value.status === "ok") }, { headers: { "Cache-Control": "no-store" } });
+      if (refreshedGoogle && refreshedGoogle !== googleSession) { await savePersistentGoogleSession(refreshedGoogle).catch(() => undefined); setSessionCookie(response, refreshedGoogle); }
+      if (refreshedTodoist && refreshedTodoist !== todoistSession) setTodoistSessionCookie(response, refreshedTodoist);
+      return response;
     }
 
     // Explicit calendar-only requests return provider data directly instead of asking
