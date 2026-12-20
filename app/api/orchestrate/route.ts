@@ -10,6 +10,8 @@ import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -176,6 +178,58 @@ export async function POST(request: NextRequest): Promise<Response> {
           }
         },
         { ownerId: researchOwner, requestId: request.headers.get("x-request-id") }
+        )
+      );
+    }
+
+    if (intent === "metricool") {
+      return await dispatchWithAudit(
+        runOwner,
+        capabilityValidation.manifest.id,
+        capabilityValidation.manifest.agent,
+        request.headers.get("Idempotency-Key"),
+        () => dispatchReadOnlyCapability(
+          plan.capability,
+          capabilityValidation.value,
+          {
+            "metricool.read": async (_input, context) => {
+              const google = getGoogleSession(request);
+              if (!google) return NextResponse.json({ error: "Para consultar a Metricool, liga a conta Google autorizada ao ALEX." }, { status: 401 });
+              const session = await getMetricoolMcpSession(google.sub);
+              if (!session) return NextResponse.json({ error: "A conta Metricool ainda não tem uma sessão ativa no ALEX." }, { status: 401 });
+              const { result } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+              const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(result)).map((item) => ({
+                id: String(item.id ?? item.blogId ?? item.brandId ?? ""),
+                name: String(item.label ?? item.name ?? "Marca Metricool"),
+                networks: normalizeMetricoolNetworks(item),
+              }));
+              const wantsScheduled = /\b(agendad[oa]s?|planeador|calendario editorial)\b/i.test(message);
+              let scheduledPosts: unknown[] | undefined;
+              if (wantsScheduled && brands[0]?.id && /^\d+$/.test(brands[0].id)) {
+                const now = new Date();
+                const from = new Date(now.getTime() - 30 * 86400000).toISOString();
+                const to = new Date(now.getTime() + 30 * 86400000).toISOString();
+                const posts = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+                  brandId: brands[0].id, blogId: brands[0].id, from, fromDate: from, to, toDate: to,
+                  timezone: "Europe/Lisbon", extendedRange: false,
+                });
+                const raw = extractMetricoolToolContent(posts.result);
+                scheduledPosts = Array.isArray(raw) ? raw.slice(0, 5) : raw && typeof raw === "object" ? Object.values(raw as Record<string, unknown>).slice(0, 5) : [];
+              }
+              const brandText = brands.length
+                ? brands.map((brand) => "• " + brand.name + (brand.networks.length ? " — " + brand.networks.join(", ") : "")).join("\n")
+                : "Não foram encontradas marcas ligadas à Metricool.";
+              const reply = "Metricool — consulta apenas de leitura\n" + brandText +
+                (wantsScheduled ? "\n\nPublicações agendadas: " + (scheduledPosts?.length ?? 0) + " devolvidas no período consultado." :
+                  "\n\nPara consultar publicações, especifica se pretendes as agendadas ou as já publicadas.");
+              return NextResponse.json({
+                reply, agent: "Metricool", intent, connected: true, brands,
+                ...(scheduledPosts ? { scheduledPosts } : {}),
+                policy: plan.policy, capability: plan.capability,
+              }, { headers: { "Cache-Control": "no-store" } });
+            }
+          },
+          { ownerId: runOwner, requestId: request.headers.get("x-request-id") }
         )
       );
     }
