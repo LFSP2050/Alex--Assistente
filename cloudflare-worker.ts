@@ -69,7 +69,6 @@ export default {
     configureRuntime(env);
     const pathname = new URL(request.url).pathname;
     if (pathname === "/api/browser/read") return handleBrowserRead(request, env);
-    const handler = await openNextHandler;
     return handler.fetch(request, env, ctx);
   },
 
