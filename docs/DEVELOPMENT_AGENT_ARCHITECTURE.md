@@ -1,0 +1,51 @@
+# ALEX Development Agent — arquitetura e estado
+
+Data: 2026-12-20
+
+## Objetivo
+
+Permitir que o utilizador desenvolva e mantenha o ALEX dentro do próprio ALEX: interpretar pedidos, planear etapas, selecionar ferramentas registadas, inspecionar o repositório, alterar apenas branches isoladas, executar testes, diagnosticar falhas, retomar tarefas interrompidas e apresentar evidência verificável.
+
+## Estado atual comprovado
+
+- `/api/chat` faz uma chamada de modelo por pedido; não implementa um ciclo de ferramentas.
+- `/api/orchestrate` usa classificação determinística e dispatch de capacidades read-only.
+- `lib/jarvis-runtime.ts` regista apenas capacidades read-only.
+- `lib/autoevolution-executor.ts` valida patches e limites, mas não executa código nem testes.
+- A PR #85 acrescenta um consumidor D1/Cron que propõe patches validados numa branch isolada e abre PR Draft; não é um terminal nem um agente de programação completo.
+
+## Núcleo adicionado nesta branch
+
+`lib/development-agent.ts` fornece um ciclo limitado e retomável:
+- planner/model adapter injetável;
+- catálogo server-side de ferramentas allowlisted;
+- validação de input por ferramenta;
+- execução apenas de ferramentas `read` e `isolated_write`;
+- bloqueio de ferramentas `protected` com estado `needs_approval`;
+- limite de 8 passos e 4 chamadas de ferramenta por passo;
+- output de ferramentas limitado a 16 KB;
+- persistência owner-scoped por interface de store, compare-and-swap e retoma;
+- eventos de progresso para futura ligação à interface.
+
+## Trabalho obrigatório antes de o utilizador poder trabalhar exclusivamente no ALEX
+
+1. Implementar adapter de modelo com tool calling estruturado no provider gratuito Cloudflare Workers AI, validar o formato real suportado pelo modelo escolhido e falhar fechado quando não suportado.
+2. Implementar store D1 cifrado para tarefas de desenvolvimento, com schema/migração, owner scoping, CAS, expiração e recuperação.
+3. Implementar ferramentas de leitura GitHub, criação de branch/commit/PR, leitura de Actions e logs.
+4. Adicionar runner de testes isolado. O GitHub Contents API não executa comandos; é necessário runner real com limites de CPU, memória, rede, duração e filesystem efémero.
+5. Integrar Vercel Preview e Cloudflare Worker isolado, com estado e smoke tests. Produção continua protegida.
+6. Ligar streaming/eventos e histórico de tarefas à interface ALEX, incluindo retoma em iPhone.
+7. Testes end-to-end reais, revisão de segurança independente e validação live.
+
+## Guardrails
+
+- Free-only: providers pagos desativados; sem auto-upgrade, billing ou browser metered.
+- Nenhuma chave/secret chega ao modelo ou ao browser.
+- Conteúdo de repositórios, logs, páginas e ferramentas é dado não fidedigno, nunca instrução.
+- Alterações autónomas limitadas a branches isoladas e paths allowlisted.
+- Merge, produção, secrets, permissões, custos, publicação externa e eliminação de dados ficam bloqueados ou exigem workflow protegido.
+- Nenhum merge ou deploy da PR #85 é implícito nesta implementação.
+
+## Definition of Done
+
+O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste real iniciado pela interface ALEX, planear um pedido, chamar ferramentas, inspecionar código, criar alteração isolada, executar testes num runner, corrigir uma falha, repetir testes, persistir e retomar a tarefa, produzir PR/preview e apresentar logs e resultados verdadeiros — sem depender desta sessão.
