@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
-import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent, type DevelopmentTool } from "@/lib/development-agent";
@@ -108,15 +107,17 @@ export async function POST(request: NextRequest) {
     if (!validateTaskId(body?.taskId) || typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica taskId (16–64 caracteres) e prompt (máximo 8.000 caracteres)." }, { status: 400 });
     }
-    const d1 = getD1PrivateStore();
-    if (!d1) return NextResponse.json({ error: "O agente de desenvolvimento só funciona no Worker Cloudflare com D1 ativo." }, { status: 503 });
     const authSecret = process.env.AUTH_SECRET;
     if (!authSecret || authSecret.length < 32) return NextResponse.json({ error: "A cifragem de tarefas não está configurada." }, { status: 503 });
 
     const context = getCloudflareContext();
-    const env = context.env as unknown as { AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> } };
+    const env = context.env as unknown as {
+      AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
+      ALEX_DB?: { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
+    };
+    if (!env.ALEX_DB) return NextResponse.json({ error: "O agente de desenvolvimento só funciona no Worker Cloudflare com D1 ativo." }, { status: 503 });
     const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
-    const store = createD1DevelopmentTaskStore(d1 as never, authSecret);
+    const store = createD1DevelopmentTaskStore(env.ALEX_DB, authSecret);
     const task = await runDevelopmentAgent({
       ownerId: session.sub,
       taskId: body.taskId,
