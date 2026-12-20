@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
       const labels: Record<string, string> = { calendar: "Google Calendar", todoist: "Todoist", metricool: "Metricool" };
       const rows = Object.entries(diagnosticResults).map(([key, value]) => labels[key] + ": " + (value.status === "ok" ? "OK" : value.status === "not_connected" ? "NÃO LIGADO" : "FALHOU") + " — " + value.detail);
       const allOk = Object.keys(diagnosticResults).length === 3 && Object.values(diagnosticResults).every(value => value.status === "ok");
-      const reply = "Diagnóstico de integrações (somente leitura)\\n" + rows.join("\n") + "\n\nResultado: " + (allOk ? "as três integrações responderam a consultas reais." : "há ligações por concluir ou erros a corrigir.");
+      const reply = "Diagnóstico de integrações (somente leitura)\n" + rows.join("\n") + "\n\nResultado: " + (allOk ? "as três integrações responderam a consultas reais." : "há ligações por concluir ou erros a corrigir.");
       const response = NextResponse.json({ reply, agent: "ALEX Integration Diagnostics", model: "diagnostics", diagnosticResults, connectedDataRead: Object.values(diagnosticResults).some(value => value.status === "ok") }, { headers: { "Cache-Control": "no-store" } });
       if (refreshedGoogle && refreshedGoogle !== googleSession) { await savePersistentGoogleSession(refreshedGoogle).catch(() => undefined); setSessionCookie(response, refreshedGoogle); }
       if (refreshedTodoist && refreshedTodoist !== todoistSession) setTodoistSessionCookie(response, refreshedTodoist);
