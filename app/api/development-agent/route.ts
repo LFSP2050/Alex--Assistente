@@ -75,7 +75,7 @@ function repoTools(): DevelopmentTool[] {
         return { ok: true, value: {} };
       },
       async execute(_input, context) {
-        const response = await fetch(API + "/repos/" + REPOSITORY + "/git/trees/" + encodeURIComponent(BRANCH) + "?recursive=1", {
+        const response = await fetch(API + "/repos/" + REPOSITORY + "/git/trees/" + BRANCH + "?recursive=1", {
           headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
           cache: "no-store",
           signal: context.signal
