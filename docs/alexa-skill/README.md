@@ -53,3 +53,9 @@ Esta implementação é destinada ao Worker Cloudflare Free. Não requer Vercel 
 - O log de deployment mostrou `ALEXA_PAIRING_CODE` vazio. O endpoint está publicado, mas o emparelhamento não funciona até criar o secret de repositório `ALEX_CLOUDFLARE_PAIRING_CODE` com exatamente oito algarismos e voltar a executar o deployment.
 - A consola Amazon ainda não foi alterada. Endpoint a configurar na Skill: `https://alex-assistente-metricool.pratas-luis2001.workers.dev/api/alexa`.
 - Não foi executada inferência live Workers AI para preservar a quota gratuita; o deploy e endpoints públicos foram validados.
+
+
+## Reexecução após configuração do código de emparelhamento — 2026-12-20
+
+- O utilizador confirmou que criou o secret GitHub Actions `ALEX_CLOUDFLARE_PAIRING_CODE` (valor não partilhado no chat).
+- Reexecutar o deployment Cloudflare para sincronizar `ALEXA_PAIRING_CODE` no Worker; confirmar o resultado do workflow antes de declarar o emparelhamento operacional.
