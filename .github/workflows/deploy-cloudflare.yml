@@ -1,3 +1,4 @@
+# Diagnostic routing fix deployment trigger 2026-12-20
 name: Deploy ALEX to Cloudflare Free — Metricool port
 
 on:
