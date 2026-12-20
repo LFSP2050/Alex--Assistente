@@ -210,12 +210,27 @@ export default function JarvisPage() {
         }
         const details = executionData.results.map((item: any, index: number) => {
           const payload = item?.result?.payload ?? item?.result ?? {};
-          const detail = typeof payload.reply === "string" ? payload.reply :
-            typeof payload.message === "string" ? payload.message :
-            JSON.stringify(payload);
-          return "Passo " + (index + 1) + " — " + String(item.intent || "agente") + "\\n" + detail;
-        }).join("\\n\\n");
-        const reply = "Execução multiagente concluída (somente leitura):\\n\\n" + details;
+          let detail = "";
+          if (item.intent === "calendar") {
+            const events = Array.isArray(payload.events) ? payload.events : [];
+            detail = events.length
+              ? events.map((event: any) => "• " + String(event.title || "(Sem título)") + (event.start ? " — " + new Date(event.start).toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: event.start.includes("T") ? "short" : undefined }) : "")).join("\n")
+              : "Não existem eventos na agenda no período consultado.";
+          } else if (item.intent === "tasks") {
+            const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+            detail = tasks.length
+              ? tasks.map((task: any) => "• " + String(task.content || "(Sem título)") + (task.due ? " — prazo: " + String(task.due) : "") + (task.priority ? " — prioridade " + String(5 - Number(task.priority)) : "")).join("\n")
+              : "Não existem tarefas pendentes no Todoist.";
+          } else if (typeof payload.reply === "string") {
+            detail = payload.reply;
+          } else if (typeof payload.message === "string") {
+            detail = payload.message;
+          } else {
+            detail = "Consulta concluída; não foram devolvidos dados para apresentar.";
+          }
+          return "Passo " + (index + 1) + " — " + String(item.intent || "agente") + "\n" + detail;
+        }).join("\n\n");
+        const reply = "Execução multiagente concluída (somente leitura):\n\n" + details;
         pendingIdempotency.current = null;
         setMessages([...next, { role: "assistant", content: reply, agent: "ALEX Multi-Agent" }]);
         speak(reply);
