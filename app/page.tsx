@@ -317,6 +317,20 @@ export default function Home(){
         await loadTodoist();
         return;
       }
+      // Integration diagnostics use the dedicated read-only chat handler.
+      // Do not send a multi-provider diagnostic through the sequential orchestrator:
+      // one disconnected provider must not prevent the remaining checks from running.
+      const normalizedDiagnostic=text.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+      const isIntegrationDiagnostic=/\\b(diagnostico|verifica.*ligac|testa.*ligac)\\b/.test(normalizedDiagnostic)
+        && /calendar|agenda|todoist|tarefas|metricool/.test(normalizedDiagnostic);
+      if(isIntegrationDiagnostic){
+        const diagnosticResponse=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
+        const diagnosticData=await diagnosticResponse.json().catch(()=>({}));
+        if(!diagnosticResponse.ok)throw new Error(diagnosticData.error||"Não foi possível executar o diagnóstico das integrações.");
+        if(typeof diagnosticData.reply!=="string")throw new Error("O diagnóstico não devolveu um resultado válido.");
+        setMessages([...next,{role:"assistant",content:diagnosticData.reply}]);
+        return;
+      }
       const plan=createExecutionPlan(text);
       let planSummary="";
       try{
