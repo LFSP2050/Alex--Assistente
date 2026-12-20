@@ -232,6 +232,15 @@ jobs:
           })().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
 
+      - name: Capture short Alexa diagnostic window
+        shell: bash
+        run: |
+          set +e
+          echo "Alexa diagnostic window open for 240 seconds. Trigger one test from the Alexa Developer Console now."
+          timeout 240s npx wrangler tail alex-assistente-metricool --format pretty
+          STATUS=$?
+          if [ "$STATUS" -eq 124 ]; then echo "Diagnostic window closed after 240 seconds."; elif [ "$STATUS" -ne 0 ]; then echo "Cloudflare tail unavailable (exit $STATUS); deployment remains successful."; fi
+
       - name: Deployment summary
         run: |
           {
