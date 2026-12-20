@@ -14,6 +14,7 @@ on:
       - fix/google-preview-oauth-host
       - fix/metricool-reconnect-error-state
       - fix/calendar-format-and-cache-diagnostics
+      - fix/calendar-all-day-timezone-tests
       - security/hardening-api-boundaries
       - security/enable-banking-owner-bound
       - security/csp-report-only-hardening
