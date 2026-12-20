@@ -22,6 +22,7 @@ export function classifyIntent(text: string): OrchestratorIntent {
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
+  if (/\b(casa inteligente|home assistant|dispositivos da casa|estado da casa|luzes da casa)\b/.test(value)) return "home";
   if (/\b(metricool|redes sociais|publicacoes agendadas|posts agendados|planeador de redes)\b/.test(value)) return "metricool";
   if (/\b(gestor de negocio|meu negocio|produtos digitais|rascunhos de produto|plano do negocio|estado do negocio)\b/.test(value)) return "business";
   if (/\b(minha memoria|memoria de aprendizagem|aprendizagens guardadas|o que aprendeste|o que guardaste sobre mim)\b/.test(value)) return "learning";
