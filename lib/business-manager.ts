@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { seal, unseal } from "@/lib/google-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { defaultBusinessSettings, validateBusinessSettings } from "./business-manager-core.ts";
 
 export type BusinessProductDraft = {
   id: string;
@@ -11,7 +12,8 @@ export type BusinessProductDraft = {
 };
 
 export type BusinessManagerState = {
-  version: 1;
+  version: 2;
+  settings: ReturnType<typeof defaultBusinessSettings>;
   idea: string;
   plan: string;
   planUpdatedAt: string | null;
@@ -30,7 +32,8 @@ function recordKey(owner: string) {
 
 export function emptyBusinessState(): BusinessManagerState {
   return {
-    version: 1,
+    version: 2,
+    settings: defaultBusinessSettings(),
     idea: "Criar um guia digital prático para ajudar a organizar a casa em 30 minutos, com checklists e planos simples.",
     plan: "",
     planUpdatedAt: null,
@@ -39,10 +42,28 @@ export function emptyBusinessState(): BusinessManagerState {
   };
 }
 
+function isLegacyBusinessState(value: unknown): value is {
+  version: 1; idea: string; plan: string; planUpdatedAt: string | null;
+  products: BusinessProductDraft[]; updatedAt: string;
+} {
+  if (!value || typeof value !== "object") return false;
+  const item = value as any;
+  return item.version === 1 && typeof item.idea === "string" &&
+    typeof item.plan === "string" &&
+    (item.planUpdatedAt === null || typeof item.planUpdatedAt === "string") &&
+    Array.isArray(item.products) && item.products.length <= 100 &&
+    item.products.every((product: any) => product && typeof product.id === "string" &&
+      typeof product.title === "string" && typeof product.description === "string" &&
+      (product.status === "draft" || product.status === "review") &&
+      typeof product.createdAt === "string") &&
+    typeof item.updatedAt === "string";
+}
+
 function isBusinessState(value: unknown): value is BusinessManagerState {
   if (!value || typeof value !== "object") return false;
   const item = value as BusinessManagerState;
-  return item.version === 1 &&
+  try { validateBusinessSettings(item.settings); } catch { return false; }
+  return item.version === 2 &&
     typeof item.idea === "string" &&
     typeof item.plan === "string" &&
     (item.planUpdatedAt === null || typeof item.planUpdatedAt === "string") &&
@@ -64,9 +85,20 @@ export async function readBusinessState(owner: string): Promise<BusinessManagerS
   try { envelope = JSON.parse(record.value) as { sealed?: unknown }; }
   catch { throw new Error("O registo privado do negócio está inválido; não foi alterado."); }
   if (typeof envelope.sealed !== "string") throw new Error("O registo privado do negócio não está cifrado corretamente.");
-  const state = unseal<BusinessManagerState>(envelope.sealed);
-  if (!isBusinessState(state)) throw new Error("Os dados guardados do negócio não passaram a validação.");
-  return state;
+  const stored = unseal<unknown>(envelope.sealed);
+  if (isBusinessState(stored)) return stored;
+  if (isLegacyBusinessState(stored)) {
+    return {
+      version: 2,
+      settings: defaultBusinessSettings(),
+      idea: stored.idea,
+      plan: stored.plan,
+      planUpdatedAt: stored.planUpdatedAt,
+      products: stored.products,
+      updatedAt: stored.updatedAt,
+    };
+  }
+  throw new Error("Os dados guardados do negócio não passaram a validação.");
 }
 
 export async function saveBusinessState(owner: string, state: BusinessManagerState): Promise<BusinessManagerState> {
@@ -77,7 +109,8 @@ export async function saveBusinessState(owner: string, state: BusinessManagerSta
   await store.write(recordKey(owner), JSON.stringify({ sealed: seal(next) }));
   const verified = await readBusinessState(owner);
   if (verified.updatedAt !== next.updatedAt || verified.idea !== next.idea || verified.plan !== next.plan ||
-      verified.products.length !== next.products.length) {
+      verified.products.length !== next.products.length || verified.settings.autonomyMode !== "full" ||
+      verified.settings.capitalMode !== "revenue") {
     throw new Error("A gravação do negócio não pôde ser verificada.");
   }
   return verified;
