@@ -8,7 +8,7 @@ import {
 
 test("the capability registry contains only explicit read-only operations", () => {
   assert.deepEqual(Object.keys(READ_ONLY_CAPABILITIES).sort(), [
-    "agents.list", "business.read", "calendar.read", "help.show", "learning.read", "metricool.read", "model.chat", "research.search", "system.status", "todoist.read",
+    "agents.list", "business.read", "calendar.read", "help.show", "home.read", "learning.read", "metricool.read", "model.chat", "research.search", "system.status", "todoist.read",
   ]);
   for (const manifest of Object.values(READ_ONLY_CAPABILITIES)) {
     assert.equal(manifest.access, "read_only");
@@ -78,6 +78,7 @@ test("every registered read-only capability can dispatch only through its matchi
     ["agents.list", {}],
     ["system.status", {}],
     ["help.show", {}],
+    ["home.read", {}],
   ];
   for (const [capabilityId, input] of cases) {
     let called = false;
