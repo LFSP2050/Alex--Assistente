@@ -101,3 +101,16 @@ test("invalid inputs and malformed row versions fail closed", async () => {
   await assert.rejects(store.write("key", "x".repeat(1_000_001)));
   await assert.rejects(store.listPrefix("x", 1001));
 });
+
+test("prefix listing paginates beyond the maximum page size without skipping records", async () => {
+  const store = createD1PrivateStore(memoryD1());
+  for (let i = 0; i < 1005; i++) {
+    await store.write("queue/owner/" + String(i).padStart(4, "0"), String(i));
+  }
+  const first = await store.listPrefix("queue/owner/", 1000);
+  const second = await store.listPrefix("queue/owner/", 1000, first.at(-1).key);
+  assert.equal(first.length, 1000);
+  assert.equal(second.length, 5);
+  assert.equal(first[0].value, "0");
+  assert.equal(second.at(-1).value, "1004");
+});
