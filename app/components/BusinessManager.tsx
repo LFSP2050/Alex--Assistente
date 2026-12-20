@@ -3,7 +3,16 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type ProductDraft = { id: string; title: string; description: string; status: "draft" | "review"; createdAt: string };
-type BusinessState = { version: 1; idea: string; plan: string; planUpdatedAt: string | null; products: ProductDraft[]; updatedAt: string };
+type BusinessSettings = {
+  autonomyMode: "full";
+  capitalMode: "revenue";
+  initialCapitalCents: 0;
+  reinvestmentSource: "realized_net_profit_only";
+  externalSpendApproval: "required";
+  publishingApproval: "required";
+  legalCommitmentApproval: "required";
+};
+type BusinessState = { version: 2; settings: BusinessSettings; idea: string; plan: string; planUpdatedAt: string | null; products: ProductDraft[]; updatedAt: string };
 
 export default function BusinessManager() {
   const [state, setState] = useState<BusinessState | null>(null);
@@ -83,9 +92,19 @@ export default function BusinessManager() {
           <div className="eyebrow">ALEX BUSINESS MANAGER / FASE 1</div>
           <h1>Um negócio digital, gerido pelo ALEX.</h1>
           <p>Planeamento, criação de produtos e controlo da operação. Começar sem stock, sem anúncios pagos e sem subscrições.</p>
-          <div className="business-safety">Nenhum produto é publicado, nenhuma despesa é autorizada e nenhum cliente é contactado sem aprovação.</div>
+          <div className="business-safety">Autonomia FULL para trabalho interno. Capital inicial 0 €. O ALEX só pode reinvestir lucro líquido efetivamente recebido; despesas externas, publicações e compromissos legais continuam protegidos por aprovação.</div>
         </div>
         <div className="hero-orbit"><span>€</span><i/><b/></div>
+      </section>
+
+      <section className="business-section">
+        <div className="business-heading"><div><div className="eyebrow">00 / POLÍTICA ATIVA</div><h2>Autonomia e capital</h2></div><span className="connected">CONFIGURADO</span></div>
+        <div className="business-grid">
+          <article className="card"><b>FULL</b><h3>Autonomia operacional</h3><p>O ALEX pode pesquisar, planear, criar rascunhos, analisar e otimizar tarefas internas sem pedir aprovação a cada passo.</p></article>
+          <article className="card"><b>REVENUE</b><h3>Capital gerado</h3><p>Capital inicial: 0 €. Só receitas efetivamente recebidas, depois de custos, reembolsos e reservas, podem financiar reinvestimento.</p></article>
+          <article className="card"><b>GUARDRAILS</b><h3>Limites externos</h3><p>Compras, subscrições, pagamentos, publicações públicas e compromissos legais exigem autorização específica.</p></article>
+        </div>
+        <p className="footnote">Estas definições ficam associadas ao registo privado cifrado do negócio. A migração dos registos antigos preserva a ideia, o plano e os produtos existentes.</p>
       </section>
 
       <section className="business-grid">
@@ -128,10 +147,11 @@ export default function BusinessManager() {
           <li>Pesquisar e analisar informação pública quando a pesquisa gratuita estiver disponível.</li>
           <li>Preparar ideias, textos, produtos, páginas e conteúdos em rascunho.</li>
           <li>Organizar tarefas internas e acompanhar métricas que estejam ligadas.</li>
+          <li>Calcular capital de reinvestimento apenas a partir de dinheiro recebido e após reservas.</li>
         </ul>
         <h3>O que exige aprovação</h3>
         <ul>
-          <li>Compras, subscrições, publicidade paga ou qualquer despesa.</li>
+          <li>Compras, subscrições, publicidade paga ou qualquer despesa externa.</li>
           <li>Publicar produtos, anúncios ou conteúdos em contas públicas.</li>
           <li>Receber pagamentos, alterar contas bancárias ou assumir compromissos legais/fiscais.</li>
         </ul>
