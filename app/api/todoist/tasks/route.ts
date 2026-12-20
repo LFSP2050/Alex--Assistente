@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
@@ -7,8 +8,10 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "todoist-task-read", 30, 60_000); if (limited) return limited;
+  const google = await getGoogleSessionOrPersistent(request);
+  if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
   const session = await getTodoistSessionOrPersistent(request);
-  if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+  if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
   try {
     const result = await todoistRequest(session, "/tasks?limit=100");
     const response = NextResponse.json({ tasks: Array.isArray(result.data) ? result.data : result.data?.results || [] }, { headers: { "Cache-Control": "no-store" } });
