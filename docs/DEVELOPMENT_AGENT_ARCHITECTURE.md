@@ -49,3 +49,12 @@ Permitir que o utilizador desenvolva e mantenha o ALEX dentro do próprio ALEX: 
 ## Definition of Done
 
 O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste real iniciado pela interface ALEX, planear um pedido, chamar ferramentas, inspecionar código, criar alteração isolada, executar testes num runner, corrigir uma falha, repetir testes, persistir e retomar a tarefa, produzir PR/preview e apresentar logs e resultados verdadeiros — sem depender desta sessão.
+
+
+## Atualização de implementação — 20/12/2026
+
+- Implementado `lib/development-agent-cloudflare.ts`: adapter para `@cf/zai-org/glm-4.7-flash`, com tools no formato Function Calling, serialização das mensagens assistant/tool e parsing estrito dos argumentos. O modelo configurado tem suporte documentado a function calling; a integração ainda precisa de teste live no Worker.
+- Implementado `lib/development-task-store.ts`: D1 com estado cifrado AES-256-GCM, chave HKDF-SHA-256 derivada por utilizador a partir de `AUTH_SECRET`, AAD ligada ao owner/task, CAS e expiração configurável (30 dias por omissão).
+- Migração `0004_create_alex_development_tasks.sql` cria tabela owner-scoped e índice de expiração.
+- Testes dedicados adicionados para o adapter e store. Os resultados CI do head mais recente ainda estão pendentes; não declarar os testes aprovados até os workflows terminarem.
+- Estes componentes ainda não estão ligados à rota autenticada nem à interface. Não há runner de terminal/testes, ferramentas GitHub executáveis ou teste end-to-end live.
