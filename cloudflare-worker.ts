@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 import { enforceDistributedRateLimit } from "./lib/api-security.ts";
+import { readEmergencyState } from "./lib/emergency-state.ts";
+import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -61,6 +63,39 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   }
 }
 
+async function handleEmergencyPage(request: Request) {
+  let session = null;
+  try { session = await getGoogleSessionOrPersistent(new NextRequest(request.clone())); } catch { session = null; }
+  if (!session) {
+    return new Response("Acesso reservado ao criador autenticado. Inicia sessão na aplicação e abre novamente /emergency.", {
+      status: 401,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+  const html = `<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ALEX — Emergência</title>
+  <body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:0 18px;background:#111;color:#eee">
+  <h1>Controlo de emergência ALEX</h1><p>Área reservada ao criador autenticado. A suspensão bloqueia pedidos, agentes e tarefas agendadas.</p>
+  <p id="state">A verificar estado…</p><label for="reason">Motivo (opcional)</label><br><input id="reason" maxlength="240" style="width:100%;padding:10px;margin:8px 0;background:#222;color:#fff;border:1px solid #555">
+  <p><button id="stop" style="padding:12px">Suspender ALEX</button> <button id="resume" style="padding:12px">Reativar ALEX</button></p><pre id="result" style="white-space:pre-wrap"></pre>
+  <script>
+  const state=document.getElementById("state"),result=document.getElementById("result"),reason=document.getElementById("reason");
+  async function refresh(){try{const r=await fetch("/api/emergency/status",{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Falha");state.textContent="Estado: "+d.status+" · integridade: "+d.stateIntegrity;document.getElementById("stop").disabled=d.status==="suspended";document.getElementById("resume").disabled=d.status!=="suspended";}catch(e){state.textContent="Estado indisponível: "+e.message;}}
+  async function act(path,confirmText){if(!window.confirm(confirmText))return;result.textContent="A executar…";try{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({confirm:path.endsWith("/stop")?"STOP_ALEX":"REACTIVATE_ALEX",reason:reason.value})});const d=await r.json();if(!r.ok)throw Error(d.error||"Falha");result.textContent="Resultado: "+JSON.stringify(d);await refresh();}catch(e){result.textContent=e.message;}}
+  document.getElementById("stop").addEventListener("click",()=>act("/api/emergency/stop","Confirmas a suspensão imediata do ALEX e dos agentes?"));
+  document.getElementById("resume").addEventListener("click",()=>act("/api/emergency/reactivate","Confirmas a reativação do ALEX?"));
+  refresh();
+  </script></body></html>`;
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+}
+
 function configureRuntime(env: WorkerEnv) {
   if (!env.ALEX_DB) throw new Error("ALEX_DB binding is required; refusing to serve requests without persistent storage.");
   configureD1PrivateStore(env.ALEX_DB);
@@ -86,9 +121,29 @@ export default {
 
     try {
       configureRuntime(env);
-      const response = route === "/api/*" && pathname === "/api/browser/read"
-        ? await handleBrowserRead(request, env)
-        : await handler.fetch(request, env, ctx);
+      // The emergency controller is the only route family allowed while suspended.
+      // Missing or unreadable state fails closed before OpenNext can dispatch any agent.
+      const emergencyControl = pathname.startsWith("/api/emergency/") || pathname === "/emergency" || pathname === "/api/auth/google" || pathname === "/api/auth/callback/google";
+      if (!emergencyControl) {
+        let emergency;
+        try {
+          emergency = await readEmergencyState();
+        } catch {
+          return NextResponse.json({ error: "ALEX bloqueado: não foi possível verificar o estado de emergência." }, {
+            status: 503, headers: { "Cache-Control": "no-store" },
+          });
+        }
+        if (emergency.status === "suspended") {
+          return NextResponse.json({ error: "ALEX está suspenso pelo controlo de emergência do criador.", status: "suspended" }, {
+            status: 503, headers: { "Cache-Control": "no-store" },
+          });
+        }
+      }
+      const response = pathname === "/emergency" && request.method === "GET"
+        ? await handleEmergencyPage(request)
+        : route === "/api/*" && pathname === "/api/browser/read"
+          ? await handleBrowserRead(request, env)
+          : await handler.fetch(request, env, ctx);
       console.info("[worker] request_complete", JSON.stringify({
         requestId, method: request.method, route, status: response.status, durationMs: Date.now() - startedAt,
       }));
@@ -105,6 +160,16 @@ export default {
 
   async scheduled(controller: any, env: WorkerEnv) {
     configureRuntime(env);
+    try {
+      const emergency = await readEmergencyState();
+      if (emergency.status === "suspended") {
+        console.warn("ALEX cron skipped: emergency suspension is active.");
+        return;
+      }
+    } catch {
+      console.error("ALEX cron skipped: emergency state unavailable; failing closed.");
+      return;
+    }
     if (!env.CRON_SECRET) {
       console.error("ALEX cron skipped: CRON_SECRET is not configured.");
       return;

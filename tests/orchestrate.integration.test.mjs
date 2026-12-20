@@ -9,6 +9,7 @@ const ownerEmail = "alex-owner@example.test";
 const port = 3100 + (process.pid % 1000);
 const baseUrl = `http://localhost:${port}`;
 let server;
+let serverOutput = "";
 
 process.env.AUTH_SECRET = secret;
 process.env.ALEX_ALLOWED_GOOGLE_EMAIL = ownerEmail;
@@ -99,12 +100,17 @@ before(async () => {
       GOOGLE_CLIENT_ID: "",
       GOOGLE_CLIENT_SECRET: "",
     },
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  const captureServerOutput = (chunk) => {
+    serverOutput = (serverOutput + chunk.toString()).slice(-12_000);
+  };
+  server.stdout?.on("data", captureServerOutput);
+  server.stderr?.on("data", captureServerOutput);
 
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error("Next.js server exited before becoming ready.");
+    if (server.exitCode !== null) throw new Error("Next.js server exited before becoming ready (exit " + server.exitCode + "). Output: " + serverOutput.replace(/(AUTH_SECRET|GOOGLE_CLIENT_SECRET|GEMINI_API_KEY|FIRECRAWL_API_KEY)=\\S+/g, "$1=[redacted]"));
     try {
       await fetch(baseUrl, { signal: AbortSignal.timeout(1000) });
       ready = true;
