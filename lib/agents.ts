@@ -164,13 +164,14 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "home-assistant",
     name: "Home Assistant",
-    description: "Automação e controlo da casa inteligente.",
+    description: "Consulta de estados e controlo limitado de dispositivos domésticos.",
     category: "home",
-    implementation: "planned",
-    connection: "none",
-    capabilities: ["consultar dispositivos", "controlar dispositivos", "automatizações"],
-    permissions: "not_enabled",
-    notes: "Sem servidor ou equipamentos configurados no ALEX."
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["consultar entidades", "controlar luzes e interruptores", "controlar estores", "ativar cenas e scripts"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/home",
+    notes: "Integração implementada com token de acesso longo guardado como secret e endpoint HTTPS público (Home Assistant Cloud ou Cloudflare Tunnel). A leitura exige sessão do proprietário; cada ação permitida exige confirmação única. Requer HOME_ASSISTANT_URL e HOME_ASSISTANT_TOKEN no Cloudflare."
   }
 ];
 
