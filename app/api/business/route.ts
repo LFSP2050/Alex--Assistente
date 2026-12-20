@@ -12,8 +12,10 @@ export const dynamic = "force-dynamic";
 
 async function ownerFor(request: NextRequest) {
   const google = await getGoogleSessionOrPersistent(request);
+  if (!google) return null;
   const todoist = await getTodoistSessionOrPersistent(request);
-  return google?.email || todoist?.owner_email || null;
+  if (todoist && todoist.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return null;
+  return google.email;
 }
 
 export async function GET(request: NextRequest) {
