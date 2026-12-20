@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSession, getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { createOrLoadExecutionJob, saveExecutionJob } from "@/lib/orchestrator-executor-store";
-import { runReadOnlyExecution, type ExecutionJob } from "@/lib/orchestrator-executor";
+import { recoverInterruptedExecutionJob, runReadOnlyExecution, type ExecutionJob } from "@/lib/orchestrator-executor";
 import { POST as dispatchCommand } from "@/app/api/commands/route";
 
 export const runtime = "nodejs";
@@ -77,14 +77,31 @@ export async function POST(request: NextRequest) {
   let job: ExecutionJob = stored.job;
   let version = stored.version;
   if (!stored.created) {
-    return NextResponse.json({
-      status: job.status,
-      executed: false,
-      replay: true,
-      job: { id: job.id, status: job.status, steps: job.steps },
-      results: job.results ?? [],
-      message: "Esta chave já foi utilizada. O trabalho não será repetido automaticamente.",
-    }, { headers: { "Cache-Control": "no-store" } });
+    let recovered: ExecutionJob | null;
+    try {
+      recovered = recoverInterruptedExecutionJob(job);
+      if (!recovered) {
+        return NextResponse.json({
+          status: job.status,
+          executed: false,
+          replay: true,
+          job: { id: job.id, status: job.status, steps: job.steps },
+          results: job.results ?? [],
+          message: job.status === "running"
+            ? "A tarefa ainda tem uma execução ativa. Aguarda a expiração do período de segurança antes de tentar recuperar."
+            : "Esta chave já foi utilizada. O trabalho não será repetido automaticamente.",
+        }, { headers: { "Cache-Control": "no-store" } });
+      }
+      if (recovered !== job) {
+        const saved = await saveExecutionJob(db, recovered, version);
+        job = saved.job;
+        version = saved.version;
+      } else {
+        job = recovered;
+      }
+    } catch {
+      return responseError("Não foi possível recuperar a tarefa com segurança. O estado foi preservado para inspeção.", 409);
+    }
   }
 
 
