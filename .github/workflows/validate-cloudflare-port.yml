@@ -166,7 +166,40 @@ jobs:
           if (otherResponse.status !== 401) {
             throw new Error("Learning memory rejected a different browser owner incorrectly: HTTP " + otherResponse.status);
           }
-          console.log("Local D1 learning memory write/read, confirmed-record filtering, central dispatcher and owner isolation passed; synthetic content was not logged.");
+          const emergencyStatus = await request("/api/emergency/status", owner);
+          const activeState = await emergencyStatus.json().catch(() => ({}));
+          if (!emergencyStatus.ok || activeState.status !== "active" || activeState.stateIntegrity !== "valid") {
+            throw new Error("Emergency control did not start in a verified active state.");
+          }
+          const stopResponse = await request("/api/emergency/stop", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ confirm: "STOP_ALEX", reason: "CI lifecycle test" })
+          });
+          const stopped = await stopResponse.json().catch(() => ({}));
+          if (!stopResponse.ok || stopped.status !== "suspended") {
+            throw new Error("Authenticated emergency stop failed: HTTP " + stopResponse.status);
+          }
+          const blockedResponse = await fetch(base + "/api/agents", { signal: AbortSignal.timeout(10000) });
+          const blocked = await blockedResponse.json().catch(() => ({}));
+          if (blockedResponse.status !== 503 || blocked.status !== "suspended") {
+            throw new Error("Emergency stop did not block the central Worker edge.");
+          }
+          const resumeResponse = await request("/api/emergency/reactivate", owner, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ confirm: "REACTIVATE_ALEX", reason: "CI lifecycle test recovery" })
+          });
+          const resumed = await resumeResponse.json().catch(() => ({}));
+          if (!resumeResponse.ok || resumed.status !== "active") {
+            throw new Error("Authenticated emergency recovery failed: HTTP " + resumeResponse.status);
+          }
+          const finalStateResponse = await request("/api/emergency/status", owner);
+          const finalState = await finalStateResponse.json().catch(() => ({}));
+          if (!finalStateResponse.ok || finalState.status !== "active" || finalState.stateIntegrity !== "valid") {
+            throw new Error("Emergency state did not return to a verified active state.");
+          }
+          console.log("Local D1 learning memory, owner isolation, emergency suspend, edge-wide block and authenticated recovery passed; synthetic content was not logged.");
           NODE
           curl --silent --show-error --fail http://127.0.0.1:8787/api/oauth/metricool/client-metadata -o /tmp/alex-metricool-metadata.json
           curl --silent --show-error --fail http://127.0.0.1:8787/api/push/key -o /tmp/alex-push-key.json
