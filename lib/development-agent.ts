@@ -7,6 +7,8 @@ export type DevelopmentMessage =
 export type DevelopmentTool = {
   name: string;
   access: DevelopmentAccess;
+  description: string;
+  inputSchema: Record<string, unknown>;
   validate(input: unknown): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };
   execute(input: Record<string, unknown>, context: { ownerId: string; taskId: string; signal: AbortSignal }): Promise<unknown>;
 };
@@ -91,6 +93,8 @@ export async function runDevelopmentAgent(args: {
   const byName = new Map<string, DevelopmentTool>();
   for (const tool of args.tools) {
     if (!TOOL_NAME.test(tool.name) || byName.has(tool.name) || !["read", "isolated_write", "protected"].includes(tool.access) ||
+        typeof tool.description !== "string" || !tool.description.trim() || tool.description.length > 500 ||
+        !tool.inputSchema || typeof tool.inputSchema !== "object" || Array.isArray(tool.inputSchema) ||
         typeof tool.validate !== "function" || typeof tool.execute !== "function") {
       throw new Error("Invalid or duplicate development tool registration.");
     }
@@ -124,8 +128,8 @@ export async function runDevelopmentAgent(args: {
   };
   const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
   const toolSpecs = [...byName.values()].filter(tool => tool.access !== "protected").map(tool => ({
-    name: tool.name, description: "Registered ALEX server capability (" + tool.access + ").",
-    inputSchema: { type: "object", additionalProperties: false }
+    name: tool.name, description: tool.description,
+    inputSchema: tool.inputSchema
   }));
   try {
     for (let step = state.step; step < maxSteps; step++) {
@@ -155,9 +159,10 @@ export async function runDevelopmentAgent(args: {
           continue;
         }
         if (tool.access === "protected") {
-          state = { ...state, status: "needs_approval", pendingApproval: { tool: call.name, input: validation.value, reason: "This capability is protected and cannot run autonomously." } };
+          const approvalReason = "This capability is protected and cannot run autonomously.";
+          state = { ...state, status: "needs_approval", pendingApproval: { tool: call.name, input: validation.value, reason: approvalReason } };
           await persist(state);
-          args.onEvent?.({ type: "approval.required", taskId: args.taskId, tool: call.name, reason: state.pendingApproval.reason });
+          args.onEvent?.({ type: "approval.required", taskId: args.taskId, tool: call.name, reason: approvalReason });
           return state;
         }
         args.onEvent?.({ type: "tool.started", taskId: args.taskId, tool: call.name });
