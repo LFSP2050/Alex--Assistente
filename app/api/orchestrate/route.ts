@@ -250,9 +250,18 @@ export async function POST(request: NextRequest): Promise<Response> {
             "metricool.read": async (_input, context) => {
               const google = googleSessionForOwner;
               if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
-              const session = await getMetricoolMcpSession(google.sub);
+              let session;
+              try { session = await getMetricoolMcpSession(google.sub); }
+              catch {
+                return NextResponse.json({ connected: false, error: "Não foi possível validar a sessão Metricool no armazenamento privado." }, { status: 503 });
+              }
               if (!session) return NextResponse.json({ connected: false, error: "Liga primeiro a conta Metricool ao ALEX." }, { status: 401 });
-              const { result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
+              let brandsResult;
+              try {
+                ({ result: brandsResult } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]));
+              } catch {
+                return NextResponse.json({ connected: false, error: "Não foi possível consultar as marcas Metricool." }, { status: 502 });
+              }
               const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
               const selected = selectMetricoolProfile(brands);
               if (!selected) return NextResponse.json({ connected: true, brand: null, brands: [], policy: "read_only" });
@@ -276,9 +285,14 @@ export async function POST(request: NextRequest): Promise<Response> {
               const now = new Date();
               const from = now.toISOString();
               const to = new Date(now.getTime() + 30 * 86400000).toISOString();
-              const { result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
-                brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
-              });
+              let postsResult;
+              try {
+                ({ result: postsResult } = await callMetricoolToolByAliases(google.sub, ["get_scheduled_posts", "getScheduledPosts"], {
+                  brandId, blogId: brandId, from, fromDate: from, to, toDate: to, timezone: "Europe/Lisbon", extendedRange: false,
+                }));
+              } catch {
+                return NextResponse.json({ error: "Não foi possível consultar as publicações agendadas no Metricool." }, { status: 502 });
+              }
               return NextResponse.json({
                 reply: "Publicações agendadas consultadas no Metricool.",
                 connected: true, brand, posts: extractMetricoolToolContent(postsResult),
@@ -289,7 +303,9 @@ export async function POST(request: NextRequest): Promise<Response> {
             "business.read": async () => {
               const owner = googleSessionForOwner?.email;
               if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
-              const state = await readBusinessState(owner);
+              let state;
+              try { state = await readBusinessState(owner); }
+              catch { return NextResponse.json({ error: "O armazenamento do gestor de negócio está indisponível." }, { status: 503 }); }
               return NextResponse.json({
                 reply: "Estado do gestor de negócio consultado.",
                 business: {
@@ -303,7 +319,9 @@ export async function POST(request: NextRequest): Promise<Response> {
             "learning.read": async () => {
               const owner = googleSessionForOwner?.sub;
               if (!owner) return NextResponse.json({ error: "Liga primeiro uma conta Google autorizada ao ALEX." }, { status: 401 });
-              const memories = await listLearningMemories(owner, 50);
+              let memories;
+              try { memories = await listLearningMemories(owner, 50); }
+              catch { return NextResponse.json({ error: "O armazenamento de aprendizagem está indisponível." }, { status: 503 }); }
               return NextResponse.json({
                 reply: memories.length ? "Memórias de aprendizagem consultadas: " + memories.length : "Ainda não existem memórias de aprendizagem guardadas.",
                 memories, count: memories.length, agent: "ALEX Core", intent, policy: plan.policy, capability: plan.capability,
