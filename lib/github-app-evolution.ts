@@ -258,10 +258,54 @@ export async function getEvolutionPullRequestValidation(branch: string, baseBran
     }
     return item;
   }));
+  // Actions job summaries provide actionable failure context without exposing
+  // raw runner logs or requiring the model to infer failures from a green check.
+  let actions: { state: "available" | "permission_missing" | "not_found"; runs: Array<Record<string, unknown>> } = {
+    state: "not_found", runs: []
+  };
+  try {
+    const runData = await github("/repos/" + REPOSITORY + "/actions/runs?head_sha=" +
+      encodeURIComponent(pullRequest.headSha) + "&per_page=10");
+    const matchingRuns = (Array.isArray(runData?.workflow_runs) ? runData.workflow_runs : [])
+      .filter((run: any) => Array.isArray(run.pull_requests) &&
+        run.pull_requests.some((item: any) => item?.number === pullRequest.number))
+      .slice(0, 5);
+    actions.runs = await Promise.all(matchingRuns.map(async (run: any) => {
+      const summary: Record<string, unknown> = {
+        id: Number.isSafeInteger(run.id) ? run.id : null,
+        name: typeof run.name === "string" ? run.name.slice(0, 120) : null,
+        event: typeof run.event === "string" ? run.event : null,
+        status: typeof run.status === "string" ? run.status : "unknown",
+        conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+        headSha: typeof run.head_sha === "string" ? run.head_sha : null,
+        url: typeof run.html_url === "string" ? run.html_url : null,
+        jobs: [] as Array<Record<string, unknown>>,
+      };
+      if (!Number.isSafeInteger(run.id) || run.id <= 0) return summary;
+      const jobData = await github("/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=50");
+      summary.jobs = (Array.isArray(jobData?.jobs) ? jobData.jobs : []).slice(0, 20).map((job: any) => ({
+        name: typeof job.name === "string" ? job.name.slice(0, 120) : "unknown",
+        status: typeof job.status === "string" ? job.status : "unknown",
+        conclusion: typeof job.conclusion === "string" ? job.conclusion : null,
+        url: typeof job.html_url === "string" ? job.html_url : null,
+        steps: (Array.isArray(job.steps) ? job.steps : []).slice(0, 40).map((step: any) => ({
+          name: typeof step.name === "string" ? step.name.slice(0, 120) : "unknown",
+          status: typeof step.status === "string" ? step.status : "unknown",
+          conclusion: typeof step.conclusion === "string" ? step.conclusion : null,
+        })),
+      }));
+      return summary;
+    }));
+    actions.state = "available";
+  } catch (error) {
+    actions.state = error instanceof Error && error.message.startsWith("GitHub API 403:")
+      ? "permission_missing" : "not_found";
+  }
   return {
     state: state.state,
     total: state.total,
     pullRequest: { number: pullRequest.number, url: pullRequest.url, headSha: pullRequest.headSha },
     checks,
+    actions,
   };
 }
