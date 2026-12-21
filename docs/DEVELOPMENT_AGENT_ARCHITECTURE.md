@@ -79,3 +79,13 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - A interface foi atualizada para explicar que pode propor alterações via PR Draft. Ainda não existe runner isolado de comandos/testes, leitura de Actions/logs, nem validação live da GitHub App no Worker.
 - Commits desta alteração: `55973ee`, `ee4087a`, `c74254a`, `dc87fad`, `fcf2f73`, `91b67c9` e `d6b59ae`.
 - CI do novo head ainda pendente; não usar a capacidade em produção até CI, revisão de segurança e validação live concluídas.
+
+
+## Iteração e validação das PRs — 21/12/2026
+
+- Corrigido o critério de CI em `evaluateEvolutionCheckRuns`: exige a execução `validate` do workflow Cloudflare e exige sucesso de todas as verificações reportadas. Checks adicionais (por exemplo D1) são respeitados quando acionados pelos seus path filters; checks skipped, neutral, cancelled ou failed nunca contam como sucesso.
+- Corrigida a idempotência da escrita: se a PR Draft da tarefa já existir, novos patches validados são aplicados à mesma branch, permitindo iteração sem abrir PRs duplicadas.
+- Corrigida a codificação de referências Git com branches aninhadas (`alex/evolution/...` e `feature/...`).
+- Adicionada a ferramenta read-only `repo.read_pull_request_checks`, que consulta o estado dos checks da PR isolada da tarefa e recolhe as anotações de falha disponíveis.
+- Head atual no momento da atualização: `8d79d279c56f241f32ac0e5dfad0e790730b6653`. A validação completa do head anterior `aa9d56d` passou (Next build, 256 testes, Worker build, migrações locais e smoke test; run `50700231864`; D1 private store run `50700231816`). O commit `d6b59ea` teve D1 private store success, mas o workflow Cloudflare foi cancelado. Os commits posteriores `d2b989d`, `b7a03b2`, `ab233f3`, `a1840bd`, `e602671` e `8d79d27` ainda não têm CI completo observado; não declarar esta última ronda validada.
+- Próxima validação: executar o workflow Cloudflare no head atual e confirmar o teste de evaluator, a criação/atualização da PR Draft e a leitura dos checks. Ainda falta um runner dedicado para executar testes arbitrários fora dos workflows já existentes; o workflow atual já executa os testes do repositório, mas o agente ainda não tem um terminal efémero próprio nem acesso completo aos logs de cada step.
