@@ -41,8 +41,6 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
   let session;
   try { session = getGoogleSession(new NextRequest(request.clone())); } catch { session = null; }
   if (!session) return NextResponse.json({ error: "Liga primeiro a tua conta Google ao ALEX." }, { status: 401 });
-  if (!env.BROWSER) return NextResponse.json({ error: "Browser Run não está disponível nesta publicação." }, { status: 503 });
-
   const limited = await enforceDistributedRateLimit(new NextRequest(request.clone()), "browser-read", 5, 60_000);
   if (limited) return limited;
 
