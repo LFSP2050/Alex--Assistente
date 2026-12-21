@@ -12,7 +12,12 @@ const encoder = new TextEncoder();
 const MAX_STATE_BYTES = 256_000;
 const DEFAULT_TTL_DAYS = 30;
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {\n  const buffer = new ArrayBuffer(bytes.byteLength);\n  new Uint8Array(buffer).set(bytes);\n  return buffer;\n}\nfunction toBase64(bytes: Uint8Array): string {
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
@@ -67,7 +72,8 @@ export function createD1DevelopmentTaskStore(db: Database, secret: string, optio
     if (!/^[a-zA-Z0-9_-]{16,64}$/.test(taskId) || typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 512) {
       throw new Error("Identidade da tarefa inválida.");
     }
-    const owner = await ownerHash(ownerId);\n    return { taskId, owner, key: await encryptionKey(secret, owner) };
+    const owner = await ownerHash(ownerId);
+    return { taskId, owner, key: await encryptionKey(secret, owner) };
   }
   return {
     async load(taskId, ownerId) {
