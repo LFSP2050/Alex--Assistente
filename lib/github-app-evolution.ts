@@ -196,20 +196,22 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   }
 }
 
-export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
+export function evaluateEvolutionCheckRuns(checks: Array<{ name?: string; status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
   const runs = Array.isArray(checks) ? checks : [];
-  // Require three distinct GitHub check suites, not merely three job runs:
-  // one workflow cannot satisfy the gate by emitting multiple successful jobs.
+  if (!runs.length) return { state: "pending" as const, total: 0 };
   const suiteIds = runs.map((check) => check.check_suite?.id);
   if (suiteIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0)) {
     return { state: "pending" as const, total: runs.length };
   }
-  const uniqueSuites = new Set(suiteIds);
-  if (uniqueSuites.size < 3) return { state: "pending" as const, total: runs.length };
+  // The Cloudflare validation workflow is the required gate for source patches.
+  // D1/private-store and other checks are additionally enforced whenever GitHub
+  // reports them, but are not mandatory when their path filters do not match.
+  if (!runs.some((check) => check.name === "validate")) {
+    return { state: "pending" as const, total: runs.length };
+  }
   if (runs.some((check) => check.status !== "completed")) {
     return { state: "pending" as const, total: runs.length };
   }
-  // Only an explicit success is evidence that a check actually ran and passed.
   // Skipped/neutral/cancelled/timed_out/action_required are never approvals.
   if (runs.some((check) => check.conclusion !== "success")) {
     return { state: "failed" as const, total: runs.length };
