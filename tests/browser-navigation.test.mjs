@@ -13,6 +13,12 @@ test("rejects non-web protocols and credential-bearing URLs", () => {
   assert.equal(isPublicHttpUrl("https://user:pass@example.com"), null);
 });
 
+test("rejects all literal IPv4 and IPv6 destinations", () => {
+  for (const host of ["http://127.0.0.1", "http://8.8.8.8", "http://[2001:4860:4860::8888]", "http://[::ffff:127.0.0.1]"]) {
+    assert.equal(isPublicHttpUrl(host), null, host);
+  }
+});
+
 test("rejects localhost, metadata and private IPv4 destinations", () => {
   for (const host of [
     "http://localhost",
