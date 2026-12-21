@@ -120,3 +120,11 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 ## Leitura de resultados do GitHub Actions — 21/12/2026
 
 A ferramenta `repo.read_pull_request_checks` também consulta, para a PR Draft isolada da tarefa, os workflow runs associados ao SHA exato, os estados dos jobs e os resultados de cada step. O acesso é limitado à própria PR e a um máximo de cinco runs, vinte jobs por run e quarenta steps por job. Se a GitHub App não tiver Actions read, a resposta identifica `permission_missing`; não presume sucesso nem inventa logs. A ferramenta não executa workflows nem lê os logs completos dos jobs; o runner GitHub-hosted continua a executar os comandos e o ALEX recebe os resultados estruturados para decidir a correção.
+
+## Correção de autenticação GitHub — 21/12/2026
+
+- A PR #97 corrige as ferramentas `repo.list_files` e `repo.read_file`: ambas usam agora o helper server-side autenticado pela GitHub App, em vez de chamadas Contents/Git Trees sem Authorization.
+- A leitura continua limitada à branch `cloudflare/metricool-port`, aos diretórios allowlisted e a ficheiros de texto até 48 KB.
+- Validação concluída no commit da PR: build Next.js, testes da aplicação/D1, build do Worker, migrações locais, smoke test do Worker e verificações de segurança/OAuth; runner isolado de build e testes também passou.
+- PR #97 integrada nesta branch isolada. Não altera `main` nem a produção Vercel.
+
