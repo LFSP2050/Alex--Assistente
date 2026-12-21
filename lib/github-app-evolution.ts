@@ -1,4 +1,4 @@
-import { createSign } from "node:crypto";
+import { createPrivateKey, createSign } from "node:crypto";
 import type { PatchFile } from "./autoevolution-executor.ts";
 
 const API = "https://api.github.com";
@@ -13,16 +13,44 @@ function required(name: string) {
   if (!value) throw new Error("GitHub App configuration is incomplete: " + name);
   return value;
 }
+export function parseGitHubAppPrivateKey(value: string) {
+  let pem = value.replace(/^\uFEFF/, "").trim();
+  if ((pem.startsWith('"') && pem.endsWith('"')) || (pem.startsWith("'") && pem.endsWith("'"))) {
+    pem = pem.slice(1, -1).trim();
+  }
+  const slash = String.fromCharCode(92);
+  pem = pem.replaceAll(slash + "r" + slash + "n", "\n").replaceAll(slash + "n", "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  pem = pem.trim();
+
+  // Accept a base64-encoded PEM as well as the normal PEM secret format.
+  if (!pem.includes("-----BEGIN") && /^[A-Za-z0-9+/=\s]+$/.test(pem)) {
+    try {
+      const decoded = Buffer.from(pem.replace(/\s/g, ""), "base64").toString("utf8");
+      if (decoded.includes("-----BEGIN") && decoded.includes("PRIVATE KEY-----")) pem = decoded.trim();
+    } catch {
+      // Keep the original value; createPrivateKey below returns a safe validation error.
+    }
+  }
+
+  if (!/^-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]+-----END (?:RSA )?PRIVATE KEY-----$/.test(pem)) {
+    throw new Error("GitHub App private key is not valid PEM. Check that the complete .pem key, including BEGIN/END lines, is stored in the Cloudflare secret.");
+  }
+  try {
+    return createPrivateKey(pem);
+  } catch {
+    throw new Error("GitHub App private key could not be parsed. Recheck the Cloudflare secret format; the key contents were not logged.");
+  }
+}
 function appJwt() {
   const appId = required("ALEX_GITHUB_APP_ID");
-  const pem = required("ALEX_GITHUB_APP_PRIVATE_KEY").replace(/\\n/g, "\n");
+  const privateKey = parseGitHubAppPrivateKey(required("ALEX_GITHUB_APP_PRIVATE_KEY"));
   const now = Math.floor(Date.now() / 1000);
   const unsigned = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
     b64url(JSON.stringify({ iat: now - 30, exp: now + 540, iss: appId }));
   const signer = createSign("RSA-SHA256");
   signer.update(unsigned);
   signer.end();
-  return unsigned + "." + signer.sign(pem).toString("base64url");
+  return unsigned + "." + signer.sign(privateKey).toString("base64url");
 }
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
