@@ -83,7 +83,7 @@ async function findExistingPullRequest(branch: string, baseBranch = BASE): Promi
 
 async function getBranchRef(branch: string) {
   try {
-    return await github("/repos/" + REPOSITORY + "/git/ref/heads/" + branch);
+    return await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(branch));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("GitHub API 404:")) return null;
     throw error;
@@ -107,8 +107,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   const existingPr = await findExistingPullRequest(branch, baseBranch);
   if (existingPr) return existingPr;
 
-  const encodedBase = baseBranch.split("/").map(encodeURIComponent).join("/");
-  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + encodedBase);
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(baseBranch));
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("ALEX base branch could not be verified.");
