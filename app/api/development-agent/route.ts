@@ -138,7 +138,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = await readBoundedJson(request, 12_000) as { taskId?: unknown; prompt?: unknown };
+    const body = await readBoundedJson(request, 12_000) as { taskId?: unknown; prompt?: unknown; resume?: unknown };
     if (!validateTaskId(body?.taskId) || typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica taskId (16–64 caracteres) e prompt (máximo 8.000 caracteres)." }, { status: 400 });
     }
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
     const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
     const store = createD1DevelopmentTaskStore(env.ALEX_DB, authSecret);
     const existing = await store.load(body.taskId, session.sub);
-    if (existing && existing.state.status !== "running") {
+    if (existing && existing.state.status !== "running" && body.resume !== true) {
       return NextResponse.json({
         taskId: existing.state.taskId,
         status: existing.state.status,

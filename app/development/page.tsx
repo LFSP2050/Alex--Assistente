@@ -39,7 +39,7 @@ export default function DevelopmentAgentPage() {
       const response = await fetch("/api/development-agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: id, prompt: clean }),
+        body: JSON.stringify({ taskId: id, prompt: clean, resume: !newTask }),
         cache: "no-store"
       });
       const data = await response.json() as AgentResponse;
