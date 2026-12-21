@@ -79,8 +79,26 @@ async function fetchPublicHtml(startUrl: URL) {
     }
     const declaredLength = Number(response.headers.get("content-length") || 0);
     if (declaredLength > MAX_HTML_BYTES) throw new Error("A página excedeu o tamanho máximo permitido.");
-    const html = await response.text();
-    if (new TextEncoder().encode(html).byteLength > MAX_HTML_BYTES) throw new Error("A página excedeu o tamanho máximo permitido.");
+    if (!response.body) throw new Error("O site não devolveu conteúdo legível.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let html = "";
+    let receivedBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        receivedBytes += value.byteLength;
+        if (receivedBytes > MAX_HTML_BYTES) {
+          await reader.cancel();
+          throw new Error("A página excedeu o tamanho máximo permitido.");
+        }
+        html += decoder.decode(value, { stream: true });
+      }
+      html += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
     return { html, url: target.toString(), status: response.status };
   }
   throw new Error("Não foi possível concluir a navegação.");
