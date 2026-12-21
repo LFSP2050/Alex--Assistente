@@ -17,14 +17,14 @@ const contracts = [
     handler: "export async function PATCH",
     action: "calendar.update",
     owner: "session.sub",
-    write: "googleCalendarRequest(session, \"/calendars/primary/events/\"",
+    write: 'googleCalendarRequest(session, "/calendars/" + encodeURIComponent(calendarId)',
   },
   {
     path: "../app/api/calendar/[eventId]/route.ts",
     handler: "export async function DELETE",
     action: "calendar.delete",
     owner: "session.sub",
-    write: "googleCalendarRequest(session, \"/calendars/primary/events/\"",
+    write: 'googleCalendarRequest(session, "/calendars/" + encodeURIComponent(calendarId)',
   },
   {
     path: "../app/api/tasks/route.ts",

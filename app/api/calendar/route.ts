@@ -1,12 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSessionOrPersistent, getValidGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import type { GoogleSession } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
 
 function authError() {
   return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
+}
+
+type GooglePage<T> = { items?: T[]; nextPageToken?: string };
+type CalendarListEntry = { id: string; summary?: string; primary?: boolean; selected?: boolean; accessRole?: string };
+type CalendarEvent = { id: string; start?: { dateTime?: string; date?: string }; [key: string]: unknown };
+
+async function readAllPages<T>(
+  session: GoogleSession,
+  path: string,
+): Promise<{ items: T[]; session: typeof session; truncated: boolean }> {
+  const items: T[] = [];
+  let pagePath: string | null = path;
+  let currentSession = session;
+  let pages = 0;
+  while (pagePath && pages < 100) {
+    const result = await googleCalendarRequest(currentSession, pagePath);
+    currentSession = result.session;
+    const page = result.data as GooglePage<T> | null;
+    if (Array.isArray(page?.items)) items.push(...page.items);
+    pagePath = page?.nextPageToken
+      ? path + (path.includes("?") ? "&" : "?") + "pageToken=" + encodeURIComponent(page.nextPageToken)
+      : null;
+    pages += 1;
+  }
+  return { items, session: currentSession, truncated: pagePath !== null };
 }
 
 export async function GET(request: NextRequest) {
@@ -16,9 +42,62 @@ export async function GET(request: NextRequest) {
   try {
     const now = new Date();
     const timeMin = request.nextUrl.searchParams.get("timeMin") || now.toISOString();
-    const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=" + encodeURIComponent(timeMin));
-    const response = NextResponse.json({ events: data?.items || [] }, { headers: { "Cache-Control": "no-store" } });
-    if (valid !== session) setSessionCookie(response, valid);
+
+    // CalendarList is the source of truth for calendars visible to this Google account.
+    // Include every calendar the user has selected in Google Calendar, not only "primary".
+    const calendarList = await readAllPages<CalendarListEntry>(
+      session,
+      "/users/me/calendarList?maxResults=250",
+    );
+    const calendars = calendarList.items.filter(calendar =>
+      typeof calendar.id === "string" &&
+      (calendar.primary === true || calendar.selected !== false)
+    );
+
+    const events: Array<CalendarEvent & { calendarId: string; calendarSummary: string }> = [];
+    let currentSession = calendarList.session;
+    let truncated = calendarList.truncated;
+
+    for (const calendar of calendars) {
+      const query = new URLSearchParams({
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "2500",
+        timeMin,
+      });
+      const result = await readAllPages<CalendarEvent>(
+        currentSession,
+        "/calendars/" + encodeURIComponent(calendar.id) + "/events?" + query.toString(),
+      );
+      currentSession = result.session;
+      truncated = truncated || result.truncated;
+      for (const event of result.items) {
+        if (event && typeof event.id === "string") {
+          events.push({
+            ...event,
+            calendarId: calendar.id,
+            calendarSummary: calendar.summary || (calendar.primary ? "Principal" : "Outro calendário"),
+          });
+        }
+      }
+    }
+
+    events.sort((a, b) => {
+      const aStart = a.start?.dateTime || a.start?.date || "";
+      const bStart = b.start?.dateTime || b.start?.date || "";
+      return aStart.localeCompare(bStart);
+    });
+
+    const response = NextResponse.json({
+      events,
+      calendars: calendars.map(calendar => ({
+        id: calendar.id,
+        summary: calendar.summary || (calendar.primary ? "Principal" : "Outro calendário"),
+        primary: calendar.primary === true,
+      })),
+      truncated,
+    }, { headers: { "Cache-Control": "no-store" } });
+    if (currentSession !== session) setSessionCookie(response, currentSession);
     return response;
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Erro ao consultar o calendário." }, { status: 502 });
