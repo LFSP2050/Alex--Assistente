@@ -1,5 +1,6 @@
 import { launch } from "@cloudflare/playwright";
 import { isPublicHttpUrl } from "./public-url.ts";
+import { readWithRemoteBrowser, type RemoteBrowserConfig } from "./remote-browser-adapter.ts";
 
 export type BrowserBinding = Parameters<typeof launch>[0];
 
@@ -132,18 +133,35 @@ async function readWithFetch(initialUrl: URL) {
  * Chromium is an optional fallback for JavaScript-rendered pages only.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
-export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string) {
+export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, remoteConfig: RemoteBrowserConfig = {}) {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
+  let directError: unknown = null;
+  let needsBrowser = false;
   try {
     const fetched = await readWithFetch(initialUrl);
-    if (!fetched.needsBrowser || !browserBinding) return fetched.result;
+    if (!fetched.needsBrowser) return fetched.result;
+    needsBrowser = true;
   } catch (error) {
-    if (!browserBinding) throw error;
+    directError = error;
   }
 
-  if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
+  let remoteError: unknown = null;
+  try {
+    const remoteResult = await readWithRemoteBrowser(rawUrl, remoteConfig);
+    if (remoteResult) return remoteResult;
+  } catch (error) {
+    remoteError = error;
+  }
+
+  // A remote provider is optional: its outage must not disable another available browser.
+  if (!browserBinding) {
+    if (remoteError) throw remoteError;
+    if (directError) throw directError;
+    if (needsBrowser) throw new Error("A página exige JavaScript, mas não existe um motor de browser remoto configurado.");
+    throw new Error("Não existe um motor de browser alternativo configurado.");
+  }
 
   const browser = await launch(browserBinding, {
     guardrails: { allowedDomains: [initialUrl.hostname, `*.${initialUrl.hostname}`] },

@@ -131,11 +131,11 @@ export const ALEX_AGENTS: AlexAgent[] = [
     name: "Browser Automation Adapter",
     description: "Adaptador futuro para motores externos de browser autoalojados ou substituíveis.",
     category: "browser",
-    implementation: "planned",
+    implementation: "partial",
     connection: "external",
-    capabilities: ["navegação Web", "interação com páginas", "fluxos multi-etapa"],
-    permissions: "not_enabled",
-    notes: "Ponto de extensão reservado para ligar um motor Playwright/Skyvern independente sem acoplar o ALEX a um fornecedor. Não está ligado nem requer credenciais neste momento."
+    capabilities: ["leitura de páginas com Playwright remoto opcional", "adaptador HTTP independente de fornecedor", "limites de resposta e validação de domínio"],
+    permissions: "read",
+    notes: "Adaptador remoto Playwright implementado e integrado como fallback read-only. Só fica ativo quando BROWSER_AUTOMATION_URL e BROWSER_AUTOMATION_TOKEN forem configurados no Worker. Ainda não existe serviço browser alojado/configurado; cliques, formulários e sessões autenticadas continuam desativados."
   },
   {
     id: "google-calendar",
