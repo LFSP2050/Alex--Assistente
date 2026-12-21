@@ -95,7 +95,7 @@ function repoTools(): DevelopmentTool[] {
     {
       name: "repo.read_pull_request_checks",
       access: "read",
-      description: "Read validation status and available failure annotations for this task's own isolated Draft pull request.",
+      description: "Read check conclusions, GitHub Actions workflow runs, job statuses and individual step results for this task's own isolated Draft pull request. If Actions read permission is unavailable, report that limitation; never infer missing logs or tests.",
       inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
       validate(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) return { ok: false, reason: "This tool takes no arguments." };
