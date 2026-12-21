@@ -115,27 +115,27 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Usa a página HTML pública do DuckDuckGo; sem chave de API, cobrança por pesquisa ou fallback pago. A disponibilidade depende do fornecedor público e dos limites de utilização."
   },
   {
-    id: "cloudflare-browser-run",
-    name: "Cloudflare Browser Run",
-    description: "Navegação Web pública e leitura de páginas com Chromium e Playwright geridos pelo Cloudflare.",
+    id: "alex-browser",
+    name: "ALEX Browser Engine",
+    description: "Motor de leitura Web independente de fornecedor, com obtenção HTTP direta e Chromium opcional como fallback.",
     category: "browser",
-    implementation: "partial",
+    implementation: "active",
     connection: "server",
-    capabilities: ["abrir páginas públicas", "ler conteúdo dinâmico", "extrair ligações", "bloquear destinos privados"],
+    capabilities: ["ler páginas HTML públicas sem Browser Run", "extrair texto e ligações", "validar redirecionamentos", "usar Chromium opcional para páginas dependentes de JavaScript"],
     permissions: "read",
     endpoint: "/api/browser/read",
-    notes: "Primeira fase em modo somente leitura. No Workers Free há um limite de 10 minutos de Browser Run por dia; não existe cobrança automática além do incluído, mas a quota pode esgotar-se."
+    notes: "A leitura HTTP direta é o caminho principal e não consome minutos Browser Run. Cloudflare Browser Run é apenas fallback opcional para páginas que exigem JavaScript. O motor continua read-only; cliques, formulários, sessões autenticadas e tarefas de escrita ainda não estão implementados."
   },
   {
     id: "tinyfish",
-    name: "TinyFish",
-    description: "Agente de navegação Web e execução de fluxos em sites.",
+    name: "Browser Automation Adapter",
+    description: "Adaptador futuro para motores externos de browser autoalojados ou substituíveis.",
     category: "browser",
     implementation: "planned",
     connection: "external",
     capabilities: ["navegação Web", "interação com páginas", "fluxos multi-etapa"],
     permissions: "not_enabled",
-    notes: "Integração direta na aplicação ALEX por implementar."
+    notes: "Ponto de extensão reservado para ligar um motor Playwright/Skyvern independente sem acoplar o ALEX a um fornecedor. Não está ligado nem requer credenciais neste momento."
   },
   {
     id: "google-calendar",
