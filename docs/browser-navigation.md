@@ -15,11 +15,19 @@ ALEX uses the Cloudflare Browser Run binding through the existing Cloudflare Wor
 ## Free-tier guardrail
 Cloudflare Workers Free includes 10 minutes of Browser Run time per day. Usage is shared across Browser Run methods. The application does not enable paid billing or automatic top-ups. If the daily allowance is exhausted, requests fail closed and the user must wait for the quota reset.
 
-## Next phases
-1. Add task classification and safe action planning in the central ALEX router.
-2. Add interactive Playwright actions behind explicit per-task confirmation and allowlisted domains.
-3. Add a provider fallback chain (Cloudflare Browser Run, then configured external providers such as TinyFish) without silently retrying billable providers.
-4. Add integration tests for authentication, redirects, private-network blocking, quota failures, and session cleanup.
+## Central chat integration
+- The central chat planner routes web research requests to the free DuckDuckGo-backed ALEX Web Search route.
+- Requests containing a public HTTP(S) URL and an explicit open/read/visit instruction are routed to `POST /api/browser/read`.
+- Browser responses are returned in the chat history so the user can ask follow-up questions.
+- The dashboard also exposes a dedicated read-only Browser Run panel.
+- Google Calendar chat reads now include all selected calendars, with pagination and recurring-event expansion.
+- The development-agent task screen can resume completed or failed tasks while preserving history and using D1 compare-and-swap to avoid overwriting concurrent changes.
+
+## Remaining phases
+1. Add interactive browser actions only after designing per-action confirmation, domain allowlists, and a separate security review. Current Browser Run intentionally remains read-only.
+2. Validate real authenticated browser reading and free-tier quota behavior on the live Worker.
+3. Enable autonomous development-agent execution only after the GitHub App ID, installation ID, and private key are configured; current diagnostics previously reported all three missing.
+4. Complete live Google OAuth, Calendar, Todoist, Cron, and iPhone smoke tests before treating this instance as the user's daily primary assistant.
 
 ## Deployment
-This branch is isolated. The change must pass CI and be reviewed before any staging deployment. It does not change `main` or Vercel Production.
+This change belongs to the isolated `cloudflare/metricool-port` branch. It does not change `main` or Vercel Production. A successful CI build alone is not proof of live OAuth, browser quota, or third-party integration behavior.
