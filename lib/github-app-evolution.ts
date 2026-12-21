@@ -91,6 +91,35 @@ async function getBranchRef(branch: string) {
 }
 
 export type GitHubEvolutionPullRequest = { number: number; url: string; headSha: string };
+export async function readEvolutionFile(path: string, branch = BASE) {
+  if (!/^[A-Za-z0-9._/-]{1,240}$/.test(path) || path.includes("..") || path.startsWith("/") || path.endsWith("/")) {
+    throw new Error("Repository file path is invalid.");
+  }
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  const file = await github("/repos/" + REPOSITORY + "/contents/" + encoded + "?ref=" + encodeURIComponent(branch));
+  if (file?.type !== "file" || file?.encoding !== "base64" || typeof file.content !== "string" ||
+      typeof file.size !== "number" || file.size > 48_000) {
+    throw new Error("GitHub file is not a supported text file or exceeds the 48 KB limit.");
+  }
+  const decoded = Buffer.from(file.content.replace(/\\s/g, ""), "base64").toString("utf8");
+  return { path: file.path, branch, content: decoded };
+}
+
+export async function listEvolutionFiles(branch = BASE) {
+  const tree = await github("/repos/" + REPOSITORY + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1");
+  const files = (Array.isArray(tree?.tree) ? tree.tree : [])
+    .filter((item: any) => item?.type === "blob" && typeof item.path === "string")
+    .filter((item: any) => {
+      const parts = item.path.split("/");
+      return parts.length >= 2 && ["app", "lib", "tests", "docs", "migrations"].includes(parts[0]) &&
+        parts.every((part: string) => /^[A-Za-z0-9._-]+$/.test(part)) &&
+        !parts.some((part: string) => part.startsWith(".") || /secret|credential/i.test(part));
+    })
+    .slice(0, 100)
+    .map((item: any) => item.path);
+  return { branch, files, truncated: Boolean(tree?.truncated) || files.length === 100 };
+}
+
 
 /**
  * Idempotently resumes a job after a Worker interruption. Reuses its unique

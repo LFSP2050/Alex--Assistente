@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent, type DevelopmentTool } from "@/lib/development-agent";
-import { createEvolutionPullRequest, getEvolutionPullRequestValidation } from "@/lib/github-app-evolution";
+import { createEvolutionPullRequest, getEvolutionPullRequestValidation, listEvolutionFiles, readEvolutionFile } from "@/lib/github-app-evolution";
 import { validateEvolutionPatch, type PatchFile } from "@/lib/autoevolution-executor";
 
 export const runtime = "nodejs";
@@ -47,25 +47,12 @@ function repoTools(): DevelopmentTool[] {
         if (Object.keys(value).length !== 1 || !validateRepoPath(value.path)) return { ok: false, reason: "Path outside the permitted repository roots." };
         return { ok: true, value: { path: value.path } };
       },
-      async execute(input, context) {
-        const path = String(input.path).split("/").map(encodeURIComponent).join("/");
-        const url = API + "/repos/" + REPOSITORY + "/contents/" + path + "?ref=" + encodeURIComponent(BRANCH);
-        const response = await fetch(url, {
-          headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-          cache: "no-store",
-          signal: context.signal
-        });
-        if (response.status === 404) return { error: "File not found on the configured development branch." };
-        if (!response.ok) throw new Error("GitHub read failed with HTTP " + response.status + ".");
-        const file = await response.json() as { type?: string; encoding?: string; size?: number; content?: string; path?: string };
-        if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string" ||
-            typeof file.size !== "number" || file.size > MAX_FILE_BYTES) {
-          return { error: "File is not a supported text file or exceeds the 48 KB limit." };
+      async execute(input, _context) {
+        try { return await readEvolutionFile(String(input.path), BRANCH); }
+        catch (error) {
+          if (error instanceof Error && error.message.includes("GitHub API 404:")) return { error: "File not found on the configured development branch." };
+          throw error;
         }
-        const decoded = atob(file.content.replace(/\s/g, ""));
-        const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        return { path: file.path, branch: BRANCH, content: text };
       }
     },
     {
@@ -77,19 +64,8 @@ function repoTools(): DevelopmentTool[] {
         if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) return { ok: false, reason: "This tool takes no arguments." };
         return { ok: true, value: {} };
       },
-      async execute(_input, context) {
-        const response = await fetch(API + "/repos/" + REPOSITORY + "/git/trees/" + BRANCH + "?recursive=1", {
-          headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-          cache: "no-store",
-          signal: context.signal
-        });
-        if (!response.ok) throw new Error("GitHub tree read failed with HTTP " + response.status + ".");
-        const tree = await response.json() as { truncated?: boolean; tree?: Array<{ path?: string; type?: string }> };
-        const files = (Array.isArray(tree.tree) ? tree.tree : [])
-          .filter(item => item.type === "blob" && typeof item.path === "string" && validateRepoPath(item.path))
-          .slice(0, 100)
-          .map(item => item.path);
-        return { branch: BRANCH, files, truncated: Boolean(tree.truncated) || files.length === 100 };
+      async execute(_input, _context) {
+        return listEvolutionFiles(BRANCH);
       }
     },
     {
