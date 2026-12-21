@@ -4,6 +4,9 @@ export function isPublicHttpUrl(raw: string): URL | null {
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (url.username || url.password) return null;
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    // Reject literal IP addresses entirely. Browser navigation is hostname-only;
+    // this avoids alternate IPv4 encodings and direct IPv6/private-address targets.
+    if (host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
     if (
       host === "localhost" ||
       host.endsWith(".localhost") ||
