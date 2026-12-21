@@ -68,3 +68,14 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - Criada a página `/development` e entrada na navegação principal. A interface permite iniciar análise, ver estado/resposta e preparar nova tarefa.
 - O agente responde em português de Portugal e rejeita IDs de chamadas de ferramenta duplicados.
 - Limitação explícita: ainda não altera ficheiros, cria branches/PRs nem executa comandos/testes. A interface não é um editor nem um runner. A execução autónoma de escrita só será adicionada com isolamento, testes e autorização adequada.
+
+
+## Ferramenta de escrita isolada — 21/12/2026
+
+- A rota `/api/development-agent` disponibiliza `repo.create_draft_pull_request` com acesso `isolated_write`.
+- A ferramenta aceita um único lote de 1–20 ficheiros e usa `validateEvolutionPatch`: apenas `app/`, `lib/`, `tests/` e `docs/`; sem eliminações, renomes, paths protegidos, migrações, dependências, segredos ou conteúdo suspeito; máximo 64 KB por ficheiro e 256 KB total.
+- A rota de autorização `app/api/development-agent/route.ts` foi acrescentada à lista de paths protegidos contra patches autónomos.
+- A GitHub App cria uma branch `alex/evolution/<taskId>` a partir de `feature/alex-development-agent-core` e abre uma PR Draft para essa branch base. O fluxo é idempotente para o mesmo taskId; nunca faz merge ou deploy.
+- A interface foi atualizada para explicar que pode propor alterações via PR Draft. Ainda não existe runner isolado de comandos/testes, leitura de Actions/logs, nem validação live da GitHub App no Worker.
+- Commits desta alteração: `55973ee`, `ee4087a`, `c74254a`, `dc87fad`, `fcf2f73`, `91b67c9` e `d6b59ae`.
+- CI do novo head ainda pendente; não usar a capacidade em produção até CI, revisão de segurança e validação live concluídas.
