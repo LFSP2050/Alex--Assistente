@@ -13,7 +13,7 @@ function required(name: string) {
   if (!value) throw new Error("GitHub App configuration is incomplete: " + name);
   return value;
 }
-function parseGitHubAppPrivateKey(value: string) {
+export function parseGitHubAppPrivateKey(value: string) {
   let pem = value.replace(/^\uFEFF/, "").trim();
   if ((pem.startsWith('"') && pem.endsWith('"')) || (pem.startsWith("'") && pem.endsWith("'"))) {
     pem = pem.slice(1, -1).trim();
