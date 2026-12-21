@@ -115,7 +115,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Usa a página HTML pública do DuckDuckGo; sem chave de API, cobrança por pesquisa ou fallback pago. A disponibilidade depende do fornecedor público e dos limites de utilização."
   },
   {
-    id: "alex-browser",
+    id: "cloudflare-browser-run",
     name: "ALEX Browser Engine",
     description: "Motor de leitura Web independente de fornecedor, com obtenção HTTP direta e Chromium opcional como fallback.",
     category: "browser",
