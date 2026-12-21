@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     );
     const calendars = calendarList.items.filter(calendar =>
       typeof calendar.id === "string" &&
-      (calendar.primary === true || calendar.selected !== false) &&
+      (calendar.primary === true || calendar.selected !== false)
     );
 
     const events: Array<CalendarEvent & { calendarId: string; calendarSummary: string }> = [];
