@@ -102,3 +102,12 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - Corrigida também a resposta do ramo de execução normal para expor as quatro capacidades realmente registadas, incluindo leitura de checks e criação de PR Draft.
 - Commit: `c25a9a29cdb6c24ff6d0e6385f40c9ffc318a0a4`.
 - Não há GitHub Actions runs associados ao evento `pull_request` para este commit. O workflow Cloudflare só dispara em PRs cujo destino é `cloudflare/metricool-port`; a PR #86 tem como base `feature/alex-cloudflare-github-app-runner`. Não alterar a base da PR empilhada só para forçar CI. O head atual não está validado por CI completo.
+
+
+## Validação automática das PRs de desenvolvimento — 21/12/2026
+
+- O workflow `validate-cloudflare-port.yml` passa a executar também em `push` para `feature/alex-development-agent-core` e em `pull_request` com destino às branches `feature/alex-cloudflare-github-app-runner` e `feature/alex-development-agent-core`.
+- O grupo de concorrência passa a usar o número da PR (ou ref do push), evitando que execuções de PRs diferentes se cancelem mutuamente.
+- A alteração foi aplicada tanto na branch base da PR #86 (`feature/alex-cloudflare-github-app-runner`) como na branch da PR #86, porque o GitHub só carrega o workflow de PR a partir da branch base.
+- Commits: `f2d6fccc5ee8a4eb48c0e068ae054467c60ea28d` (head da #86) e `b686b47822b17f60d6415ab4aa570e94b0010d91` (base da #86).
+- Aguardar os novos runs após este commit documental para confirmar que os dois gatilhos estão ativos; nenhum sucesso de CI é presumido.
