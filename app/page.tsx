@@ -306,24 +306,24 @@ export default function Home(){
       }
       const plan=createExecutionPlan(text);
       if(plan.intent==="research"){
-        const query=text.replace(/^\\s*(por favor\\s+)?(pesquisa|pesquisar|procura|procurar|investiga|investigar)(\\s+(na web|na internet))?\\s*/i,"").trim()||text;
+        const query=text.replace(/^\s*(por favor\s+)?(pesquisa|pesquisar|procura|procurar|investiga|investigar)(\s+(na web|na internet))?\s*/i,"").trim()||text;
         const response=await fetch("/api/research",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||"Não foi possível pesquisar na Web.");
         const results=Array.isArray(data.results)?data.results:[];
-        const reply=["Pesquisa Web — DuckDuckGo (sem créditos de pesquisa)",results.length?results.map((item:any,index:number)=>(index+1)+". "+String(item.title||"Sem título")+"\\n"+String(item.description||"")+"\\n"+String(item.url||"")).join("\\n\\n"):"Não foram encontrados resultados."].join("\\n\\n");
+        const reply=["Pesquisa Web — DuckDuckGo (sem créditos de pesquisa)",results.length?results.map((item:any,index:number)=>(index+1)+". "+String(item.title||"Sem título")+"\n"+String(item.description||"")+"\n"+String(item.url||"")).join("\n\n"):"Não foram encontrados resultados."].join("\n\n");
         setMessages([...next,{role:"assistant",content:reply}]);
         return;
       }
       if(plan.intent==="browser"){
-        const match=text.match(/https?:\\/\\/[^\\s]+/i);
+        const match=text.match(/https?:\/\/[^\s]+/i);
         if(!match)throw new Error("Indica o endereço completo da página que queres abrir (https://…).");
         const url=match[0].replace(/[),.;!?]+$/,"");
         const response=await fetch("/api/browser/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||"Não foi possível abrir esta página.");
         const links=Array.isArray(data.links)?data.links.slice(0,12):[];
-        const reply=["Leitura de página — Cloudflare Browser Run (somente leitura)",String(data.title||"Página sem título"),String(data.url||url),"HTTP "+String(data.status??"sem estado"),String(data.text||"A página não devolveu texto legível."),links.length?"\\nLigações encontradas:\\n"+links.map((link:any)=>"• "+String(link.text||link.url)+" — "+String(link.url)).join("\\n"):""].filter(Boolean).join("\\n\\n");
+        const reply=["Leitura de página — Cloudflare Browser Run (somente leitura)",String(data.title||"Página sem título"),String(data.url||url),"HTTP "+String(data.status??"sem estado"),String(data.text||"A página não devolveu texto legível."),links.length?"\nLigações encontradas:\n"+links.map((link:any)=>"• "+String(link.text||link.url)+" — "+String(link.url)).join("\n"):""].filter(Boolean).join("\n\n");
         setMessages([...next,{role:"assistant",content:reply}]);
         return;
       }
