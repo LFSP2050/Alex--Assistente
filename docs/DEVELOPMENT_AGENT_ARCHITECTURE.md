@@ -111,3 +111,5 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - A alteração foi aplicada tanto na branch base da PR #86 (`feature/alex-cloudflare-github-app-runner`) como na branch da PR #86, porque o GitHub só carrega o workflow de PR a partir da branch base.
 - Commits: `f2d6fccc5ee8a4eb48c0e068ae054467c60ea28d` (head da #86) e `b686b47822b17f60d6415ab4aa570e94b0010d91` (base da #86).
 - Aguardar os novos runs após este commit documental para confirmar que os dois gatilhos estão ativos; nenhum sucesso de CI é presumido.
+
+- Verificação adicional em 2026-12-21: run `50701216367` concluiu com sucesso (build Next.js, testes de aplicação/D1, build Worker, migrações locais e smoke test local). As verificações live de dispatcher/OAuth/integrações foram corretamente skipped porque o evento foi `push`; é necessária uma execução `pull_request` para confirmar o percurso completo dessa condição.
