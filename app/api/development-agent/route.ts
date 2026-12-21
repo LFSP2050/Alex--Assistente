@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent, type DevelopmentTool } from "@/lib/development-agent";
-import { createEvolutionPullRequest } from "@/lib/github-app-evolution";
+import { createEvolutionPullRequest, getEvolutionPullRequestValidation } from "@/lib/github-app-evolution";
 import { validateEvolutionPatch, type PatchFile } from "@/lib/autoevolution-executor";
 
 export const runtime = "nodejs";
@@ -93,6 +93,20 @@ function repoTools(): DevelopmentTool[] {
       }
     },
     {
+      name: "repo.read_pull_request_checks",
+      access: "read",
+      description: "Read validation status and available failure annotations for this task's own isolated Draft pull request.",
+      inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) return { ok: false, reason: "This tool takes no arguments." };
+        return { ok: true, value: {} };
+      },
+      async execute(_input, context) {
+        const branch = "alex/evolution/" + context.taskId;
+        return getEvolutionPullRequestValidation(branch, WRITE_BASE);
+      }
+    },
+    {
       name: "repo.create_draft_pull_request",
       access: "isolated_write",
       description: "Apply one bounded batch of source changes to a new isolated branch and open a Draft pull request against the current development-agent branch. Never merges or deploys.",
@@ -173,7 +187,7 @@ export async function POST(request: NextRequest) {
         pendingApproval: existing.state.pendingApproval || null,
         messages: existing.state.messages.slice(-12),
         branch: BRANCH,
-        capabilities: ["repo.read_file", "repo.list_files", "repo.create_draft_pull_request"],
+        capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
       }, { headers: { "Cache-Control": "no-store" } });
     }
     const task = await runDevelopmentAgent({
