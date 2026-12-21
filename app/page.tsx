@@ -8,7 +8,7 @@ import MetricoolManager from "./components/MetricoolManager";
 import { createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "@/lib/orchestrator-core";
 
 type Message={role:"user"|"assistant";content:string};
-type CalendarEvent={id:string;calendarId?:string;calendarSummary?:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
+type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
 type RescheduleAlert={taskId:string;title:string;previousDue:string;firstDetectedAt:string;lastDetectedAt:string;};
 async function prepareConfirmedAction(action: string, payload: Record<string, unknown>): Promise<string | null> {
   const response = await fetch("/api/actions/prepare", {
@@ -337,20 +337,20 @@ export default function Home(){
     setEditStart(toLocalInput(event.start?.dateTime||event.start?.date));
     setEditEnd(toLocalInput(event.end?.dateTime||event.end?.date));
   }
-  async function saveEdit(eventId:string,calendarId?:string){
+  async function saveEdit(eventId:string){
     setCalendarError("");
     try{
-      const payload={eventId,calendarId:calendarId||"primary",summary:editSummary,...(editStart?{start:new Date(editStart).toISOString()}:{}),...(editEnd?{end:new Date(editEnd).toISOString()}:{})};const confirmationToken=await prepareConfirmedAction("calendar.update",payload);if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
+      const payload={eventId,summary:editSummary,...(editStart?{start:new Date(editStart).toISOString()}:{}),...(editEnd?{end:new Date(editEnd).toISOString()}:{})};const confirmationToken=await prepareConfirmedAction("calendar.update",payload);if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,confirmationToken})});
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Não foi possível editar o evento.");
       setEditing(null);await loadCalendar();
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao editar evento.");}
   }
-  async function deleteEvent(eventId:string,calendarId?:string){
+  async function deleteEvent(eventId:string){
     setCalendarError("");
     try{
-      const confirmationToken=await prepareConfirmedAction("calendar.delete",{eventId,calendarId:calendarId||"primary"});if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmationToken,calendarId:calendarId||"primary"})});
+      const confirmationToken=await prepareConfirmedAction("calendar.delete",{eventId});if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmationToken})});
       const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||"Não foi possível eliminar o evento.");
-      setEvents(current=>current.filter(event=>event.id!==eventId||(calendarId&&event.calendarId!==calendarId)));
+      setEvents(current=>current.filter(event=>event.id!==eventId));
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao eliminar evento.");}
   }
   async function disconnect(){
@@ -376,6 +376,7 @@ export default function Home(){
         <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
       <a className="nav" href="/business">€　Business Manager</a>
+      <a className="nav" href="/development">⌘　Agente de desenvolvimento</a>
       <a className="nav" href="#historico">≡　Histórico</a>
     </aside>
     <section className="content">
@@ -484,10 +485,10 @@ export default function Home(){
                 <input value={editSummary} onChange={e=>setEditSummary(e.target.value)} aria-label="Editar título"/>
                 <label>Início<input type="datetime-local" value={editStart} onChange={e=>setEditStart(e.target.value)}/></label>
                 <label>Fim<input type="datetime-local" value={editEnd} onChange={e=>setEditEnd(e.target.value)}/></label>
-                <div className="event-actions"><button type="button" onClick={()=>void saveEdit(event.id,event.calendarId)}>Guardar</button><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button></div>
+                <div className="event-actions"><button type="button" onClick={()=>void saveEdit(event.id)}>Guardar</button><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button></div>
               </div>:<>
-                <div><h3>{event.summary||"(Sem título)"}</h3><p>{eventDate(event)}{event.calendarSummary?" · "+event.calendarSummary:""}</p></div>
-                <div className="event-actions"><button type="button" className="secondary" onClick={()=>beginEdit(event)}>Editar</button><button type="button" className="danger" onClick={()=>void deleteEvent(event.id,event.calendarId)}>Eliminar</button></div>
+                <div><h3>{event.summary||"(Sem título)"}</h3><p>{eventDate(event)}</p></div>
+                <div className="event-actions"><button type="button" className="secondary" onClick={()=>beginEdit(event)}>Editar</button><button type="button" className="danger" onClick={()=>void deleteEvent(event.id)}>Eliminar</button></div>
               </>}
             </article>)}
           </div>}

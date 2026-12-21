@@ -107,22 +107,8 @@ export async function runDevelopmentAgent(args: {
     state = existing.state;
     version = existing.version;
     if (state.schemaVersion !== 1 || state.taskId !== args.taskId || state.ownerId !== args.ownerId ||
-        !["running", "completed", "failed"].includes(state.status) || !Array.isArray(state.messages)) {
+        state.status !== "running" || !Array.isArray(state.messages)) {
       throw new Error("Development task cannot be resumed in its current state.");
-    }
-    if (state.status !== "running") {
-      state = {
-        ...state,
-        status: "running",
-        step: 0,
-        result: undefined,
-        pendingApproval: undefined,
-        messages: [...state.messages, { role: "user", content: "Continua a tarefa anterior. Resultado/estado anterior: " + boundedText(state.result, 1200) + "\nNovo pedido: " + args.prompt }]
-      };
-      if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
-        throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
-      }
-      version++;
     }
   } else {
     state = {
