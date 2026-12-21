@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
     const context = getCloudflareContext();
     const env = context.env as unknown as {
       AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
-      ALEX_DB?: { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> }; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } };
+      ALEX_DB?: Parameters<typeof createD1DevelopmentTaskStore>[0];
     };
     if (!env.ALEX_DB) return NextResponse.json({ error: "O agente de desenvolvimento só funciona no Worker Cloudflare com D1 ativo." }, { status: 503 });
     const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
