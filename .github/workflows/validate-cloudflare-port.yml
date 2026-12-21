@@ -8,6 +8,7 @@ on:
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
       - feature/alex-development-agent-core
+      - feat/remote-playwright-adapter
   pull_request:
     branches:
       - cloudflare/metricool-port
