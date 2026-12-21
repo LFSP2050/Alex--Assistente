@@ -63,8 +63,8 @@ test("encrypts task state at rest and supports owner-scoped CAS", async () => {
   assert.equal((await store.load(state.taskId, state.ownerId)).version, 2);
 });
 
-test("rejects short encryption secrets and invalid task identity", () => {
+test("rejects short encryption secrets and invalid task identity", async () => {
   assert.throws(() => createD1DevelopmentTaskStore(fakeD1(), "short"), /pelo menos 32 bytes/);
   const store = createD1DevelopmentTaskStore(fakeD1(), secret);
-  assert.rejects(store.load("bad", state.ownerId), /Identidade da tarefa inválida/);
+  await assert.rejects(store.load("bad", state.ownerId), /Identidade da tarefa inválida/);
 });
