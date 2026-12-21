@@ -147,9 +147,17 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
     directError = error;
   }
 
-  const remoteResult = await readWithRemoteBrowser(rawUrl, remoteConfig);
-  if (remoteResult) return remoteResult;
+  let remoteError: unknown = null;
+  try {
+    const remoteResult = await readWithRemoteBrowser(rawUrl, remoteConfig);
+    if (remoteResult) return remoteResult;
+  } catch (error) {
+    remoteError = error;
+  }
+
+  // A remote provider is optional: its outage must not disable another available browser.
   if (!browserBinding) {
+    if (remoteError) throw remoteError;
     if (directError) throw directError;
     if (needsBrowser) throw new Error("A página exige JavaScript, mas não existe um motor de browser remoto configurado.");
     throw new Error("Não existe um motor de browser alternativo configurado.");
