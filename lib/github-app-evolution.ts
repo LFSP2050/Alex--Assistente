@@ -1,0 +1,221 @@
+import { createSign } from "node:crypto";
+import type { PatchFile } from "./autoevolution-executor.ts";
+
+const API = "https://api.github.com";
+const REPOSITORY = "LFSP2050/Alex--Assistente";
+const BASE = "cloudflare/metricool-port";
+
+function b64url(value: string | Buffer) {
+  return Buffer.from(value).toString("base64url");
+}
+function required(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error("GitHub App configuration is incomplete: " + name);
+  return value;
+}
+function appJwt() {
+  const appId = required("ALEX_GITHUB_APP_ID");
+  const pem = required("ALEX_GITHUB_APP_PRIVATE_KEY").replace(/\\n/g, "\n");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
+    b64url(JSON.stringify({ iat: now - 30, exp: now + 540, iss: appId }));
+  const signer = createSign("RSA-SHA256");
+  signer.update(unsigned);
+  signer.end();
+  return unsigned + "." + signer.sign(pem).toString("base64url");
+}
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+async function installationToken(): Promise<string> {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
+  const jwt = appJwt();
+  const installationId = required("ALEX_GITHUB_APP_INSTALLATION_ID");
+  const response = await fetch(API + "/app/installations/" + encodeURIComponent(installationId) + "/access_tokens", {
+    method: "POST",
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28" },
+    cache: "no-store",
+  });
+  const data = await response.json() as { token?: string; expires_at?: string };
+  if (!response.ok || typeof data.token !== "string" || typeof data.expires_at !== "string") {
+    throw new Error("GitHub App installation token could not be issued.");
+  }
+  cachedToken = { value: data.token, expiresAt: Date.parse(data.expires_at) };
+  return data.token;
+}
+
+async function github(path: string, init: RequestInit = {}) {
+  const token = await installationToken();
+  const response = await fetch(API + path, {
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "ALEX-Autoevolution",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+  const raw = await response.text();
+  let data: any = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch { throw new Error("GitHub API returned invalid JSON."); }
+  if (!response.ok) {
+    const message = typeof data?.message === "string" ? data.message : "GitHub API request failed.";
+    throw new Error("GitHub API " + response.status + ": " + message.slice(0, 180));
+  }
+  return data;
+}
+
+async function findExistingPullRequest(branch: string): Promise<GitHubEvolutionPullRequest | null> {
+  const query = "/repos/" + REPOSITORY + "/pulls?state=all&head=" +
+    encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(BASE) + "&per_page=100";
+  const prs = await github(query);
+  if (!Array.isArray(prs)) throw new Error("GitHub pull request lookup returned an invalid response.");
+  const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === BASE && pr?.state === "open");
+  if (!match) return null;
+  if (!Number.isSafeInteger(match.number) || typeof match.html_url !== "string" ||
+      typeof match.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(match.head.sha)) {
+    throw new Error("Existing GitHub pull request metadata is invalid.");
+  }
+  return { number: match.number, url: match.html_url, headSha: match.head.sha };
+}
+
+async function getBranchRef(branch: string) {
+  try {
+    return await github("/repos/" + REPOSITORY + "/git/ref/heads/" + branch);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("GitHub API 404:")) return null;
+    throw error;
+  }
+}
+
+export type GitHubEvolutionPullRequest = { number: number; url: string; headSha: string };
+
+/**
+ * Idempotently resumes a job after a Worker interruption. Reuses its unique
+ * branch, skips files already committed with the exact requested content,
+ * and recovers an already-created PR before attempting another one.
+ */
+export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[]): Promise<GitHubEvolutionPullRequest> {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId) {
+    throw new Error("Evolution branch identity is invalid.");
+  }
+
+  const existingPr = await findExistingPullRequest(branch);
+  if (existingPr) return existingPr;
+
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + BASE);
+  const baseSha = baseRef?.object?.sha;
+  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
+    throw new Error("ALEX base branch could not be verified.");
+  }
+
+  let branchRef = await getBranchRef(branch);
+  if (!branchRef) {
+    try {
+      await github("/repos/" + REPOSITORY + "/git/refs", {
+        method: "POST",
+        body: JSON.stringify({ ref: "refs/heads/" + branch, sha: baseSha }),
+      });
+    } catch (error) {
+      // A concurrent retry may have created the same deterministic branch.
+      branchRef = await getBranchRef(branch);
+      if (!branchRef) throw error;
+    }
+  }
+
+  for (const file of patch) {
+    const path = file.path.split("/").map(encodeURIComponent).join("/");
+    let existing: any = null;
+    try {
+      existing = await github("/repos/" + REPOSITORY + "/contents/" + path + "?ref=" + encodeURIComponent(branch));
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("GitHub API 404:")) throw error;
+    }
+
+    if (existing) {
+      if (typeof existing.sha !== "string" || typeof existing.content !== "string") {
+        throw new Error("Existing branch file metadata is invalid.");
+      }
+      const currentContent = Buffer.from(existing.content.replace(/\s/g, ""), "base64").toString("utf8");
+      if (currentContent === file.content) continue;
+      if (file.operation === "add") {
+        throw new Error("Patch add operation conflicts with different content already on its isolated branch.");
+      }
+    } else if (file.operation === "update") {
+      throw new Error("Patch update operation targets a missing file on its isolated branch.");
+    }
+
+    await github("/repos/" + REPOSITORY + "/contents/" + path, {
+      method: "PUT",
+      body: JSON.stringify({
+        message: "ALEX isolated evolution: " + jobId,
+        content: Buffer.from(file.content, "utf8").toString("base64"),
+        branch,
+        ...(existing?.sha ? { sha: existing.sha } : {}),
+      }),
+    });
+  }
+
+  // A retry after GitHub accepted the PR but before D1 persisted it must reuse it.
+  const recoveredPr = await findExistingPullRequest(branch);
+  if (recoveredPr) return recoveredPr;
+
+  try {
+    const pr = await github("/repos/" + REPOSITORY + "/pulls", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "ALEX: proposta de evolução " + jobId.slice(0, 8),
+        head: branch,
+        base: BASE,
+        draft: true,
+        body: [
+          "## Alteração proposta pelo executor isolado do ALEX",
+          "",
+          "- Job: `" + jobId + "`",
+          "- Branch: `" + branch + "`",
+          "- Criada automaticamente por GitHub App com permissões limitadas.",
+          "- PR Draft: requer revisão humana; nunca faz merge nem deployment.",
+          "- CI deve validar a alteração antes de qualquer decisão.",
+        ].join("\n"),
+      }),
+    });
+    if (!Number.isSafeInteger(pr?.number) || typeof pr?.html_url !== "string" ||
+        typeof pr?.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(pr.head.sha)) {
+      throw new Error("GitHub did not return a valid pull request.");
+    }
+    return { number: pr.number, url: pr.html_url, headSha: pr.head.sha };
+  } catch (error) {
+    const recovered = await findExistingPullRequest(branch);
+    if (recovered) return recovered;
+    throw error;
+  }
+}
+
+export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
+  const runs = Array.isArray(checks) ? checks : [];
+  // Require three distinct GitHub check suites, not merely three job runs:
+  // one workflow cannot satisfy the gate by emitting multiple successful jobs.
+  const suiteIds = runs.map((check) => check.check_suite?.id);
+  if (suiteIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0)) {
+    return { state: "pending" as const, total: runs.length };
+  }
+  const uniqueSuites = new Set(suiteIds);
+  if (uniqueSuites.size < 3) return { state: "pending" as const, total: runs.length };
+  if (runs.some((check) => check.status !== "completed")) {
+    return { state: "pending" as const, total: runs.length };
+  }
+  // Only an explicit success is evidence that a check actually ran and passed.
+  // Skipped/neutral/cancelled/timed_out/action_required are never approvals.
+  if (runs.some((check) => check.conclusion !== "success")) {
+    return { state: "failed" as const, total: runs.length };
+  }
+  return { state: "success" as const, total: runs.length };
+}
+
+export async function getEvolutionPullRequestChecks(headSha: string) {
+  if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("Pull request head SHA is invalid.");
+  const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100");
+  return evaluateEvolutionCheckRuns(Array.isArray(data?.check_runs) ? data.check_runs : []);
+}

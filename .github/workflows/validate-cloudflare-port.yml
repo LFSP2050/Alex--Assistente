@@ -7,11 +7,19 @@ on:
       - cloudflare/metricool-port
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
+      - feature/alex-development-agent-core
   pull_request:
+    branches:
+      - cloudflare/metricool-port
+      - cloudflare/business-manager
+      - cloudflare/central-read-dispatch
+      - feature/alex-cloudflare-github-app-runner
+      - feature/alex-development-agent-core
     paths:
       - "app/**"
       - "lib/**"
       - "tests/**"
+      - "docs/**"
       - "migrations/**"
       - "cloudflare-worker.ts"
       - "open-next.config.ts"
@@ -20,9 +28,10 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - ".github/workflows/validate-cloudflare-port.yml"
+      - ".github/workflows/**"
 
 concurrency:
-  group: cloudflare-port-validation-${{ github.event_name }}
+  group: cloudflare-port-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

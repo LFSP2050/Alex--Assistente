@@ -5,6 +5,7 @@ import { configureD1PrivateStore } from "./lib/d1-runtime.ts";
 import type { D1Database } from "./lib/d1-private-store.ts";
 import { runScheduledReminders } from "./lib/cron-reminders.ts";
 import { runScheduledReschedule } from "./lib/cron-reschedule.ts";
+import { runScheduledAutoevolution } from "./lib/cron-autoevolution.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
@@ -177,7 +178,14 @@ export default {
     const job = controller.cron === "*/15 * * * *"
       ? runScheduledReminders
       : controller.cron === "*/30 * * * *"
-        ? runScheduledReschedule
+        ? async () => {
+            await runScheduledReschedule();
+            if (process.env.ALEX_GITHUB_APP_ID && process.env.ALEX_GITHUB_APP_INSTALLATION_ID && process.env.ALEX_GITHUB_APP_PRIVATE_KEY) {
+              await runScheduledAutoevolution();
+            } else {
+              console.warn("ALEX autoevolution skipped: GitHub App secrets are not configured.");
+            }
+          }
         : null;
     if (!job) {
       console.error("ALEX cron skipped: unknown schedule", controller.cron);

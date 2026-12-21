@@ -9,6 +9,7 @@ const otherEmail = "other@example.test";
 const port = 5100 + (process.pid % 1000);
 const baseUrl = `http://localhost:${port}`;
 let server;
+let serverOutput = "";
 
 function sealedCookie(name, value) {
   const key = createHash("sha256").update(secret).digest();
@@ -60,12 +61,17 @@ before(async () => {
       AUTH_SECRET: secret,
       ALEX_ALLOWED_GOOGLE_EMAIL: ownerEmail,
     },
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  const capture = (chunk) => {
+    serverOutput = (serverOutput + chunk.toString()).slice(-8000);
+  };
+  server.stdout.on("data", capture);
+  server.stderr.on("data", capture);
 
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error("Next.js server exited before becoming ready.");
+    if (server.exitCode !== null) throw new Error(`Next.js server exited before becoming ready (code ${server.exitCode}, signal ${server.signalCode}).\n${serverOutput}`);
     try {
       await fetch(baseUrl, { signal: AbortSignal.timeout(1000) });
       ready = true;
