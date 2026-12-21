@@ -59,8 +59,8 @@ export default function DevelopmentAgentPage() {
         <p style={{ fontSize: 12, letterSpacing: 2, opacity: 0.65 }}>ALEX · LABORATÓRIO</p>
         <h1 style={{ fontSize: 30, fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
         <p style={{ opacity: 0.75, lineHeight: 1.6 }}>
-          O ALEX pode analisar o código da branch de desenvolvimento, consultar ficheiros e construir um plano.
-          Nesta fase, as ferramentas são apenas de leitura: ainda não altera código nem executa testes.
+          O ALEX pode analisar o código, consultar ficheiros e propor alterações numa branch isolada através de uma Pull Request Draft.
+          Não faz merge, não publica deployments e ainda não executa testes num runner isolado.
         </p>
       </header>
 
