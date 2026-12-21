@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
+import BrowserRead from "./components/BrowserRead";
 import AgentRegistry from "./components/AgentRegistry";
 import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
@@ -436,6 +437,8 @@ export default function Home(){
       <AgentRegistry />
 
       <FirecrawlSearch />
+
+      <BrowserRead />
 
       <section className="calendar tasks" id="todoist">
         <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
