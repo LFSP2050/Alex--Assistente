@@ -20,6 +20,7 @@ export function parseGitHubAppPrivateKey(value: string) {
   }
   const slash = String.fromCharCode(92);
   pem = pem.replaceAll(slash + "r" + slash + "n", "\n").replaceAll(slash + "n", "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  pem = pem.trim();
 
   // Accept a base64-encoded PEM as well as the normal PEM secret format.
   if (!pem.includes("-----BEGIN") && /^[A-Za-z0-9+/=\s]+$/.test(pem)) {
