@@ -60,7 +60,7 @@ export default function DevelopmentAgentPage() {
         <h1 style={{ fontSize: 30, fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
         <p style={{ opacity: 0.75, lineHeight: 1.6 }}>
           O ALEX pode analisar o código, consultar ficheiros e propor alterações numa branch isolada através de uma Pull Request Draft.
-          Não faz merge, não publica deployments e ainda não executa testes num runner isolado.
+          Não faz merge nem publica deployments. A validação usa um runner isolado para build e testes fixos; não executa comandos arbitrários.
         </p>
       </header>
 
