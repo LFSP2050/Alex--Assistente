@@ -177,7 +177,7 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const required = ["AUTH_SECRET", "CRON_SECRET", "ALEX_OWNER_EMAIL", "ALEX_ALLOWED_GOOGLE_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
-          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "FIRECRAWL_API_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL", "HOME_ASSISTANT_URL", "HOME_ASSISTANT_TOKEN", "ALEXA_PAIRING_CODE", "ALEX_GITHUB_APP_ID", "ALEX_GITHUB_APP_INSTALLATION_ID", "ALEX_GITHUB_APP_PRIVATE_KEY"];
+          const optional = ["GEMINI_API_KEY", "GEMINI_MODEL", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "CLAUDE_ENABLED", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MUSE_ENABLED", "MODEL_API_KEY", "MUSE_MODEL", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL", "HOME_ASSISTANT_URL", "HOME_ASSISTANT_TOKEN", "ALEXA_PAIRING_CODE", "ALEX_GITHUB_APP_ID", "ALEX_GITHUB_APP_INSTALLATION_ID", "ALEX_GITHUB_APP_PRIVATE_KEY"];
           const secrets = {};
           for (const key of required) {
             const value = process.env[key];
@@ -217,8 +217,18 @@ jobs:
           if (agentsResponse.status !== 200) throw new Error("Live agent API returned HTTP " + agentsResponse.status);
           const agents = await (await fetch(base + "/api/agents")).json();
           if (!Array.isArray(agents.agents) || !agents.agents.some(agent => agent?.id === "alex-core")) throw new Error("Live agent API is missing the ALEX core agent.");
-          const firecrawl = agents.agents.find(agent => agent?.id === "firecrawl");
-          console.log("Firecrawl live metadata:", JSON.stringify({ found: Boolean(firecrawl), implementation: firecrawl?.implementation, notes: firecrawl?.notes }));
+          const webSearch = agents.agents.find(agent => agent?.id === "web-search");
+          if (!webSearch || webSearch.implementation !== "active") throw new Error("Free DuckDuckGo Web Search is not marked active.");
+          const browserAgent = agents.agents.find(agent => agent?.id === "cloudflare-browser-run");
+          if (!browserAgent) throw new Error("Cloudflare Browser Run agent is missing from the live catalogue.");
+          console.log("Live Web providers:", JSON.stringify({ webSearch: { implementation: webSearch.implementation, notes: webSearch.notes }, browserRun: { implementation: browserAgent.implementation, notes: browserAgent.notes }, firecrawlEnabled: false }));
+          const browserProbe = await fetch(base + "/api/browser/read", {
+            method: "POST",
+            headers: { "Origin": base, "Content-Type": "application/json" },
+            body: JSON.stringify({ url: "https://example.com" }),
+          });
+          if (browserProbe.status !== 401) throw new Error("Browser Run route must reject requests without the Google owner session (expected HTTP 401, got " + browserProbe.status + ").");
+          console.log("Live Browser Run route is registered and rejects unauthenticated requests before launching a browser.");
           const metricoolResponse = await fetch(base + "/api/oauth/metricool/client-metadata");
           const metricool = await metricoolResponse.json();
           if (!metricoolResponse.ok || metricool.client_id !== base + "/api/oauth/metricool/client-metadata" || metricool.redirect_uris?.[0] !== base + "/api/auth/callback/metricool") throw new Error("Live Metricool OAuth metadata is inconsistent.");
@@ -256,7 +266,8 @@ jobs:
             echo "- D1 database: alex-assistente-metricool (EU jurisdiction)."
             echo "- Cron triggers configured: every 15 and 30 minutes."
             echo "- Cloudflare runtime variables, Workers AI binding and Web Push key pair verified; live AI inference was skipped to avoid consuming inference quota."
-            echo "- Firecrawl remains marked partial: no API key was available to the isolated Worker; no research calls are enabled."
+            echo "- Public web search uses DuckDuckGo HTML results without Firecrawl API keys or metered search credits."
+            echo "- Cloudflare Browser Run is exposed in read-only mode with hostname guardrails; Workers Free includes 10 browser minutes/day and requests require the authenticated Google owner session."
             echo "- Google OAuth redirect URI: ${ALEX_APP_URL}/api/auth/callback/google"
             echo "- Metricool OAuth callback: ${ALEX_APP_URL}/api/auth/callback/metricool"
             echo "- Metricool OAuth client metadata: ${ALEX_APP_URL}/api/oauth/metricool/client-metadata"
