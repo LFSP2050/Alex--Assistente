@@ -107,7 +107,8 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   const existingPr = await findExistingPullRequest(branch, baseBranch);
   if (existingPr) return existingPr;
 
-  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + encodeURIComponent(baseBranch));
+  const encodedBase = baseBranch.split("/").map(encodeURIComponent).join("/");
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + encodedBase);
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("ALEX base branch could not be verified.");
