@@ -1,35 +1,30 @@
 name: ALEX remote Playwright runner
 
 on:
-  workflow_dispatch:
-    inputs:
-      task_id:
-        description: "ALEX task reference (non-secret)"
-        required: true
-        type: string
-      operation:
-        description: "Allowlisted browser operation"
-        required: true
-        type: choice
-        options:
-          - public_smoke_test
+  push:
+    branches:
+      - alex/evolution/**
+    paths:
+      - "scripts/playwright-smoke.mjs"
+      - ".github/workflows/alex-remote-playwright.yml"
+      - "docs/remote-playwright-runner.md"
   pull_request:
     branches:
       - cloudflare/metricool-port
     paths:
       - "scripts/playwright-smoke.mjs"
       - ".github/workflows/alex-remote-playwright.yml"
+      - "docs/remote-playwright-runner.md"
 
 permissions:
   contents: read
 
 concurrency:
-  group: alex-remote-playwright-${{ github.event.inputs.task_id || github.event.pull_request.number || github.run_id }}
+  group: alex-remote-playwright-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   public-browser-smoke:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'public_smoke_test'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -42,7 +37,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install isolated Playwright runtime
         run: |
@@ -53,19 +47,26 @@ jobs:
         id: browser
         run: node scripts/playwright-smoke.mjs
 
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alex-remote-browser-evidence-${{ github.run_id }}
+          path: artifacts/remote-browser/
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Publish result summary
         if: always()
         env:
-          ALEX_TASK_ID: ${{ inputs.task_id }}
           BROWSER_OUTCOME: ${{ steps.browser.outcome }}
         run: |
           {
             echo "## ALEX remote Playwright execution"
-            echo "- Task: ${ALEX_TASK_ID}"
-            echo "- Operation: public_smoke_test (fixed allowlist)"
+            echo "- Operation: fixed read-only public-site smoke test"
             echo "- Result: ${BROWSER_OUTCOME}"
             echo "- Runner: ephemeral GitHub-hosted Ubuntu"
             echo "- Permissions: contents: read"
             echo "- Secrets/deployment credentials: none"
-            echo "- No arbitrary shell, writes, downloads, uploads, merge or deployment"
+            echo "- No arbitrary shell, writes, downloads, uploads to target sites, merge or deployment"
           } >> "$GITHUB_STEP_SUMMARY"
