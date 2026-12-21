@@ -97,8 +97,8 @@ export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
     let todoistSession = await getPersistentTodoistSession();
-    if (!googleSession || !todoistSession) {
-      console.info("ALEX cross-app rescheduler skipped", { googleConnected: Boolean(googleSession), todoistConnected: Boolean(todoistSession) });
+    if (!googleSession) {
+      console.info("ALEX cross-app rescheduler skipped: Google Calendar is not connected.");
       return;
     }
 
@@ -106,7 +106,7 @@ export const POST = handleSchedule(async () => {
     const calendar = await loadCalendarEvents(googleSession);
     googleSession = calendar.session;
 
-    // Keep the original ALEX calendar-task rescheduler active for legacy reminder blocks.
+    // Keep the original ALEX calendar-task rescheduler active independently of Todoist.
     const legacyOverdue = calendar.events.filter(event =>
       event.extendedProperties?.private?.alexTask === "true" &&
       event.extendedProperties?.private?.alexTaskStatus !== "completed" &&
@@ -141,10 +141,20 @@ export const POST = handleSchedule(async () => {
       legacyMoved.push({ id: task.id, title: task.extendedProperties?.private?.originalTitle || task.summary || "Tarefa", newStart: new Date(slot).toISOString() });
     }
 
-    const todoist = await loadTodoistTasks(todoistSession);
-    todoistSession = todoist.session;
+    let todoistTasks: any[] = [];
+    let todoistAvailable = false;
+    if (todoistSession) {
+      try {
+        const todoist = await loadTodoistTasks(todoistSession);
+        todoistSession = todoist.session;
+        todoistTasks = todoist.tasks;
+        todoistAvailable = true;
+      } catch (error) {
+        console.warn("ALEX Todoist rescheduling unavailable; Google Calendar tasks were processed independently. Reauthorization may be required.", error);
+      }
+    }
 
-    const overdue = todoist.tasks
+    const overdue = todoistTasks
       .filter(task => !task.checked && !task.is_deleted && !task.parent_id && taskDueTime(task) !== null && (taskDueTime(task) as number) < now)
       .sort((a, b) => Number(b.priority || 1) - Number(a.priority || 1));
     const moved: Array<{ id: string; title: string; newDue: string }> = [];
@@ -170,14 +180,15 @@ export const POST = handleSchedule(async () => {
       });
     }
 
-    await saveNoSlotAlerts(todoist.tasks, skipped, new Date(now));
+    if (todoistAvailable) await saveNoSlotAlerts(todoistTasks, skipped, new Date(now));
     await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX cross-app task rescheduler completed", {
       calendarEvents: calendar.events.length,
       legacyCalendarOverdue: legacyOverdue.length,
       legacyCalendarRescheduled: legacyMoved,
       legacyCalendarNoSlot: legacySkipped.length,
-      todoistTasks: todoist.tasks.length,
+      todoistConnected: todoistAvailable,
+      todoistTasks: todoistTasks.length,
       overdue: overdue.length,
       rescheduled: moved,
       noSlot: skipped.length,
