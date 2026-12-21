@@ -104,9 +104,8 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
     throw new Error("Evolution branch identity is invalid.");
   }
 
-  const existingPr = await findExistingPullRequest(branch, baseBranch);
-  if (existingPr) return existingPr;
-
+  // Keep applying corrected patches to the same deterministic branch after a
+  // Draft PR exists; otherwise the agent could never iterate on its own fixes.
   const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(baseBranch));
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
