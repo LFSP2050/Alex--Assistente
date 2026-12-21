@@ -15,7 +15,11 @@ export async function readPublicPage(browserBinding: BrowserBinding, rawUrl: str
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
-  const browser = await launch(browserBinding);
+  // Browser Run is unrestricted when guardrails are omitted. Limit this session to
+  // the requested hostname and its subdomains; third-party hosts are blocked.
+  const browser = await launch(browserBinding, {
+    guardrails: { allowedDomains: [initialUrl.hostname, `*.${initialUrl.hostname}`] },
+  });
   try {
     const page = await browser.newPage();
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
