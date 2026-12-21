@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const REPOSITORY = "LFSP2050/Alex--Assistente";
-const BRANCH = "cloudflare/metricool-port";
+const BRANCH = "feature/alex-development-agent-core";
 const WRITE_BASE = "feature/alex-development-agent-core";
 const API = "https://api.github.com";
 const MAX_FILE_BYTES = 48_000;
