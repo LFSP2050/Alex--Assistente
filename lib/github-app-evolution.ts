@@ -102,9 +102,6 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
     throw new Error("Evolution branch identity is invalid.");
   }
 
-  const existingPr = await findExistingPullRequest(branch);
-  if (existingPr) return existingPr;
-
   const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + BASE);
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
