@@ -67,7 +67,6 @@ function repoTools(): DevelopmentTool[] {
       async execute(_input, _context) {
         return listEvolutionFiles(BRANCH);
       }
-      }
     },
     {
       name: "repo.read_pull_request_checks",
