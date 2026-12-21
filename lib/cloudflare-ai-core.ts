@@ -57,7 +57,7 @@ export async function runCloudflareAiWithBinding(
   }
   if (!text.trim()) {
     const keys = Object.keys(value).slice(0, 12).join(", ") || "nenhuma";
-    throw new Error("Cloudflare Workers AI não devolveu texto utilizável (campos recebidos: " + keys + ").");
+    throw new Error("Cloudflare Workers AI devolveu uma resposta vazia ou não utilizável (campos recebidos: " + keys + ").");
   }
   return text.trim();
 }
