@@ -68,7 +68,6 @@ export function createD1DevelopmentTaskStore(db: Database, secret: string, optio
   if (typeof secret !== "string" || encoder.encode(secret).byteLength < 32) throw new Error("AUTH_SECRET tem de ter pelo menos 32 bytes para cifrar tarefas.");
   const ttlDays = options.ttlDays ?? DEFAULT_TTL_DAYS;
   if (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 90) throw new Error("Prazo de retenção inválido.");
-  const keyPromise = encryptionKey(secret);
   async function identity(taskId: string, ownerId: string) {
     if (!/^[a-zA-Z0-9_-]{16,64}$/.test(taskId) || typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 512) {
       throw new Error("Identidade da tarefa inválida.");
