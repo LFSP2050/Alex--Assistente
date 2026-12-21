@@ -12,8 +12,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const REPOSITORY = "LFSP2050/Alex--Assistente";
-const BRANCH = "feature/alex-development-agent-core";
-const WRITE_BASE = "feature/alex-development-agent-core";
+const BRANCH = "cloudflare/metricool-port";
+const WRITE_BASE = BRANCH;
 const API = "https://api.github.com";
 const MAX_FILE_BYTES = 48_000;
 const ALLOWED_ROOTS = new Set(["app", "lib", "tests", "docs", "migrations"]);
@@ -35,7 +35,7 @@ function repoTools(): DevelopmentTool[] {
     {
       name: "repo.read_file",
       access: "read",
-      description: "Read one text file from the fixed ALEX development branch. Only app, lib, tests, docs and migrations paths are allowed.",
+      description: "Read one text file from the fixed isolated ALEX development branch. Only app, lib, tests, docs and migrations paths are allowed.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: { path: { type: "string", minLength: 1, maxLength: 240 } },
