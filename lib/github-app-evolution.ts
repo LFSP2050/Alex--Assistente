@@ -14,23 +14,23 @@ function required(name: string) {
   return value;
 }
 function parseGitHubAppPrivateKey(value: string) {
-  let pem = value.replace(/^\\uFEFF/, "").trim();
+  let pem = value.replace(/^\uFEFF/, "").trim();
   if ((pem.startsWith('"') && pem.endsWith('"')) || (pem.startsWith("'") && pem.endsWith("'"))) {
     pem = pem.slice(1, -1).trim();
   }
-  pem = pem.replace(/\\\\r\\\\n/g, "\\n").replace(/\\\\n/g, "\\n").replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n");
+  pem = pem.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
   // Accept a base64-encoded PEM as well as the normal PEM secret format.
-  if (!pem.includes("-----BEGIN") && /^[A-Za-z0-9+/=\\s]+$/.test(pem)) {
+  if (!pem.includes("-----BEGIN") && /^[A-Za-z0-9+/=\s]+$/.test(pem)) {
     try {
-      const decoded = Buffer.from(pem.replace(/\\s/g, ""), "base64").toString("utf8");
+      const decoded = Buffer.from(pem.replace(/\s/g, ""), "base64").toString("utf8");
       if (decoded.includes("-----BEGIN") && decoded.includes("PRIVATE KEY-----")) pem = decoded.trim();
     } catch {
       // Keep the original value; createPrivateKey below returns a safe validation error.
     }
   }
 
-  if (!/^-----BEGIN (?:RSA )?PRIVATE KEY-----[\\s\\S]+-----END (?:RSA )?PRIVATE KEY-----$/.test(pem)) {
+  if (!/^-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]+-----END (?:RSA )?PRIVATE KEY-----$/.test(pem)) {
     throw new Error("GitHub App private key is not valid PEM. Check that the complete .pem key, including BEGIN/END lines, is stored in the Cloudflare secret.");
   }
   try {
@@ -39,7 +39,6 @@ function parseGitHubAppPrivateKey(value: string) {
     throw new Error("GitHub App private key could not be parsed. Recheck the Cloudflare secret format; the key contents were not logged.");
   }
 }
-
 function appJwt() {
   const appId = required("ALEX_GITHUB_APP_ID");
   const privateKey = parseGitHubAppPrivateKey(required("ALEX_GITHUB_APP_PRIVATE_KEY"));
