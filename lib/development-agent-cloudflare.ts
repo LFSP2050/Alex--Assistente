@@ -40,7 +40,7 @@ function normalizeResponse(value: unknown): DevelopmentModelResult {
     }
     return { id: item.id, name: fn.name, input: parseArguments(fn.arguments) };
   });
-  const rawContent = message.content;
+  const rawContent = message.content ?? (typeof root.response === "string" ? root.response : undefined);
   const content = typeof rawContent === "string" ? rawContent : "";
   if (!content.trim() && toolCalls.length === 0) throw new Error("Workers AI devolveu uma resposta vazia.");
   return { content, ...(toolCalls.length ? { toolCalls } : {}) };
