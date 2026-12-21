@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import type { GoogleSession } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ type CalendarListEntry = { id: string; summary?: string; primary?: boolean; sele
 type CalendarEvent = { id: string; start?: { dateTime?: string; date?: string }; [key: string]: unknown };
 
 async function readAllPages<T>(
-  session: Awaited<ReturnType<typeof getGoogleSessionOrPersistent>> & {},
+  session: GoogleSession,
   path: string,
 ): Promise<{ items: T[]; session: typeof session; truncated: boolean }> {
   const items: T[] = [];
@@ -51,7 +52,6 @@ export async function GET(request: NextRequest) {
     const calendars = calendarList.items.filter(calendar =>
       typeof calendar.id === "string" &&
       (calendar.primary === true || calendar.selected !== false) &&
-      calendar.accessRole !== "freeBusyReader",
     );
 
     const events: Array<CalendarEvent & { calendarId: string; calendarSummary: string }> = [];
