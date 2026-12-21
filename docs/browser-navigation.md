@@ -7,7 +7,7 @@ ALEX uses the Cloudflare Browser Run binding through the existing Cloudflare Wor
 - Requires the existing authenticated ALEX Google owner session.
 - Accepts one HTTP(S) URL per request.
 - Reads rendered page text and extracts up to 40 visible links.
-- Blocks non-HTTP(S), localhost, local hostnames, and common private IPv4 ranges for the initial URL and every browser request/redirect.
+- Blocks non-HTTP(S), localhost, local hostnames, and common private IP ranges for the initial URL and every browser request/redirect. Browser Run guardrails also restrict every browser request to the requested hostname and its subdomains; third-party CDN assets are intentionally blocked unless they are part of the same host tree.
 - Does not click, submit forms, upload, download, purchase, post, or change external accounts.
 - Applies a small per-owner request throttle and response size cap.
 - Always closes the browser session.
