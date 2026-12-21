@@ -40,15 +40,40 @@ async function readEvolutionPullRequestValidation(branch: string) {
   if (!pr || !pr.number || !pr.head?.sha) return { found: false, branch, base: BRANCH };
   const checksResponse = await fetch(API + "/repos/" + REPOSITORY + "/commits/" + encodeURIComponent(pr.head.sha) + "/check-runs", { headers, cache: "no-store" });
   if (!checksResponse.ok) throw new Error("GitHub check-run lookup failed with HTTP " + checksResponse.status + ".");
-  const checks = await checksResponse.json() as { total_count?: number; check_runs?: Array<{ name?: string; status?: string; conclusion?: string; html_url?: string }> };
+  const checks = await checksResponse.json() as { total_count?: number; check_runs?: Array<{ name?: string; status?: string; conclusion?: string; html_url?: string; check_suite?: { id?: number } }> };
+  const workflowResponse = await fetch(API + "/repos/" + REPOSITORY + "/actions/runs?head_sha=" + encodeURIComponent(pr.head.sha) + "&per_page=20", { headers, cache: "no-store" });
+  let workflowRuns: Array<Record<string, unknown>> = [];
+  let actionsReadAvailable = workflowResponse.ok;
+  if (workflowResponse.ok) {
+    const workflowData = await workflowResponse.json() as { workflow_runs?: Array<{ id?: number; name?: string; status?: string; conclusion?: string; html_url?: string }> };
+    for (const run of (Array.isArray(workflowData.workflow_runs) ? workflowData.workflow_runs : []).slice(0, 10)) {
+      if (!Number.isSafeInteger(run.id)) continue;
+      const jobsResponse = await fetch(API + "/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=100", { headers, cache: "no-store" });
+      if (!jobsResponse.ok) { actionsReadAvailable = false; continue; }
+      const jobsData = await jobsResponse.json() as { jobs?: Array<{ name?: string; status?: string; conclusion?: string; html_url?: string; steps?: Array<{ name?: string; status?: string; conclusion?: string; number?: number }> }> };
+      workflowRuns.push({
+        name: run.name || "workflow", status: run.status || "unknown",
+        conclusion: run.conclusion || null, url: run.html_url || null,
+        jobs: (Array.isArray(jobsData.jobs) ? jobsData.jobs : []).map(job => ({
+          name: job.name || "job", status: job.status || "unknown",
+          conclusion: job.conclusion || null, url: job.html_url || null,
+          steps: (Array.isArray(job.steps) ? job.steps : []).map(step => ({
+            number: step.number, name: step.name || "step",
+            status: step.status || "unknown", conclusion: step.conclusion || null
+          }))
+        }))
+      });
+    }
+  }
   return {
     found: true, number: pr.number, url: pr.html_url || null, branch, base: BRANCH,
     draft: Boolean(pr.draft), headSha: pr.head.sha,
     totalChecks: Number(checks.total_count || 0),
     checks: (Array.isArray(checks.check_runs) ? checks.check_runs : []).map(check => ({
       name: check.name || "unnamed", status: check.status || "unknown",
-      conclusion: check.conclusion || null, url: check.html_url || null
-    }))
+      conclusion: check.conclusion || null, suiteId: check.check_suite?.id || null, url: check.html_url || null
+    })),
+    actionsReadAvailable, workflowRuns
   };
 }
 
