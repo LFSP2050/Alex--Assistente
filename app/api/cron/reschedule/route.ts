@@ -166,11 +166,17 @@ export const POST = handleSchedule(async () => {
       if (!slot) { skipped.push(task.id); continue; }
 
       const newDue = new Date(slot).toISOString();
-      const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
-        method: "POST",
-        body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
-      });
-      todoistSession = updated.session;
+      try {
+        const updated = await todoistRequest(todoistSession!, "/tasks/" + encodeURIComponent(task.id), {
+          method: "POST",
+          body: JSON.stringify({ due_datetime: newDue, due_lang: "pt" }),
+        });
+        todoistSession = updated.session;
+      } catch (error) {
+        todoistAvailable = false;
+        console.warn("ALEX stopped Todoist task updates after an authorization or API error; Google Calendar processing will still complete.", error);
+        break;
+      }
       moved.push({ id: task.id, title: task.content || "Tarefa", newDue });
       calendar.events.push({
         id: "alex-todoist-" + task.id,
