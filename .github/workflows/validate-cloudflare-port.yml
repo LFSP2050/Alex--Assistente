@@ -19,6 +19,7 @@ on:
       - "app/**"
       - "lib/**"
       - "tests/**"
+      - "docs/**"
       - "migrations/**"
       - "cloudflare-worker.ts"
       - "open-next.config.ts"
@@ -27,6 +28,7 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - ".github/workflows/validate-cloudflare-port.yml"
+      - ".github/workflows/**"
 
 concurrency:
   group: cloudflare-port-validation-${{ github.event.pull_request.number || github.ref }}
