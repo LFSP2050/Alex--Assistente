@@ -119,6 +119,10 @@ function repoTools(): DevelopmentTool[] {
         const value = input as Record<string, unknown>;
         if (Object.keys(value).length !== 1 || !Array.isArray(value.files)) return { ok: false, reason: "Expected only a files array." };
         const files = value.files as PatchFile[];
+        if (files.some(file => !file || typeof file !== "object" || Array.isArray(file) ||
+            Object.keys(file).sort().join(",") !== "content,operation,path")) {
+          return { ok: false, reason: "Each patch file must contain only path, operation and content." };
+        }
         const validation = validateEvolutionPatch(files);
         if (!validation.valid) return { ok: false, reason: validation.reason };
         return { ok: true, value: { files } };
