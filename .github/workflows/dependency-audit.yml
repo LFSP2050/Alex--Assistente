@@ -58,6 +58,7 @@ jobs:
           echo 'RESOLVED DEPENDENCY TREE'
           npm ls @vercel/blob @vercel/oidc @vercel/cli-config zod --all || true
           echo 'PUBLISHED PACKAGE DEPENDENCIES'
-          npm view @vercel/blob@3.0.3 dependencies --json
-          npm view @vercel/oidc@4.0.6 dependencies --json
-          npm view @vercel/cli-config@0.3.6 dependencies --json
+          npm view @vercel/blob@3.0.1 dependencies --json || true
+          npm view @vercel/oidc@6.0.7 dependencies --json || true
+          npm view @vercel/cli-config@0.6.3 dependencies --json || true
+          npm view @vercel/schedules@0.1.0 dependencies --json || true
