@@ -70,27 +70,55 @@ export async function POST(request: NextRequest) {
           connectedData.push("Google Calendar: não existe uma sessão ligada nesta instalação.");
         } else {
           const now = new Date();
-          const query = new URLSearchParams({
-            singleEvents: "true",
-            orderBy: "startTime",
-            maxResults: "100",
-            timeMin: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-            timeMax: new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString(),
-          });
-          const result = await googleCalendarRequest(
-            googleSession,
-            "/calendars/primary/events?" + query.toString(),
-            { signal: AbortSignal.timeout(9_000) },
+          const timeMin = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+          const timeMax = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString();
+          type GooglePage<T> = { items?: T[]; nextPageToken?: string };
+          type CalendarEntry = { id: string; summary?: string; primary?: boolean; selected?: boolean };
+          const readPages = async <T,>(initialPath: string) => {
+            const items: T[] = [];
+            let path: string | null = initialPath;
+            let pages = 0;
+            while (path && pages < 100) {
+              const pageResult = await googleCalendarRequest(googleSession!, path, { signal: AbortSignal.timeout(9_000) });
+              googleSession = pageResult.session;
+              const page = pageResult.data as GooglePage<T> | null;
+              if (Array.isArray(page?.items)) items.push(...page.items);
+              path = page?.nextPageToken
+                ? initialPath + (initialPath.includes("?") ? "&" : "?") + "pageToken=" + encodeURIComponent(page.nextPageToken)
+                : null;
+              pages += 1;
+            }
+            return items;
+          };
+          const calendars = await readPages<CalendarEntry>("/users/me/calendarList?maxResults=250");
+          const visibleCalendars = calendars.filter(calendar =>
+            typeof calendar.id === "string" && (calendar.primary === true || calendar.selected !== false)
           );
-          refreshedGoogle = result.session;
-          const events = Array.isArray(result.data?.items) ? result.data.items.slice(0, 50).map((event: any) => ({
-            title: typeof event.summary === "string" ? event.summary : "(Sem título)",
-            start: event.start?.dateTime || event.start?.date || null,
-            end: event.end?.dateTime || event.end?.date || null,
-            location: typeof event.location === "string" ? event.location : undefined,
-            status: typeof event.status === "string" ? event.status : undefined,
-          })) : [];
-          connectedData.push("Google Calendar (consulta real, apenas leitura): " + JSON.stringify(events));
+          const events: Array<Record<string, unknown>> = [];
+          for (const calendar of visibleCalendars) {
+            const query = new URLSearchParams({
+              singleEvents: "true",
+              orderBy: "startTime",
+              maxResults: "2500",
+              timeMin,
+              timeMax,
+            });
+            const calendarEvents = await readPages<any>(
+              "/calendars/" + encodeURIComponent(calendar.id) + "/events?" + query.toString(),
+            );
+            for (const event of calendarEvents) {
+              events.push({
+                title: typeof event.summary === "string" ? event.summary : "(Sem título)",
+                start: event.start?.dateTime || event.start?.date || null,
+                end: event.end?.dateTime || event.end?.date || null,
+                location: typeof event.location === "string" ? event.location : undefined,
+                status: typeof event.status === "string" ? event.status : undefined,
+                calendar: calendar.summary || (calendar.primary ? "Principal" : "Outro calendário"),
+              });
+            }
+          }
+          events.sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")));
+          connectedData.push("Google Calendar (consulta real, todos os calendários selecionados, apenas leitura): " + JSON.stringify(events));
         }
       } catch (error) {
         connectedData.push("Google Calendar: a consulta falhou — " + (error instanceof Error ? error.message : "erro não identificado") + ". Não inventes eventos.");
