@@ -1,0 +1,72 @@
+name: ALEX isolated development runner
+
+on:
+  push:
+    branches:
+      - alex/reconciled-development-agent
+      - alex/evolution/**
+  pull_request:
+    branches:
+      - cloudflare/metricool-port
+    paths:
+      - "app/**"
+      - "lib/**"
+      - "tests/**"
+      - "docs/**"
+      - "migrations/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - ".github/workflows/**"
+
+concurrency:
+  group: alex-isolated-runner-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Untrusted PR code receives no write token, secrets, or deployment credentials.
+permissions:
+  contents: read
+
+jobs:
+  isolated-validation:
+    name: isolated-build-and-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout candidate source without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Synchronize lockfile without lifecycle scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build application
+        run: npm run build
+
+      - name: Run repository test suite
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
+
+      - name: Publish validation summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## ALEX isolated development runner"
+            echo "- Candidate: $GITHUB_SHA"
+            echo "- Runner: ephemeral GitHub-hosted Ubuntu VM"
+            echo "- Permissions: contents: read only"
+            echo "- Secrets and deployment credentials: none supplied"
+            echo "- Commands: fixed build and repository test suite only"
+            echo "- Arbitrary shell requests from the model are not accepted"
+            echo "- No deployment, merge, or persistent runner state"
+          } >> "$GITHUB_STEP_SUMMARY"
