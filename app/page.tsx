@@ -348,7 +348,7 @@ export default function Home(){
   async function deleteEvent(eventId:string,calendarId?:string){
     setCalendarError("");
     try{
-      const confirmationToken=await prepareConfirmedAction("calendar.delete",{eventId,calendarId:calendarId||"primary"});if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmationToken})});
+      const confirmationToken=await prepareConfirmedAction("calendar.delete",{eventId,calendarId:calendarId||"primary"});if(!confirmationToken)return;const res=await fetch("/api/calendar/"+encodeURIComponent(eventId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmationToken,calendarId:calendarId||"primary"})});
       const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||"Não foi possível eliminar o evento.");
       setEvents(current=>current.filter(event=>event.id!==eventId));
     }catch(err){setCalendarError(err instanceof Error?err.message:"Erro ao eliminar evento.");}
