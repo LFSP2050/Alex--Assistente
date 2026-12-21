@@ -118,6 +118,19 @@ export async function POST(request: NextRequest) {
     if (!env.ALEX_DB) return NextResponse.json({ error: "O agente de desenvolvimento só funciona no Worker Cloudflare com D1 ativo." }, { status: 503 });
     const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
     const store = createD1DevelopmentTaskStore(env.ALEX_DB, authSecret);
+    const existing = await store.load(body.taskId, session.sub);
+    if (existing && existing.state.status !== "running") {
+      return NextResponse.json({
+        taskId: existing.state.taskId,
+        status: existing.state.status,
+        step: existing.state.step,
+        result: existing.state.result || null,
+        pendingApproval: existing.state.pendingApproval || null,
+        messages: existing.state.messages.slice(-12),
+        branch: BRANCH,
+        capabilities: ["repo.read_file", "repo.list_files"],
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
     const task = await runDevelopmentAgent({
       ownerId: session.sub,
       taskId: body.taskId,
