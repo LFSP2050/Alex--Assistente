@@ -65,6 +65,7 @@ async function unseal(value: string, owner: string, taskId: string, key: CryptoK
 /** D1 task store: owner-scoped keys, AES-256-GCM state encryption and atomic CAS. */
 export function createD1DevelopmentTaskStore(db: Database, secret: string, options: { ttlDays?: number } = {}): DevelopmentTaskStore {
   if (!db || typeof db.prepare !== "function") throw new Error("ALEX_DB não está configurada.");
+  if (typeof secret !== "string" || encoder.encode(secret).byteLength < 32) throw new Error("AUTH_SECRET tem de ter pelo menos 32 bytes para cifrar tarefas.");
   const ttlDays = options.ttlDays ?? DEFAULT_TTL_DAYS;
   if (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 90) throw new Error("Prazo de retenção inválido.");
   const keyPromise = encryptionKey(secret);
