@@ -57,7 +57,7 @@ async function unseal(value: string, owner: string, taskId: string, key: CryptoK
     name: "AES-GCM", iv: fromBase64(parts[1]), additionalData: associatedData(owner, taskId), tagLength: 128
   }, key, fromBase64(parts[2]));
   const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)) as DevelopmentTaskState;
-  if (!parsed || parsed.schemaVersion !== 1 || parsed.taskId !== taskId || parsed.ownerId.length < 1 ||
+  if (!parsed || parsed.schemaVersion !== 1 || parsed.taskId !== taskId || typeof parsed.ownerId !== "string" || parsed.ownerId.length < 1 ||
       parsed.status === undefined || !Array.isArray(parsed.messages)) throw new Error("Estado da tarefa cifrada inválido.");
   return parsed;
 }
