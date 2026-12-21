@@ -93,3 +93,12 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 
 - Correção adicional: a resposta da API passa agora a reportar as capacidades reais do agente (`repo.read_pull_request_checks` e `repo.create_draft_pull_request`), em vez de apresentar apenas as ferramentas de leitura. Commit `d2698b2`.
 - Limitação operacional confirmada: a integração GitHub disponível permite ler/editar ficheiros, consultar Actions e reexecutar jobs existentes, mas não expõe uma ação de `workflow_dispatch`. Os commits recentes feitos através do conector não geraram novos runs observáveis. Por isso, CI do head atual tem de ser disparado/confirmado pelo mecanismo de Actions disponível no repositório; não declarar validação enquanto isso não acontecer.
+
+
+## Alinhamento da branch de leitura — 21/12/2026
+
+- A rota de desenvolvimento lia anteriormente os ficheiros da branch `cloudflare/metricool-port`, apesar de criar PRs de evolução sobre `feature/alex-development-agent-core`. Isto impedia o agente de inspecionar corretamente o próprio estado de desenvolvimento e as alterações mais recentes.
+- Corrigido: `repo.read_file`, `repo.list_files` e o campo `branch` da resposta usam agora `feature/alex-development-agent-core`, alinhado com a base das PRs isoladas.
+- Corrigida também a resposta do ramo de execução normal para expor as quatro capacidades realmente registadas, incluindo leitura de checks e criação de PR Draft.
+- Commit: `c25a9a29cdb6c24ff6d0e6385f40c9ffc318a0a4`.
+- Não há GitHub Actions runs associados ao evento `pull_request` para este commit. O workflow Cloudflare só dispara em PRs cujo destino é `cloudflare/metricool-port`; a PR #86 tem como base `feature/alex-cloudflare-github-app-runner`. Não alterar a base da PR empilhada só para forçar CI. O head atual não está validado por CI completo.
