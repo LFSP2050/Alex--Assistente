@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type AgentResponse = {
   taskId?: string;
@@ -19,6 +19,13 @@ export default function DevelopmentAgentPage() {
   const [result, setResult] = useState<AgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const savedTaskId = sessionStorage.getItem("alex-development-task-id");
+    const savedPrompt = sessionStorage.getItem("alex-development-task-prompt");
+    if (savedTaskId && /^[A-Za-z0-9_-]{16,64}$/.test(savedTaskId)) setTaskId(savedTaskId);
+    if (savedPrompt) setPrompt(savedPrompt);
+  }, []);
+
   async function run(newTask: boolean) {
     const clean = prompt.trim();
     if (!clean || busy) return;
@@ -26,6 +33,8 @@ export default function DevelopmentAgentPage() {
     setBusy(true);
     setResult(null);
     setTaskId(id);
+    sessionStorage.setItem("alex-development-task-id", id);
+    sessionStorage.setItem("alex-development-task-prompt", clean);
     try {
       const response = await fetch("/api/development-agent", {
         method: "POST",
@@ -70,13 +79,13 @@ export default function DevelopmentAgentPage() {
           <button type="button" disabled={busy || !prompt.trim()} onClick={() => run(true)} style={{ border: 0, borderRadius: 10, padding: "11px 16px", fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy || !prompt.trim() ? 0.5 : 1 }}>
             {busy ? "A analisar…" : "Iniciar análise"}
           </button>
-          {taskId && result?.status === "running" && (
+          {taskId && (!result || result.status === "running") && (
             <button type="button" disabled={busy} onClick={() => run(false)} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
               Retomar tarefa
             </button>
           )}
           {taskId && result && result.status !== "running" && (
-            <button type="button" disabled={busy} onClick={() => { setTaskId(""); setResult(null); }} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
+            <button type="button" disabled={busy} onClick={() => { setTaskId(""); setResult(null); sessionStorage.removeItem("alex-development-task-id"); sessionStorage.removeItem("alex-development-task-prompt"); }} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
               Limpar e preparar nova tarefa
             </button>
           )}
