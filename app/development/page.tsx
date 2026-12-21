@@ -53,12 +53,12 @@ export default function DevelopmentAgentPage() {
   }
 
   return (
-    <main style={{ maxWidth: 860, margin: "0 auto", padding: "32px 18px", color: "var(--foreground, #f5f5f5)" }}>
+    <main style={{ width: "100%", maxWidth: 860, minWidth: 0, margin: "0 auto", padding: "32px 18px", color: "var(--foreground, #f5f5f5)", overflowWrap: "anywhere" }}>
       <a href="/" style={{ color: "inherit", opacity: 0.75 }}>← Voltar ao ALEX</a>
-      <header style={{ margin: "24px 0" }}>
+      <header style={{ display: "block", width: "100%", minWidth: 0, margin: "24px 0", paddingBottom: 22, borderBottom: "1px solid #444" }}>
         <p style={{ fontSize: 12, letterSpacing: 2, opacity: 0.65 }}>ALEX · LABORATÓRIO</p>
-        <h1 style={{ fontSize: 30, fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
-        <p style={{ opacity: 0.75, lineHeight: 1.6 }}>
+        <h1 style={{ fontSize: "clamp(26px, 7vw, 30px)", lineHeight: 1.2, overflowWrap: "break-word", fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
+        <p style={{ opacity: 0.75, lineHeight: 1.6, maxWidth: 720, margin: 0 }}>
           O ALEX pode analisar o código, consultar ficheiros e propor alterações numa branch isolada através de uma Pull Request Draft.
           Não faz merge, não publica deployments e ainda não executa testes num runner isolado.
         </p>
