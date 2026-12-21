@@ -67,12 +67,12 @@ async function github(path: string, init: RequestInit = {}) {
   return data;
 }
 
-async function findExistingPullRequest(branch: string): Promise<GitHubEvolutionPullRequest | null> {
+async function findExistingPullRequest(branch: string, baseBranch = BASE): Promise<GitHubEvolutionPullRequest | null> {
   const query = "/repos/" + REPOSITORY + "/pulls?state=all&head=" +
-    encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(BASE) + "&per_page=100";
+    encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(baseBranch) + "&per_page=100";
   const prs = await github(query);
   if (!Array.isArray(prs)) throw new Error("GitHub pull request lookup returned an invalid response.");
-  const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === BASE && pr?.state === "open");
+  const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === baseBranch && pr?.state === "open");
   if (!match) return null;
   if (!Number.isSafeInteger(match.number) || typeof match.html_url !== "string" ||
       typeof match.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(match.head.sha)) {
@@ -83,7 +83,7 @@ async function findExistingPullRequest(branch: string): Promise<GitHubEvolutionP
 
 async function getBranchRef(branch: string) {
   try {
-    return await github("/repos/" + REPOSITORY + "/git/ref/heads/" + branch);
+    return await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(branch));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("GitHub API 404:")) return null;
     throw error;
@@ -97,12 +97,16 @@ export type GitHubEvolutionPullRequest = { number: number; url: string; headSha:
  * branch, skips files already committed with the exact requested content,
  * and recovers an already-created PR before attempting another one.
  */
-export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[]): Promise<GitHubEvolutionPullRequest> {
-  if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId) {
+export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch = BASE): Promise<GitHubEvolutionPullRequest> {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId ||
+      typeof baseBranch !== "string" || !/^[A-Za-z0-9._/-]{1,100}$/.test(baseBranch) ||
+      baseBranch.includes("..") || baseBranch.startsWith("/") || baseBranch.endsWith("/")) {
     throw new Error("Evolution branch identity is invalid.");
   }
 
-  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + BASE);
+  // Keep applying corrected patches to the same deterministic branch after a
+  // Draft PR exists; otherwise the agent could never iterate on its own fixes.
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(baseBranch));
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("ALEX base branch could not be verified.");
@@ -156,7 +160,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   }
 
   // A retry after GitHub accepted the PR but before D1 persisted it must reuse it.
-  const recoveredPr = await findExistingPullRequest(branch);
+  const recoveredPr = await findExistingPullRequest(branch, baseBranch);
   if (recoveredPr) return recoveredPr;
 
   try {
@@ -165,7 +169,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
       body: JSON.stringify({
         title: "ALEX: proposta de evolução " + jobId.slice(0, 8),
         head: branch,
-        base: BASE,
+        base: baseBranch,
         draft: true,
         body: [
           "## Alteração proposta pelo executor isolado do ALEX",
@@ -184,26 +188,28 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
     }
     return { number: pr.number, url: pr.html_url, headSha: pr.head.sha };
   } catch (error) {
-    const recovered = await findExistingPullRequest(branch);
+    const recovered = await findExistingPullRequest(branch, baseBranch);
     if (recovered) return recovered;
     throw error;
   }
 }
 
-export function evaluateEvolutionCheckRuns(checks: Array<{ status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
+export function evaluateEvolutionCheckRuns(checks: Array<{ name?: string; status?: string; conclusion?: string; check_suite?: { id?: number } }> | null | undefined) {
   const runs = Array.isArray(checks) ? checks : [];
-  // Require three distinct GitHub check suites, not merely three job runs:
-  // one workflow cannot satisfy the gate by emitting multiple successful jobs.
+  if (!runs.length) return { state: "pending" as const, total: 0 };
   const suiteIds = runs.map((check) => check.check_suite?.id);
   if (suiteIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0)) {
     return { state: "pending" as const, total: runs.length };
   }
-  const uniqueSuites = new Set(suiteIds);
-  if (uniqueSuites.size < 3) return { state: "pending" as const, total: runs.length };
+  // The Cloudflare validation workflow is the required gate for source patches.
+  // D1/private-store and other checks are additionally enforced whenever GitHub
+  // reports them, but are not mandatory when their path filters do not match.
+  if (!runs.some((check) => check.name === "validate")) {
+    return { state: "pending" as const, total: runs.length };
+  }
   if (runs.some((check) => check.status !== "completed")) {
     return { state: "pending" as const, total: runs.length };
   }
-  // Only an explicit success is evidence that a check actually ran and passed.
   // Skipped/neutral/cancelled/timed_out/action_required are never approvals.
   if (runs.some((check) => check.conclusion !== "success")) {
     return { state: "failed" as const, total: runs.length };
@@ -215,4 +221,91 @@ export async function getEvolutionPullRequestChecks(headSha: string) {
   if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("Pull request head SHA is invalid.");
   const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100");
   return evaluateEvolutionCheckRuns(Array.isArray(data?.check_runs) ? data.check_runs : []);
+}
+
+export async function getEvolutionPullRequestValidation(branch: string, baseBranch = BASE) {
+  if (!/^alex\/evolution\/[A-Za-z0-9_-]{20,40}$/.test(branch)) {
+    throw new Error("Evolution branch identity is invalid.");
+  }
+  const pullRequest = await findExistingPullRequest(branch, baseBranch);
+  if (!pullRequest) return { state: "not_found" as const, pullRequest: null, checks: [] as Array<Record<string, unknown>> };
+
+  const data = await github("/repos/" + REPOSITORY + "/commits/" + pullRequest.headSha + "/check-runs?filter=latest&per_page=100");
+  const rawChecks = Array.isArray(data?.check_runs) ? data.check_runs.slice(0, 30) : [];
+  const state = evaluateEvolutionCheckRuns(rawChecks);
+  const checks = await Promise.all(rawChecks.map(async (check: any) => {
+    const item: Record<string, unknown> = {
+      name: typeof check.name === "string" ? check.name.slice(0, 100) : "unknown",
+      status: typeof check.status === "string" ? check.status : "unknown",
+      conclusion: typeof check.conclusion === "string" ? check.conclusion : null,
+      detailsUrl: typeof check.html_url === "string" ? check.html_url : null,
+      summary: typeof check.output?.summary === "string" ? check.output.summary.slice(0, 3000) : null,
+      title: typeof check.output?.title === "string" ? check.output.title.slice(0, 300) : null,
+    };
+    if (check.status === "completed" && check.conclusion !== "success" &&
+        Number.isSafeInteger(check.id) && check.id > 0) {
+      try {
+        const annotations = await github("/repos/" + REPOSITORY + "/check-runs/" + check.id + "/annotations");
+        item.annotations = (Array.isArray(annotations) ? annotations : []).slice(0, 20).map((annotation: any) => ({
+          path: typeof annotation.path === "string" ? annotation.path.slice(0, 240) : null,
+          line: Number.isSafeInteger(annotation.start_line) ? annotation.start_line : null,
+          message: typeof annotation.message === "string" ? annotation.message.slice(0, 1500) : null,
+          level: typeof annotation.annotation_level === "string" ? annotation.annotation_level : null,
+        }));
+      } catch {
+        item.annotations = [];
+      }
+    }
+    return item;
+  }));
+  // Actions job summaries provide actionable failure context without exposing
+  // raw runner logs or requiring the model to infer failures from a green check.
+  let actions: { state: "available" | "permission_missing" | "not_found"; runs: Array<Record<string, unknown>> } = {
+    state: "not_found", runs: []
+  };
+  try {
+    const runData = await github("/repos/" + REPOSITORY + "/actions/runs?head_sha=" +
+      encodeURIComponent(pullRequest.headSha) + "&per_page=10");
+    const matchingRuns = (Array.isArray(runData?.workflow_runs) ? runData.workflow_runs : [])
+      .filter((run: any) => Array.isArray(run.pull_requests) &&
+        run.pull_requests.some((item: any) => item?.number === pullRequest.number))
+      .slice(0, 5);
+    actions.runs = await Promise.all(matchingRuns.map(async (run: any) => {
+      const summary: Record<string, unknown> = {
+        id: Number.isSafeInteger(run.id) ? run.id : null,
+        name: typeof run.name === "string" ? run.name.slice(0, 120) : null,
+        event: typeof run.event === "string" ? run.event : null,
+        status: typeof run.status === "string" ? run.status : "unknown",
+        conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+        headSha: typeof run.head_sha === "string" ? run.head_sha : null,
+        url: typeof run.html_url === "string" ? run.html_url : null,
+        jobs: [] as Array<Record<string, unknown>>,
+      };
+      if (!Number.isSafeInteger(run.id) || run.id <= 0) return summary;
+      const jobData = await github("/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=50");
+      summary.jobs = (Array.isArray(jobData?.jobs) ? jobData.jobs : []).slice(0, 20).map((job: any) => ({
+        name: typeof job.name === "string" ? job.name.slice(0, 120) : "unknown",
+        status: typeof job.status === "string" ? job.status : "unknown",
+        conclusion: typeof job.conclusion === "string" ? job.conclusion : null,
+        url: typeof job.html_url === "string" ? job.html_url : null,
+        steps: (Array.isArray(job.steps) ? job.steps : []).slice(0, 40).map((step: any) => ({
+          name: typeof step.name === "string" ? step.name.slice(0, 120) : "unknown",
+          status: typeof step.status === "string" ? step.status : "unknown",
+          conclusion: typeof step.conclusion === "string" ? step.conclusion : null,
+        })),
+      }));
+      return summary;
+    }));
+    actions.state = "available";
+  } catch (error) {
+    actions.state = error instanceof Error && error.message.startsWith("GitHub API 403:")
+      ? "permission_missing" : "not_found";
+  }
+  return {
+    state: state.state,
+    total: state.total,
+    pullRequest: { number: pullRequest.number, url: pullRequest.url, headSha: pullRequest.headSha },
+    checks,
+    actions,
+  };
 }

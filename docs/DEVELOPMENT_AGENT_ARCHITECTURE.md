@@ -120,17 +120,3 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 ## Leitura de resultados do GitHub Actions — 21/12/2026
 
 A ferramenta `repo.read_pull_request_checks` também consulta, para a PR Draft isolada da tarefa, os workflow runs associados ao SHA exato, os estados dos jobs e os resultados de cada step. O acesso é limitado à própria PR e a um máximo de cinco runs, vinte jobs por run e quarenta steps por job. Se a GitHub App não tiver Actions read, a resposta identifica `permission_missing`; não presume sucesso nem inventa logs. A ferramenta não executa workflows nem lê os logs completos dos jobs; o runner GitHub-hosted continua a executar os comandos e o ALEX recebe os resultados estruturados para decidir a correção.
-
-
-## Runner isolado de desenvolvimento — 21/12/2026
-
-- Adicionado `.github/workflows/alex-isolated-development-runner.yml` na branch `alex/reconciled-development-agent`.
-- O workflow é acionado por push para a branch de integração e para branches `alex/evolution/**`; também cobre PRs dirigidas à branch `cloudflare/metricool-port`.
-- Cada execução usa uma VM GitHub-hosted efémera Ubuntu, timeout máximo de 25 minutos, token sem persistência no checkout e permissão `contents: read`.
-- Não recebe secrets, credenciais Cloudflare/GitHub App, permissões de escrita, nem executa deployments ou merges.
-- Executa apenas comandos fixos: sincronização do lockfile sem lifecycle scripts, instalação de dependências, build Next.js e suite de testes existente.
-- O modelo não pode enviar comandos shell arbitrários para este runner. A execução é limitada ao pipeline versionado no próprio repositório.
-- O workflow publica um resumo do SHA testado, permissões e limites. Os logs completos permanecem no GitHub Actions; a rota do agente ainda não tem uma ferramenta de download/consulta integral desses logs.
-- Commit inicial do runner: `9ed8ecea8fe2d8893030ab60e27444efa8882e5c`.
-- Esta implementação fornece execução efémera e repetível de build/testes, mas não é um sandbox de execução arbitrária nem valida ainda a execução end-to-end do agente no Worker Cloudflare.
-- Próxima prova: confirmar que o push deste commit acionou o runner, inspecionar cada step e corrigir falhas sem ampliar permissões. Não fazer merge ou deploy por efeito deste workflow.

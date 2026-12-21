@@ -5,7 +5,7 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent, type DevelopmentTool } from "@/lib/development-agent";
-import { createEvolutionPullRequest } from "@/lib/github-app-evolution";
+import { createEvolutionPullRequest, getEvolutionPullRequestValidation } from "@/lib/github-app-evolution";
 import { validateEvolutionPatch, type PatchFile } from "@/lib/autoevolution-executor";
 
 export const runtime = "nodejs";
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 const REPOSITORY = "LFSP2050/Alex--Assistente";
 const BRANCH = "cloudflare/metricool-port";
+const WRITE_BASE = BRANCH;
 const API = "https://api.github.com";
 const MAX_FILE_BYTES = 48_000;
 const ALLOWED_ROOTS = new Set(["app", "lib", "tests", "docs", "migrations"]);
@@ -29,60 +30,12 @@ function validateRepoPath(value: unknown): value is string {
     parts.every(part => /^[A-Za-z0-9._-]+$/.test(part)) &&
     !parts.some(part => part.startsWith(".") || part.toLowerCase().includes("secret") || part.toLowerCase().includes("credential"));
 }
-
-async function readEvolutionPullRequestValidation(branch: string) {
-  const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-  const query = new URLSearchParams({ state: "open", head: "LFSP2050:" + branch, base: BRANCH, per_page: "10" });
-  const prsResponse = await fetch(API + "/repos/" + REPOSITORY + "/pulls?" + query, { headers, cache: "no-store" });
-  if (!prsResponse.ok) throw new Error("GitHub pull request lookup failed with HTTP " + prsResponse.status + ".");
-  const prs = await prsResponse.json() as Array<{ number?: number; html_url?: string; head?: { sha?: string }; draft?: boolean }>;
-  const pr = Array.isArray(prs) ? prs.find(item => Number.isSafeInteger(item.number) && typeof item.head?.sha === "string") : undefined;
-  if (!pr || !pr.number || !pr.head?.sha) return { found: false, branch, base: BRANCH };
-  const checksResponse = await fetch(API + "/repos/" + REPOSITORY + "/commits/" + encodeURIComponent(pr.head.sha) + "/check-runs", { headers, cache: "no-store" });
-  if (!checksResponse.ok) throw new Error("GitHub check-run lookup failed with HTTP " + checksResponse.status + ".");
-  const checks = await checksResponse.json() as { total_count?: number; check_runs?: Array<{ name?: string; status?: string; conclusion?: string; html_url?: string; check_suite?: { id?: number } }> };
-  const workflowResponse = await fetch(API + "/repos/" + REPOSITORY + "/actions/runs?head_sha=" + encodeURIComponent(pr.head.sha) + "&per_page=20", { headers, cache: "no-store" });
-  let workflowRuns: Array<Record<string, unknown>> = [];
-  let actionsReadAvailable = workflowResponse.ok;
-  if (workflowResponse.ok) {
-    const workflowData = await workflowResponse.json() as { workflow_runs?: Array<{ id?: number; name?: string; status?: string; conclusion?: string; html_url?: string }> };
-    for (const run of (Array.isArray(workflowData.workflow_runs) ? workflowData.workflow_runs : []).slice(0, 10)) {
-      if (!Number.isSafeInteger(run.id)) continue;
-      const jobsResponse = await fetch(API + "/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=100", { headers, cache: "no-store" });
-      if (!jobsResponse.ok) { actionsReadAvailable = false; continue; }
-      const jobsData = await jobsResponse.json() as { jobs?: Array<{ name?: string; status?: string; conclusion?: string; html_url?: string; steps?: Array<{ name?: string; status?: string; conclusion?: string; number?: number }> }> };
-      workflowRuns.push({
-        name: run.name || "workflow", status: run.status || "unknown",
-        conclusion: run.conclusion || null, url: run.html_url || null,
-        jobs: (Array.isArray(jobsData.jobs) ? jobsData.jobs : []).map(job => ({
-          name: job.name || "job", status: job.status || "unknown",
-          conclusion: job.conclusion || null, url: job.html_url || null,
-          steps: (Array.isArray(job.steps) ? job.steps : []).map(step => ({
-            number: step.number, name: step.name || "step",
-            status: step.status || "unknown", conclusion: step.conclusion || null
-          }))
-        }))
-      });
-    }
-  }
-  return {
-    found: true, number: pr.number, url: pr.html_url || null, branch, base: BRANCH,
-    draft: Boolean(pr.draft), headSha: pr.head.sha,
-    totalChecks: Number(checks.total_count || 0),
-    checks: (Array.isArray(checks.check_runs) ? checks.check_runs : []).map(check => ({
-      name: check.name || "unnamed", status: check.status || "unknown",
-      conclusion: check.conclusion || null, suiteId: check.check_suite?.id || null, url: check.html_url || null
-    })),
-    actionsReadAvailable, workflowRuns
-  };
-}
-
 function repoTools(): DevelopmentTool[] {
   return [
     {
       name: "repo.read_file",
       access: "read",
-      description: "Read one text file from the fixed ALEX development branch. Only app, lib, tests, docs and migrations paths are allowed.",
+      description: "Read one text file from the fixed isolated ALEX development branch. Only app, lib, tests, docs and migrations paths are allowed.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: { path: { type: "string", minLength: 1, maxLength: 240 } },
@@ -150,7 +103,7 @@ function repoTools(): DevelopmentTool[] {
       },
       async execute(_input, context) {
         const branch = "alex/evolution/" + context.taskId;
-        return readEvolutionPullRequestValidation(branch);
+        return getEvolutionPullRequestValidation(branch, WRITE_BASE);
       }
     },
     {
@@ -191,8 +144,8 @@ function repoTools(): DevelopmentTool[] {
       async execute(input, context) {
         if (!/^[A-Za-z0-9_-]{20,40}$/.test(context.taskId)) throw new Error("Task ID cannot be used as an isolated branch identity.");
         const branch = "alex/evolution/" + context.taskId;
-        const pr = await createEvolutionPullRequest(context.taskId, branch, input.files as PatchFile[]);
-        return { pullRequest: pr.url, number: pr.number, branch, base: BRANCH, draft: true, merged: false, deployed: false };
+        const pr = await createEvolutionPullRequest(context.taskId, branch, input.files as PatchFile[], WRITE_BASE);
+        return { pullRequest: pr.url, number: pr.number, branch, base: WRITE_BASE, draft: true, merged: false, deployed: false };
       }
     }
   ];
@@ -209,7 +162,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = await readBoundedJson(request, 12_000) as { taskId?: unknown; prompt?: unknown; resume?: unknown };
+    const body = await readBoundedJson(request, 12_000) as { taskId?: unknown; prompt?: unknown };
     if (!validateTaskId(body?.taskId) || typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica taskId (16–64 caracteres) e prompt (máximo 8.000 caracteres)." }, { status: 400 });
     }
@@ -225,7 +178,7 @@ export async function POST(request: NextRequest) {
     const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
     const store = createD1DevelopmentTaskStore(env.ALEX_DB, authSecret);
     const existing = await store.load(body.taskId, session.sub);
-    if (existing && existing.state.status !== "running" && body.resume !== true) {
+    if (existing && existing.state.status !== "running") {
       return NextResponse.json({
         taskId: existing.state.taskId,
         status: existing.state.status,

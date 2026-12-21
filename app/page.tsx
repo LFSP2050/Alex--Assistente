@@ -376,6 +376,7 @@ export default function Home(){
         <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
       <a className="nav" href="/business">€　Business Manager</a>
+      <a className="nav" href="/development">⌘　Agente de desenvolvimento</a>
       <a className="nav" href="#historico">≡　Histórico</a>
     </aside>
     <section className="content">
