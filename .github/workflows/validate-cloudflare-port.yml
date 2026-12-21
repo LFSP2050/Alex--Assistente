@@ -43,6 +43,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Diagnose GitHub App credentials (presence only)
+        env:
+          ALEX_GITHUB_APP_ID: ${{ secrets.ALEX_GITHUB_APP_ID || vars.ALEX_GITHUB_APP_ID }}
+          ALEX_GITHUB_APP_INSTALLATION_ID: ${{ secrets.ALEX_GITHUB_APP_INSTALLATION_ID || vars.ALEX_GITHUB_APP_INSTALLATION_ID }}
+          ALEX_GITHUB_APP_PRIVATE_KEY: ${{ secrets.ALEX_GITHUB_APP_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ALEX_GITHUB_APP_ID ALEX_GITHUB_APP_INSTALLATION_ID ALEX_GITHUB_APP_PRIVATE_KEY; do
+            if [ -n "${!name:-}" ]; then
+              echo "$name: configured"
+            else
+              echo "$name: missing"
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
