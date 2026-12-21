@@ -18,7 +18,7 @@ export function parseGitHubAppPrivateKey(value: string) {
   if ((pem.startsWith('"') && pem.endsWith('"')) || (pem.startsWith("'") && pem.endsWith("'"))) {
     pem = pem.slice(1, -1).trim();
   }
-  pem = pem.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  pem = pem.split("\\\\r\\\\n").join("\n").split("\\\\n").join("\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
   // Accept a base64-encoded PEM as well as the normal PEM secret format.
   if (!pem.includes("-----BEGIN") && /^[A-Za-z0-9+/=\s]+$/.test(pem)) {
