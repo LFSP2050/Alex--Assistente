@@ -67,12 +67,12 @@ async function github(path: string, init: RequestInit = {}) {
   return data;
 }
 
-async function findExistingPullRequest(branch: string): Promise<GitHubEvolutionPullRequest | null> {
+async function findExistingPullRequest(branch: string, baseBranch = BASE): Promise<GitHubEvolutionPullRequest | null> {
   const query = "/repos/" + REPOSITORY + "/pulls?state=all&head=" +
-    encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(BASE) + "&per_page=100";
+    encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(baseBranch) + "&per_page=100";
   const prs = await github(query);
   if (!Array.isArray(prs)) throw new Error("GitHub pull request lookup returned an invalid response.");
-  const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === BASE && pr?.state === "open");
+  const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === baseBranch && pr?.state === "open");
   if (!match) return null;
   if (!Number.isSafeInteger(match.number) || typeof match.html_url !== "string" ||
       typeof match.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(match.head.sha)) {
@@ -97,15 +97,18 @@ export type GitHubEvolutionPullRequest = { number: number; url: string; headSha:
  * branch, skips files already committed with the exact requested content,
  * and recovers an already-created PR before attempting another one.
  */
-export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[]): Promise<GitHubEvolutionPullRequest> {
-  if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId) {
+export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch = BASE): Promise<GitHubEvolutionPullRequest> {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId ||
+      typeof baseBranch !== "string" || !/^[A-Za-z0-9._/-]{1,100}$/.test(baseBranch) ||
+      baseBranch.includes("..") || baseBranch.startsWith("/") || baseBranch.endsWith("/")) {
     throw new Error("Evolution branch identity is invalid.");
   }
 
-  const existingPr = await findExistingPullRequest(branch);
+  const existingPr = await findExistingPullRequest(branch, baseBranch);
   if (existingPr) return existingPr;
 
-  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + BASE);
+  const encodedBase = baseBranch.split("/").map(encodeURIComponent).join("/");
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads/" + encodedBase);
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("ALEX base branch could not be verified.");
@@ -159,7 +162,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
   }
 
   // A retry after GitHub accepted the PR but before D1 persisted it must reuse it.
-  const recoveredPr = await findExistingPullRequest(branch);
+  const recoveredPr = await findExistingPullRequest(branch, baseBranch);
   if (recoveredPr) return recoveredPr;
 
   try {
@@ -168,7 +171,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
       body: JSON.stringify({
         title: "ALEX: proposta de evolução " + jobId.slice(0, 8),
         head: branch,
-        base: BASE,
+        base: baseBranch,
         draft: true,
         body: [
           "## Alteração proposta pelo executor isolado do ALEX",
@@ -187,7 +190,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
     }
     return { number: pr.number, url: pr.html_url, headSha: pr.head.sha };
   } catch (error) {
-    const recovered = await findExistingPullRequest(branch);
+    const recovered = await findExistingPullRequest(branch, baseBranch);
     if (recovered) return recovered;
     throw error;
   }

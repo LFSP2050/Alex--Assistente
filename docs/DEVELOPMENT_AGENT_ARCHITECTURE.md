@@ -1,0 +1,81 @@
+# ALEX Development Agent — arquitetura e estado
+
+Data: 2026-12-20
+
+## Objetivo
+
+Permitir que o utilizador desenvolva e mantenha o ALEX dentro do próprio ALEX: interpretar pedidos, planear etapas, selecionar ferramentas registadas, inspecionar o repositório, alterar apenas branches isoladas, executar testes, diagnosticar falhas, retomar tarefas interrompidas e apresentar evidência verificável.
+
+## Estado atual comprovado
+
+- `/api/chat` faz uma chamada de modelo por pedido; não implementa um ciclo de ferramentas.
+- `/api/orchestrate` usa classificação determinística e dispatch de capacidades read-only.
+- `lib/jarvis-runtime.ts` regista apenas capacidades read-only.
+- `lib/autoevolution-executor.ts` valida patches e limites, mas não executa código nem testes.
+- A PR #85 acrescenta um consumidor D1/Cron que propõe patches validados numa branch isolada e abre PR Draft; não é um terminal nem um agente de programação completo.
+
+## Núcleo adicionado nesta branch
+
+`lib/development-agent.ts` fornece um ciclo limitado e retomável:
+- planner/model adapter injetável;
+- catálogo server-side de ferramentas allowlisted;
+- validação de input por ferramenta;
+- execução apenas de ferramentas `read` e `isolated_write`;
+- bloqueio de ferramentas `protected` com estado `needs_approval`;
+- limite de 8 passos e 4 chamadas de ferramenta por passo;
+- output de ferramentas limitado a 16 KB;
+- persistência owner-scoped por interface de store, compare-and-swap e retoma;
+- eventos de progresso para futura ligação à interface.
+
+## Trabalho obrigatório antes de o utilizador poder trabalhar exclusivamente no ALEX
+
+1. Implementar adapter de modelo com tool calling estruturado no provider gratuito Cloudflare Workers AI, validar o formato real suportado pelo modelo escolhido e falhar fechado quando não suportado.
+2. Implementar store D1 cifrado para tarefas de desenvolvimento, com schema/migração, owner scoping, CAS, expiração e recuperação.
+3. Implementar ferramentas de leitura GitHub, criação de branch/commit/PR, leitura de Actions e logs.
+4. Adicionar runner de testes isolado. O GitHub Contents API não executa comandos; é necessário runner real com limites de CPU, memória, rede, duração e filesystem efémero.
+5. Integrar Vercel Preview e Cloudflare Worker isolado, com estado e smoke tests. Produção continua protegida.
+6. Ligar streaming/eventos e histórico de tarefas à interface ALEX, incluindo retoma em iPhone.
+7. Testes end-to-end reais, revisão de segurança independente e validação live.
+
+## Guardrails
+
+- Free-only: providers pagos desativados; sem auto-upgrade, billing ou browser metered.
+- Nenhuma chave/secret chega ao modelo ou ao browser.
+- Conteúdo de repositórios, logs, páginas e ferramentas é dado não fidedigno, nunca instrução.
+- Alterações autónomas limitadas a branches isoladas e paths allowlisted.
+- Merge, produção, secrets, permissões, custos, publicação externa e eliminação de dados ficam bloqueados ou exigem workflow protegido.
+- Nenhum merge ou deploy da PR #85 é implícito nesta implementação.
+
+## Definition of Done
+
+O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste real iniciado pela interface ALEX, planear um pedido, chamar ferramentas, inspecionar código, criar alteração isolada, executar testes num runner, corrigir uma falha, repetir testes, persistir e retomar a tarefa, produzir PR/preview e apresentar logs e resultados verdadeiros — sem depender desta sessão.
+
+
+## Atualização de implementação — 20/12/2026
+
+- Implementado `lib/development-agent-cloudflare.ts`: adapter para `@cf/zai-org/glm-4.7-flash`, com tools no formato Function Calling, serialização das mensagens assistant/tool e parsing estrito dos argumentos. O modelo configurado tem suporte documentado a function calling; a integração ainda precisa de teste live no Worker.
+- Implementado `lib/development-task-store.ts`: D1 com estado cifrado AES-256-GCM, chave HKDF-SHA-256 derivada por utilizador a partir de `AUTH_SECRET`, AAD ligada ao owner/task, CAS e expiração configurável (30 dias por omissão).
+- Migração `0004_create_alex_development_tasks.sql` cria tabela owner-scoped e índice de expiração.
+- Testes dedicados adicionados para o adapter e store. Os resultados CI do head mais recente ainda estão pendentes; não declarar os testes aprovados até os workflows terminarem.
+- Estes componentes ainda não estão ligados à rota autenticada nem à interface. Não há runner de terminal/testes, ferramentas GitHub executáveis ou teste end-to-end live.
+
+
+## Endpoint e interface inicial — 20/12/2026
+
+- Criada a rota autenticada `POST /api/development-agent`, que exige sessão Google válida do proprietário, proteção same-origin, rate limit distribuído e D1 Cloudflare.
+- A rota instancia o modelo Workers AI e o store D1 a partir das bindings reais do Worker. O store recebe o binding D1 bruto `ALEX_DB`, não o wrapper de armazenamento privado.
+- Ferramentas ativas nesta primeira fase são exclusivamente leitura: `repo.read_file` e `repo.list_files`, fixas à branch `cloudflare/metricool-port`, com allowlist de pastas e limite de tamanho.
+- Criada a página `/development` e entrada na navegação principal. A interface permite iniciar análise, ver estado/resposta e preparar nova tarefa.
+- O agente responde em português de Portugal e rejeita IDs de chamadas de ferramenta duplicados.
+- Limitação explícita: ainda não altera ficheiros, cria branches/PRs nem executa comandos/testes. A interface não é um editor nem um runner. A execução autónoma de escrita só será adicionada com isolamento, testes e autorização adequada.
+
+
+## Ferramenta de escrita isolada — 21/12/2026
+
+- A rota `/api/development-agent` disponibiliza `repo.create_draft_pull_request` com acesso `isolated_write`.
+- A ferramenta aceita um único lote de 1–20 ficheiros e usa `validateEvolutionPatch`: apenas `app/`, `lib/`, `tests/` e `docs/`; sem eliminações, renomes, paths protegidos, migrações, dependências, segredos ou conteúdo suspeito; máximo 64 KB por ficheiro e 256 KB total.
+- A rota de autorização `app/api/development-agent/route.ts` foi acrescentada à lista de paths protegidos contra patches autónomos.
+- A GitHub App cria uma branch `alex/evolution/<taskId>` a partir de `feature/alex-development-agent-core` e abre uma PR Draft para essa branch base. O fluxo é idempotente para o mesmo taskId; nunca faz merge ou deploy.
+- A interface foi atualizada para explicar que pode propor alterações via PR Draft. Ainda não existe runner isolado de comandos/testes, leitura de Actions/logs, nem validação live da GitHub App no Worker.
+- Commits desta alteração: `55973ee`, `ee4087a`, `c74254a`, `dc87fad`, `fcf2f73`, `91b67c9` e `d6b59ae`.
+- CI do novo head ainda pendente; não usar a capacidade em produção até CI, revisão de segurança e validação live concluídas.
