@@ -21,6 +21,8 @@ type WorkerEnv = {
   CLOUDFLARE_AI_ENABLED?: string;
   CLOUDFLARE_AI_MODEL?: string;
   BROWSER?: BrowserBinding;
+  BROWSER_AUTOMATION_URL?: string;
+  BROWSER_AUTOMATION_TOKEN?: string;
 };
 
 function safeRouteLabel(pathname: string): string {
@@ -53,7 +55,10 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
     try { body = JSON.parse(rawBody) as { url?: unknown }; }
     catch { return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 }); }
     if (typeof body.url !== "string" || body.url.length > 2048) return NextResponse.json({ error: "Indica um URL válido." }, { status: 400 });
-    const result = await readPublicPage(env.BROWSER, body.url);
+    const result = await readPublicPage(env.BROWSER, body.url, {
+      endpoint: env.BROWSER_AUTOMATION_URL,
+      token: env.BROWSER_AUTOMATION_TOKEN,
+    });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Falha na navegação.";
