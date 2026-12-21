@@ -8,6 +8,8 @@ on:
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
       - feature/alex-development-agent-core
+      - feat/provider-independent-browser
+      - feat/remote-playwright-adapter
   pull_request:
     branches:
       - cloudflare/metricool-port
@@ -15,6 +17,7 @@ on:
       - cloudflare/central-read-dispatch
       - feature/alex-cloudflare-github-app-runner
       - feature/alex-development-agent-core
+      - feat/provider-independent-browser
     paths:
       - "app/**"
       - "lib/**"
