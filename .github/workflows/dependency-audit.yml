@@ -48,16 +48,6 @@ jobs:
       - name: Preview non-breaking dependency fixes
         shell: bash
         run: |
-          npm audit fix --dry-run --json > audit-fix-plan.json || true
-          node <<'NODE'
-          const fs = require('node:fs');
-          const report = JSON.parse(fs.readFileSync('audit-fix-plan.json', 'utf8'));
-          console.log('PROPOSED FIX SUMMARY');
-          console.log(JSON.stringify({
-            added: report.added,
-            removed: report.removed,
-            changed: report.changed,
-            audited: report.audited,
-            vulnerabilities: report.audit?.metadata?.vulnerabilities ?? report.metadata?.vulnerabilities
-          }, null, 2));
-          NODE
+          npm audit fix --dry-run --silent > audit-fix-plan.txt 2>&1 || true
+          echo 'DRY-RUN FIX PLAN'
+          cat audit-fix-plan.txt
