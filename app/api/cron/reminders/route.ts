@@ -61,7 +61,7 @@ export const POST = handleSchedule(async () => {
       console.warn("ALEX Todoist reminders unavailable; continuing with Google Calendar events only. Reauthorization may be required.", error);
     }
     const result = await sendDuePushReminders(calendar.events, tasks);
-    await savePersistentGoogleSession(await getValidGoogleSession(googleSession));
+    await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
     console.info("ALEX automatic push reminders completed", {
       calendarEvents: calendar.events.length,
       todoistTasks: tasks.length,
