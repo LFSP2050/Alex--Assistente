@@ -54,8 +54,8 @@ async function unseal(value: string, owner: string, taskId: string, key: CryptoK
   const parts = value.split(".");
   if (parts.length !== 3 || parts[0] !== "v1") throw new Error("Formato da tarefa cifrada inválido.");
   const plain = await crypto.subtle.decrypt({
-    name: "AES-GCM", iv: fromBase64(parts[1]), additionalData: associatedData(owner, taskId), tagLength: 128
-  }, key, fromBase64(parts[2]));
+    name: "AES-GCM", iv: toArrayBuffer(fromBase64(parts[1])), additionalData: toArrayBuffer(associatedData(owner, taskId)), tagLength: 128
+  }, key, toArrayBuffer(fromBase64(parts[2])));
   const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)) as DevelopmentTaskState;
   if (!parsed || parsed.schemaVersion !== 1 || parsed.taskId !== taskId || typeof parsed.ownerId !== "string" || parsed.ownerId.length < 1 ||
       parsed.status === undefined || !Array.isArray(parsed.messages)) throw new Error("Estado da tarefa cifrada inválido.");
