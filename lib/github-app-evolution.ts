@@ -222,3 +222,46 @@ export async function getEvolutionPullRequestChecks(headSha: string) {
   const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100");
   return evaluateEvolutionCheckRuns(Array.isArray(data?.check_runs) ? data.check_runs : []);
 }
+
+export async function getEvolutionPullRequestValidation(branch: string, baseBranch = BASE) {
+  if (!/^alex\/evolution\/[A-Za-z0-9_-]{20,40}$/.test(branch)) {
+    throw new Error("Evolution branch identity is invalid.");
+  }
+  const pullRequest = await findExistingPullRequest(branch, baseBranch);
+  if (!pullRequest) return { state: "not_found" as const, pullRequest: null, checks: [] as Array<Record<string, unknown>> };
+
+  const data = await github("/repos/" + REPOSITORY + "/commits/" + pullRequest.headSha + "/check-runs?filter=latest&per_page=100");
+  const rawChecks = Array.isArray(data?.check_runs) ? data.check_runs.slice(0, 30) : [];
+  const state = evaluateEvolutionCheckRuns(rawChecks);
+  const checks = await Promise.all(rawChecks.map(async (check: any) => {
+    const item: Record<string, unknown> = {
+      name: typeof check.name === "string" ? check.name.slice(0, 100) : "unknown",
+      status: typeof check.status === "string" ? check.status : "unknown",
+      conclusion: typeof check.conclusion === "string" ? check.conclusion : null,
+      detailsUrl: typeof check.html_url === "string" ? check.html_url : null,
+      summary: typeof check.output?.summary === "string" ? check.output.summary.slice(0, 3000) : null,
+      title: typeof check.output?.title === "string" ? check.output.title.slice(0, 300) : null,
+    };
+    if (check.status === "completed" && check.conclusion !== "success" &&
+        Number.isSafeInteger(check.id) && check.id > 0) {
+      try {
+        const annotations = await github("/repos/" + REPOSITORY + "/check-runs/" + check.id + "/annotations");
+        item.annotations = (Array.isArray(annotations) ? annotations : []).slice(0, 20).map((annotation: any) => ({
+          path: typeof annotation.path === "string" ? annotation.path.slice(0, 240) : null,
+          line: Number.isSafeInteger(annotation.start_line) ? annotation.start_line : null,
+          message: typeof annotation.message === "string" ? annotation.message.slice(0, 1500) : null,
+          level: typeof annotation.annotation_level === "string" ? annotation.annotation_level : null,
+        }));
+      } catch {
+        item.annotations = [];
+      }
+    }
+    return item;
+  }));
+  return {
+    state: state.state,
+    total: state.total,
+    pullRequest: { number: pullRequest.number, url: pullRequest.url, headSha: pullRequest.headSha },
+    checks,
+  };
+}
