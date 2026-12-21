@@ -427,7 +427,7 @@ export default function Home(){
         <div className="integration-next">
           <strong>Próximas integrações</strong>
           <div><span>Home Assistant</span><small>Automação da casa · por configurar</small></div>
-          <div><span>ALEX Web Search / Cloudflare Browser Run</span><small>Pesquisa DuckDuckGo gratuita ativa · navegação Browser Run por integrar e validar; Firecrawl desativado</small></div>
+          <div><span>ALEX Web Search / Cloudflare Browser Run</span><small>DuckDuckGo gratuito ativo · Browser Run em validação (somente leitura, sem créditos de API); Firecrawl desativado</small></div>
           <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
         </div>
       </section>
