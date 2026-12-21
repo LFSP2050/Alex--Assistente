@@ -96,7 +96,12 @@ async function loadTodoistTasks(initial: any) {
 export const POST = handleSchedule(async () => {
   try {
     let googleSession = await getPersistentGoogleSession();
-    let todoistSession = await getPersistentTodoistSession();
+    let todoistSession = null;
+    try {
+      todoistSession = await getPersistentTodoistSession();
+    } catch (error) {
+      console.warn("ALEX could not load the Todoist session; Google Calendar tasks will continue independently.", error);
+    }
     if (!googleSession) {
       console.info("ALEX cross-app rescheduler skipped: Google Calendar is not connected.");
       return;
