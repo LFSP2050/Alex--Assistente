@@ -157,7 +157,15 @@ export async function POST(request: NextRequest): Promise<Response> {
             const researchLimit = enforceRateLimit(request, "orchestrate-research", 5, 60_000);
             if (researchLimit) return researchLimit;
             const query = String(input.query);
-            const result = await searchPublicWeb(query, context.signal);
+            let result: Awaited<ReturnType<typeof searchPublicWeb>>;
+            try {
+              result = await searchPublicWeb(query, context.signal);
+            } catch {
+              return NextResponse.json(
+                { error: "A pesquisa pública está temporariamente indisponível. Tenta novamente mais tarde." },
+                { status: 502, headers: { "Cache-Control": "no-store" } },
+              );
+            }
             const reply = result.results.length
               ? "Encontrei estes resultados para: " + query + "\n\n" + result.results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n")
               : "A pesquisa não devolveu resultados para: " + query;
