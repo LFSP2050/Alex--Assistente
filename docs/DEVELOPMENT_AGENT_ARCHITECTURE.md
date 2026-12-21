@@ -113,3 +113,5 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - Aguardar os novos runs após este commit documental para confirmar que os dois gatilhos estão ativos; nenhum sucesso de CI é presumido.
 
 - Verificação adicional em 2026-12-21: run `50701216367` concluiu com sucesso (build Next.js, testes de aplicação/D1, build Worker, migrações locais e smoke test local). As verificações live de dispatcher/OAuth/integrações foram corretamente skipped porque o evento foi `push`; é necessária uma execução `pull_request` para confirmar o percurso completo dessa condição.
+
+- Os gatilhos de PR também incluem `docs/**` e `.github/workflows/**`, para que alterações de documentação e do próprio workflow acionem a validação.
