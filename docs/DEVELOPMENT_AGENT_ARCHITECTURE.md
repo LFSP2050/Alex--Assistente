@@ -115,3 +115,8 @@ O ALEX só substitui ChatGPT para desenvolvimento quando conseguir, num teste re
 - Verificação adicional em 2026-12-21: run `50701216367` concluiu com sucesso (build Next.js, testes de aplicação/D1, build Worker, migrações locais e smoke test local). As verificações live de dispatcher/OAuth/integrações foram corretamente skipped porque o evento foi `push`; é necessária uma execução `pull_request` para confirmar o percurso completo dessa condição.
 
 - Os gatilhos de PR também incluem `docs/**` e `.github/workflows/**`, para que alterações de documentação e do próprio workflow acionem a validação.
+
+
+## Leitura de resultados do GitHub Actions — 21/12/2026
+
+A ferramenta `repo.read_pull_request_checks` também consulta, para a PR Draft isolada da tarefa, os workflow runs associados ao SHA exato, os estados dos jobs e os resultados de cada step. O acesso é limitado à própria PR e a um máximo de cinco runs, vinte jobs por run e quarenta steps por job. Se a GitHub App não tiver Actions read, a resposta identifica `permission_missing`; não presume sucesso nem inventa logs. A ferramenta não executa workflows nem lê os logs completos dos jobs; o runner GitHub-hosted continua a executar os comandos e o ALEX recebe os resultados estruturados para decidir a correção.
