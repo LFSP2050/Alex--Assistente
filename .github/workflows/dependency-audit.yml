@@ -51,3 +51,13 @@ jobs:
           npm audit fix --dry-run --silent > audit-fix-plan.txt 2>&1 || true
           echo 'DRY-RUN FIX PLAN'
           cat audit-fix-plan.txt
+
+      - name: Inspect resolved Vercel security dependency chain
+        shell: bash
+        run: |
+          echo 'RESOLVED DEPENDENCY TREE'
+          npm ls @vercel/blob @vercel/oidc @vercel/cli-config zod --all || true
+          echo 'PUBLISHED PACKAGE DEPENDENCIES'
+          npm view @vercel/blob@3.0.3 dependencies --json
+          npm view @vercel/oidc@4.0.6 dependencies --json
+          npm view @vercel/cli-config@0.3.6 dependencies --json
