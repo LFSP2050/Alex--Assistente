@@ -5,12 +5,15 @@ import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent, type DevelopmentTool } from "@/lib/development-agent";
+import { createEvolutionPullRequest } from "@/lib/github-app-evolution";
+import { validateEvolutionPatch, type PatchFile } from "@/lib/autoevolution-executor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const REPOSITORY = "LFSP2050/Alex--Assistente";
 const BRANCH = "cloudflare/metricool-port";
+const WRITE_BASE = "feature/alex-development-agent-core";
 const API = "https://api.github.com";
 const MAX_FILE_BYTES = 48_000;
 const ALLOWED_ROOTS = new Set(["app", "lib", "tests", "docs", "migrations"]);
@@ -88,6 +91,44 @@ function repoTools(): DevelopmentTool[] {
           .map(item => item.path);
         return { branch: BRANCH, files, truncated: Boolean(tree.truncated) || files.length === 100 };
       }
+    },
+    {
+      name: "repo.create_draft_pull_request",
+      access: "isolated_write",
+      description: "Apply one bounded batch of source changes to a new isolated branch and open a Draft pull request against the current development-agent branch. Never merges or deploys.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          files: {
+            type: "array", minItems: 1, maxItems: 20,
+            items: {
+              type: "object", additionalProperties: false,
+              properties: {
+                path: { type: "string", minLength: 1, maxLength: 180 },
+                operation: { type: "string", enum: ["add", "update"] },
+                content: { type: "string", maxLength: 65536 }
+              },
+              required: ["path", "operation", "content"]
+            }
+          }
+        },
+        required: ["files"]
+      },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, reason: "Expected a patch object." };
+        const value = input as Record<string, unknown>;
+        if (Object.keys(value).length !== 1 || !Array.isArray(value.files)) return { ok: false, reason: "Expected only a files array." };
+        const files = value.files as PatchFile[];
+        const validation = validateEvolutionPatch(files);
+        if (!validation.valid) return { ok: false, reason: validation.reason };
+        return { ok: true, value: { files } };
+      },
+      async execute(input, context) {
+        if (!/^[A-Za-z0-9_-]{20,40}$/.test(context.taskId)) throw new Error("Task ID cannot be used as an isolated branch identity.");
+        const branch = "alex/evolution/" + context.taskId;
+        const pr = await createEvolutionPullRequest(context.taskId, branch, input.files as PatchFile[], WRITE_BASE);
+        return { pullRequest: pr.url, number: pr.number, branch, base: WRITE_BASE, draft: true, merged: false, deployed: false };
+      }
     }
   ];
 }
@@ -128,7 +169,7 @@ export async function POST(request: NextRequest) {
         pendingApproval: existing.state.pendingApproval || null,
         messages: existing.state.messages.slice(-12),
         branch: BRANCH,
-        capabilities: ["repo.read_file", "repo.list_files"],
+        capabilities: ["repo.read_file", "repo.list_files", "repo.create_draft_pull_request"],
       }, { headers: { "Cache-Control": "no-store" } });
     }
     const task = await runDevelopmentAgent({
