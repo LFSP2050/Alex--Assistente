@@ -49,16 +49,23 @@ export const POST = handleSchedule(async () => {
     const calendar = await loadEvents(googleSession);
     googleSession = calendar.session;
     let tasks: any[] = [];
+    let todoistAvailable = false;
     const todoistSession = await getPersistentTodoistSession();
     if (todoistSession) {
-      const todoist = await loadTasks(todoistSession);
-      tasks = todoist.tasks;
+      try {
+        const todoist = await loadTasks(todoistSession);
+        tasks = todoist.tasks;
+        todoistAvailable = true;
+      } catch (error) {
+        console.warn("ALEX Todoist reminders unavailable; continuing with Google Calendar events only. Reauthorization may be required.", error);
+      }
     }
     const result = await sendDuePushReminders(calendar.events, tasks);
-    await savePersistentGoogleSession(await getValidGoogleSession(googleSession!));
+    await savePersistentGoogleSession(await getValidGoogleSession(googleSession));
     console.info("ALEX automatic push reminders completed", {
       calendarEvents: calendar.events.length,
       todoistTasks: tasks.length,
+      todoistAvailable,
       ...result,
     });
   } catch (error) {
