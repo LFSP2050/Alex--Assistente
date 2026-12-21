@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
       pendingApproval: task.pendingApproval || null,
       messages: task.messages.slice(-12),
       branch: BRANCH,
-      capabilities: ["repo.read_file", "repo.list_files"],
+      capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro interno.";
