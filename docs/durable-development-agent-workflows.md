@@ -83,3 +83,10 @@ Design each `step.do()` callback as a small unit that stays below the Free plan'
 - Status can be retrieved only by the authenticated owner.
 - Existing cron schedules, emergency suspension, and production deployment controls remain unchanged.
 - All relevant tests pass; no paid service or billing upgrade is introduced.
+
+## Tool registry extraction and second CI pass (2026-12-22)
+
+- Extracted the four existing repository tools from `app/api/development-agent/route.ts` into `lib/development-agent-tools.ts` and updated the HTTP route to import `createDevelopmentRepoTools()`. This keeps the allowlist shared and avoids importing a Next.js route from the Workflow runtime.
+- The extracted registry preserves the current permissions: three read-only tools and one isolated Draft PR writer. It still calls the existing GitHub App adapter, which currently reads credentials from `process.env`; Workflow-safe environment injection remains outstanding.
+- GitHub Actions run `51041442478` for commit `1dbee150c5462c2ab0800994f317fc51ff4f521c` completed successfully. Next.js build, application/D1 contract tests, Worker build, local D1 migrations and local Worker/D1 smoke tests passed. Live dispatcher/OAuth checks were skipped for this push event.
+- No Workflow class, binding, durable task endpoint or owner-key change has been implemented. The current HTTP runner remains the only execution path.
