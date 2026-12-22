@@ -82,7 +82,8 @@ jobs:
           ];
           for (const item of pages) {
             const page = await browser.newPage({ viewport: item.viewport, isMobile: item.isMobile, hasTouch: item.hasTouch, deviceScaleFactor: item.isMobile ? 2 : 1 });
-            const response = await page.goto(item.url, { waitUntil: "networkidle", timeout: 60000 });
+            const response = await page.goto(item.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+            await page.waitForTimeout(1200);
             if (!response || response.status() >= 400) throw new Error(item.name + " returned " + (response?.status() ?? "no response"));
             await page.screenshot({ path: "ui-preview/" + item.name, fullPage: true });
             await page.close();
