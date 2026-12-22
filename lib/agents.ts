@@ -24,23 +24,23 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "alex-core",
     name: "ALEX",
-    description: "Coordenador central e interface de conversação.",
+    description: "Coordenador central com encaminhamento automático de pedidos de leitura.",
     category: "orchestration",
-    implementation: "partial",
+    implementation: "active",
     connection: "server",
-    capabilities: ["interpretar pedidos", "coordenar agentes", "responder ao utilizador"],
+    capabilities: ["interpretar pedidos", "encaminhar para Google Calendar", "encaminhar para Todoist", "encaminhar pesquisas Web", "sintetizar resultados"],
     permissions: "read",
     endpoint: "/api/chat",
-    notes: "O encaminhamento automático para agentes ainda não está ativo."
+    notes: "Encaminhamento automático de leitura ativo; ações de escrita continuam bloqueadas até existir confirmação explícita."
   },
   {
     id: "gemini",
     name: "Gemini",
-    description: "Motor de conversação atualmente utilizado pelo ALEX.",
+    description: "Motor de conversação e síntese utilizado pelo ALEX.",
     category: "orchestration",
     implementation: "active",
     connection: "server",
-    capabilities: ["conversação", "síntese de texto"],
+    capabilities: ["conversação", "síntese de texto", "síntese de contexto de ferramentas"],
     permissions: "read",
     endpoint: "/api/chat"
   },
@@ -54,7 +54,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "A pesquisa está disponível no painel; ainda não está encaminhada automaticamente pelo chat."
+    notes: "Encaminhado automaticamente apenas quando o pedido indica pesquisa atual na Web; uma pesquisa custa aproximadamente 2 créditos."
   },
   {
     id: "tinyfish",
@@ -77,7 +77,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar eventos", "criar eventos", "editar eventos", "eliminar eventos"],
     permissions: "write_with_confirmation",
     endpoint: "/api/calendar",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    notes: "O chat encaminha consultas de leitura para os próximos 14 dias; escritas ainda não são executadas pelo chat."
   },
   {
     id: "todoist",
@@ -89,7 +89,7 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar tarefas", "criar tarefas", "atualizar prazos", "concluir tarefas"],
     permissions: "write_with_confirmation",
     endpoint: "/api/todoist",
-    notes: "A ligação da conta é verificada em tempo de execução."
+    notes: "O chat encaminha consultas de leitura; se a autorização expirar, o utilizador tem de voltar a ligar a conta."
   },
   {
     id: "home-assistant",
