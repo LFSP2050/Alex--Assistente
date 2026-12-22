@@ -14,6 +14,7 @@ type WorkflowBinding = {
 };
 type Env = {
   ALEX_DB?: D1Database;
+  AUTH_SECRET?: string;
   ALEX_DEVELOPMENT_WORKFLOW?: WorkflowBinding;
 };
 
@@ -24,7 +25,7 @@ function validTaskId(value: unknown): value is string {
 async function ownerContext(request: NextRequest) {
   const session = await getGoogleSessionOrPersistent(request).catch(() => null);
   if (!session?.sub) return null;
-  const secret = process.env.AUTH_SECRET;
+  const secret = getEnv().AUTH_SECRET;
   if (!secret || new TextEncoder().encode(secret).byteLength < 32) throw new Error("A cifragem de tarefas não está configurada.");
   return { ownerKey: await deriveDevelopmentOwnerKey(secret, session.sub), secret };
 }
