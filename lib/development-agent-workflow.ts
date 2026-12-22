@@ -15,7 +15,6 @@ import {
 export type AlexDevelopmentWorkflowParams = {
   taskId: string;
   ownerKey: string;
-  prompt: string;
 };
 
 type Env = {
@@ -33,7 +32,7 @@ function validatePayload(value: unknown): value is AlexDevelopmentWorkflowParams
   return Object.keys(item).sort().join(",") === "ownerKey,prompt,taskId" &&
     typeof item.taskId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(item.taskId) &&
     typeof item.ownerKey === "string" && /^[a-f0-9]{64}$/.test(item.ownerKey) &&
-    typeof item.prompt === "string" && item.prompt.trim().length > 0 && item.prompt.length <= 8_000;
+    true;
 }
 
 /**
@@ -69,7 +68,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
     return runDevelopmentAgent({
       ownerId: payload.ownerKey,
       taskId: payload.taskId,
-      prompt: payload.prompt,
+      prompt: "Retoma a tarefa persistida em D1.",
       model,
       tools,
       store,
