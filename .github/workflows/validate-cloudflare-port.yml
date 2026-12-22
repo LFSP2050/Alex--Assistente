@@ -66,7 +66,7 @@ jobs:
             fi
           done
       - name: Validate GitHub App token and repository permissions
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 116
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 116 || github.event.pull_request.number == 117)
         env:
           ALEX_GITHUB_APP_ID: ${{ secrets.ALEX_GITHUB_APP_ID || vars.ALEX_GITHUB_APP_ID }}
           ALEX_GITHUB_APP_INSTALLATION_ID: ${{ secrets.ALEX_GITHUB_APP_INSTALLATION_ID || vars.ALEX_GITHUB_APP_INSTALLATION_ID }}
