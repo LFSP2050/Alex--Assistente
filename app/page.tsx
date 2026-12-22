@@ -236,6 +236,7 @@ export default function Home(){
         {areas.map(a=><article className="card" key={a[1]}><b>{a[0]}</b><h3>{a[1]}</h3><p>{a[2]}</p><small>•　{a[3]}</small></article>)}
       </div>
 
+<details className="classic-fold fold-integrations"><summary>Integrações e serviços</summary>
       <section className="calendar integrations" id="integracoes">
         <div className="eyebrow">CENTRAL DE INTEGRAÇÕES</div>
         <div className="calendar-heading"><h2>Serviços e agentes</h2><span className="connected">Estado das ligações</span></div>
@@ -270,16 +271,26 @@ export default function Home(){
           <div><span>ALEX Web Search / Cloudflare Browser Run</span><small>DuckDuckGo gratuito ativo · Browser Run em validação (somente leitura, sem créditos de API); Firecrawl desativado</small></div>
           <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
         </div>
+</details>
       </section>
 
-      <MetricoolManager onConnectionChange={setMetricoolConnected} />
+<details className="classic-fold fold-metricool"><summary>Metricool · Redes sociais</summary>
+      <MetricoolManager onConnectionChange={setMetricoolConnected} /></details>
 
-      <AgentRegistry />
 
-      <FirecrawlSearch />
+<details className="classic-fold fold-agents"><summary>Agentes ligados</summary>
+      <AgentRegistry /></details>
 
-      <BrowserRead />
 
+<details className="classic-fold fold-search"><summary>Pesquisa web</summary>
+      <FirecrawlSearch /></details>
+
+
+<details className="classic-fold fold-browser"><summary>Navegação e leitura web</summary>
+      <BrowserRead /></details>
+
+
+<details className="classic-fold fold-todoist"><summary>Tarefas · Todoist</summary>
       <section className="calendar tasks" id="todoist">
         <div className="eyebrow">FONTE PRINCIPAL DE TAREFAS</div>
         <div className="calendar-heading"><h2>Todoist</h2>{todoistConnected?<div className="event-actions"><span className="connected">● Todoist ligado</span><button type="button" className="secondary" onClick={()=>void disconnectTodoist()}>Desligar Todoist</button></div>:<a className="connect" href="/api/auth/todoist">Ligar Todoist ↗</a>}</div>
@@ -294,8 +305,10 @@ export default function Home(){
           <p className="no-slot-help">Define um novo prazo no Todoist ou liberta espaço na agenda. O ALEX voltará a verificar as tarefas automaticamente.</p>
         </div>}
         {todoistConnected&&<><form className="event-form" onSubmit={createTodoistTask}><input value={todoistTitle} onChange={e=>setTodoistTitle(e.target.value)} placeholder="Nova tarefa no Todoist" aria-label="Nova tarefa" required/><label>Quando (opcional)<input value={todoistDue} onChange={e=>setTodoistDue(e.target.value)} placeholder="ex.: amanhã às 10:00"/></label><button disabled={todoistBusy||!todoistTitle.trim()}>{todoistBusy?"A guardar…":"Adicionar ao Todoist +"}</button></form><div className="event-list">{todoistTasks.map(task=><article className="event" key={task.id}><div><h3>{task.content}</h3><p>{task.due?.datetime?new Date(task.due.datetime).toLocaleString("pt-PT",{dateStyle:"medium",timeStyle:"short"}):task.due?.date||task.dueDate||"Sem data"} · {task.priority===4?"Prioridade 1":task.priority===3?"Prioridade 2":task.priority===2?"Prioridade 3":"Prioridade normal"}</p></div><a className="connect" href={"https://app.todoist.com/app/task/"+task.id} target="_blank" rel="noreferrer">Abrir ↗</a></article>)}</div></>}
-      </section>
+      </section></details>
 
+
+<details className="classic-fold fold-reminders"><summary>Lembretes e tarefas antigas</summary>
       <section className="calendar tasks">
         <div className="eyebrow">GESTÃO INTELIGENTE</div>
         <div className="calendar-heading"><h2>Lembretes no calendário</h2><span className="connected">{tasks.length} lembretes ativos</span></div>
@@ -309,8 +322,10 @@ export default function Home(){
         </form>:<p className="footnote">Liga primeiro o Google Calendar para guardar tarefas.</p>}
         <div className="event-list">{tasks.map(task=><article className="event" key={task.id}><div><h3>{task.extendedProperties?.private?.originalTitle||task.summary}</h3><p>{eventDate(task)} · {task.extendedProperties?.private?.category||"Tarefa"}{task.extendedProperties?.private?.rescheduleCount?" · Reagendada automaticamente":""}</p></div><div className="event-actions"><button type="button" className="secondary" onClick={()=>void completeTask(task.id)}>Concluir</button><a className="connect" href={task.htmlLink} target="_blank" rel="noreferrer">Abrir ↗</a></div></article>)}</div>
         <p className="footnote">O ALEX verifica as tarefas do Todoist a cada 15 minutos. Se uma tarefa não recorrente ficar atrasada, procura o próximo intervalo livre entre as 08:00 e as 21:00 e atualiza o prazo no próprio Todoist. As tarefas recorrentes e os eventos existentes não são alterados.</p>
-      </section>
+      </section></details>
 
+
+<details className="classic-fold fold-calendar"><summary>Agenda · Google Calendar</summary>
       <section className="calendar" id="agenda">
         <div className="eyebrow">INTEGRAÇÃO GOOGLE</div>
         <div className="calendar-heading"><h2>Agenda</h2>{connected?<span className="connected">● Google ligado</span>:<a className="connect" href="/api/auth/google">Ligar Google Calendar ↗</a>}</div>
@@ -338,8 +353,10 @@ export default function Home(){
           <p className="footnote">As alterações feitas aqui são aplicadas diretamente ao Google Calendar.</p>
         </>}
         {calendarError&&<p className="error">{calendarError}</p>}
-      </section>
+      </section></details>
 
+
+<details className="classic-fold fold-push"><summary>Notificações do iPhone</summary>
       <section className="calendar push-panel" id="notificacoes">
         <div className="eyebrow">NOTIFICAÇÕES NO IPHONE</div>
         <div className="calendar-heading"><h2>Alertas do ALEX</h2><span className={pushEnabled?"connected":"pending"}>{pushEnabled?"● Notificações ativas":"○ Ainda não ativadas"}</span></div>
@@ -351,7 +368,8 @@ export default function Home(){
           <button type="button" className="secondary" onClick={()=>void recoverPushStore()} disabled={pushBusy}>Recuperar armazenamento push</button>
         </div>
         {pushMessage&&<p className={pushEnabled?"connected":"pending"} role="status">{pushMessage}</p>}
-      </section>
+      </section></details>
+
 
       </section>
   </main>
