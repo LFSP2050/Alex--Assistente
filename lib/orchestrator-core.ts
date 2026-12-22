@@ -18,7 +18,7 @@ export type ExecutionPlan = {
 export function classifyIntent(text: string): OrchestratorIntent {
   const value = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   if (/\bagenda\s+(uma\s+)?(reuniao|evento|consulta|compromisso|publicacao|post)\b/.test(value)) return "conversation";
-  if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(value)) return "conversation";
+  if (/\b(cria|criar|adiciona|adicionar|apaga|apagar|elimina|eliminar|remove|remover|altera|alterar|edita|editar|atualiza|atualizar|modifica|modificar|marca|marcar|move|mover|reagenda|reagendar|agendar|conclui|concluir|cancela|cancelar|desliga|desligar|liga|ligar|transfere|transferir|envia|enviar|publica|publicar|partilha|partilhar|compra|comprar|vende|vender|paga|pagar)\b/.test(value)) return "conversation";
   if (/^(agentes|lista de agentes|que agentes tens|mostrar agentes)\??$/.test(value)) return "agents";
   if (/^(estado|estado do sistema|status|como esta o sistema)\??$/.test(value)) return "status";
   if (/^(ajuda|help|comandos|o que podes fazer)\??$/.test(value)) return "help";
