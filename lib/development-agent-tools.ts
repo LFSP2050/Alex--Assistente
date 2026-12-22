@@ -22,12 +22,26 @@ export type DevelopmentRepoToolDependencies = {
   listFiles(branch: string, config?: GitHubAppRuntimeConfig): Promise<unknown>;
   getPullRequestValidation(branch: string, baseBranch: string, config?: GitHubAppRuntimeConfig): Promise<unknown>;
   createPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch: string, config?: GitHubAppRuntimeConfig): Promise<{ number: number; url: string; headSha: string }>;
+  verifyGitHubApp(config?: GitHubAppRuntimeConfig): Promise<{ authenticated: true; repository: string; repositoryReadable: true; permissions: { admin: boolean; push: boolean; pull: boolean } | null }>;
   config?: GitHubAppRuntimeConfig;
 };
 
 export function createDevelopmentRepoTools(deps: DevelopmentRepoToolDependencies): DevelopmentTool[] {
 
   return [
+    {
+      name: "github_app.verify_runtime",
+      access: "read",
+      description: "Verify the configured GitHub App from the live server runtime: issue an installation token and perform a read-only GET of the fixed ALEX repository. Returns only authentication status and repository permissions; never returns tokens or secrets.",
+      inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) return { ok: false, reason: "This tool takes no arguments." };
+        return { ok: true, value: {} };
+      },
+      async execute(_input, _context) {
+        return deps.verifyGitHubApp(deps.config);
+      }
+    },
     {
       name: "repo.read_file",
       access: "read",
