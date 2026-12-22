@@ -10,6 +10,13 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "workflows": [
+    {
+      "name": "alex-development-agent",
+      "binding": "ALEX_DEVELOPMENT_WORKFLOW",
+      "class_name": "AlexDevelopmentWorkflow"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "ALEX_DB",
