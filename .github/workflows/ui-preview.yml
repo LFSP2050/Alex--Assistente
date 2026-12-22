@@ -51,23 +51,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat > .dev.vars <<'EOF'
-          CRON_SECRET=local-preview-cron-secret
-          AUTH_SECRET=local-preview-auth-secret-with-more-than-32-characters
-          GOOGLE_CLIENT_ID=local-preview-google-client-id
-          GOOGLE_CLIENT_SECRET=local-preview-google-client-secret
-          ALEX_ALLOWED_GOOGLE_EMAIL=preview@example.com
-          ALEX_APP_URL=http://127.0.0.1:8787
-          VAPID_PUBLIC_KEY=local-preview-vapid-public-key
-          VAPID_PRIVATE_KEY=local-preview-vapid-private-key
-          VAPID_SUBJECT=mailto:preview@example.com
-          EOF
-          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/alex-ui-preview.log 2>&1 &
+          npm run start -- --hostname 127.0.0.1 --port 3000 > /tmp/alex-ui-preview.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -f .dev.vars' EXIT
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           READY=0
-          for attempt in $(seq 1 90); do
-            if curl --silent --fail http://127.0.0.1:8787/jarvis -o /dev/null; then READY=1; break; fi
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3000/jarvis -o /dev/null; then READY=1; break; fi
             sleep 2
           done
           if [ "$READY" -ne 1 ]; then cat /tmp/alex-ui-preview.log; exit 1; fi
@@ -76,9 +65,9 @@ jobs:
           import { chromium, devices } from "playwright";
           const browser = await chromium.launch({ headless: true });
           const pages = [
-            { name: "jarvis-iphone.png", url: "http://127.0.0.1:8787/jarvis", viewport: devices["iPhone 13"].viewport, isMobile: true, hasTouch: true },
-            { name: "dashboard-iphone.png", url: "http://127.0.0.1:8787/", viewport: devices["iPhone 13"].viewport, isMobile: true, hasTouch: true },
-            { name: "jarvis-desktop.png", url: "http://127.0.0.1:8787/jarvis", viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false }
+            { name: "jarvis-iphone.png", url: "http://127.0.0.1:3000/jarvis", viewport: devices["iPhone 13"].viewport, isMobile: true, hasTouch: true },
+            { name: "dashboard-iphone.png", url: "http://127.0.0.1:3000/", viewport: devices["iPhone 13"].viewport, isMobile: true, hasTouch: true },
+            { name: "jarvis-desktop.png", url: "http://127.0.0.1:3000/jarvis", viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false }
           ];
           for (const item of pages) {
             const page = await browser.newPage({ viewport: item.viewport, isMobile: item.isMobile, hasTouch: item.hasTouch, deviceScaleFactor: item.isMobile ? 2 : 1 });
