@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import {
-  getGoogleSession, getPersistentGoogleSession, savePersistentGoogleSession,
+  getGoogleSession, getGoogleSessionOrPersistent, savePersistentGoogleSession,
   googleCalendarRequest, setSessionCookie,
 } from "@/lib/google-auth";
 import {
-  getTodoistSession, getTodoistSessionOrPersistent, todoistRequest, setTodoistSessionCookie,
+  getTodoistSession, getPersistentTodoistSession, todoistRequest, setTodoistSessionCookie,
 } from "@/lib/todoist-auth";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { retrieveLearningContext } from "@/lib/learning-memory";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
+import { getD1PrivateStore } from "@/lib/d1-runtime";
 
 export const runtime = "nodejs";
 
@@ -19,21 +20,23 @@ export async function POST(request: NextRequest) {
 
   const googleCookie = getGoogleSession(request);
   const todoistCookie = getTodoistSession(request);
-  let googleSession = googleCookie;
+  // D1 is authoritative on Cloudflare: a stale browser cookie must not survive
+  // a revoked durable session. On non-D1 runtimes, the browser cookie is enough.
+  let googleSession = googleCookie
+    ? await getGoogleSessionOrPersistent(request).catch(() => null)
+    : null;
   let todoistSession = todoistCookie;
-
-  if (!googleSession && !todoistSession) {
-    try {
-      [googleSession, todoistSession] = await Promise.all([
-        getPersistentGoogleSession().catch(() => null),
-        getTodoistSessionOrPersistent(request).catch(() => null),
-      ]);
-    } catch {
-      // Authentication below fails closed if neither provider session is available.
-    }
+  if (todoistCookie && getD1PrivateStore()) {
+    const durableTodoist = await getPersistentTodoistSession().catch(() => null);
+    todoistSession = durableTodoist &&
+      durableTodoist.owner_email.trim().toLowerCase() === todoistCookie.owner_email.trim().toLowerCase()
+      ? durableTodoist
+      : null;
   }
-  // Conversa básica não depende de OAuth. Sem sessão, o ALEX usa apenas o modelo
-  // configurado (Cloudflare Workers AI no deployment gratuito) e não lê dados privados.
+
+  // A conversa só pode ler dados privados quando o pedido traz o cookie de sessão
+  // do próprio browser. A sessão persistente D1, por si só, nunca autentica um visitante.
+  // Sem cookie válido, o chat continua disponível em modo anónimo, apenas com o modelo.
   const authenticatedOwner = Boolean(googleSession || todoistSession);
   const limited = enforceRateLimit(request, "chat", 20, 60_000);
   if (limited) return limited;
@@ -65,7 +68,6 @@ export async function POST(request: NextRequest) {
 
     if (intent.calendar) {
       try {
-        googleSession = googleSession || await getPersistentGoogleSession();
         if (!googleSession) {
           connectedData.push("Google Calendar: não existe uma sessão ligada nesta instalação.");
         } else {
@@ -127,7 +129,6 @@ export async function POST(request: NextRequest) {
 
     if (intent.todoist) {
       try {
-        todoistSession = todoistSession || await getTodoistSessionOrPersistent(request);
         if (!todoistSession) {
           connectedData.push("Todoist: não existe uma sessão ligada nesta instalação.");
         } else {
