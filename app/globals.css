@@ -292,3 +292,59 @@ button.danger{background:#4b1821!important;color:#ffe8eb!important;border:1px so
 input,select,textarea,.metricool-form input:not([type=checkbox]),.metricool-form textarea,.business-form input,.business-form textarea,.learning-editor select,.learning-editor textarea{background:#101319!important;border-color:#424b5b!important;color:#f6f7fb!important}
 input:focus,select:focus,textarea:focus{border-color:#5ed8e8!important;box-shadow:0 0 0 3px rgba(94,216,232,.12)}
 :focus-visible{outline:3px solid #ff858b!important;outline-offset:3px}
+
+
+/* Classic dashboard: compact overview with on-demand sections */
+.content{max-width:1180px;margin:0 auto;padding-top:16px;padding-bottom:24px}
+.classic-topbar{padding:10px 0;margin-bottom:12px}
+.classic-topbar .mode-switch{padding:8px 11px;min-height:42px}
+.hero{margin:10px 0 12px;padding:18px 22px;min-height:unset;border-radius:16px;gap:14px}
+.hero h1{font-size:clamp(23px,3vw,32px);margin:5px 0}
+.hero p{font-size:12px;line-height:1.45;margin:5px 0}
+.hero-jarvis-link{margin-top:8px;padding:8px 12px;font-size:11px}
+.hero-orbit{flex-basis:76px;width:76px;height:76px}
+.hero-orbit span{font-size:30px}
+.hero-orbit:before{inset:7px}.hero-orbit:after{inset:-5px}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.card{min-height:unset;padding:11px 12px;border-radius:12px}
+.card>b{min-width:28px;min-height:28px;font-size:14px;border-radius:8px}
+.card h3{font-size:12px;margin:5px 0 2px}
+.card p{font-size:10px;line-height:1.3;margin:0}
+.card small{font-size:9px;display:block;margin-top:4px}
+.classic-fold{margin:9px 0;border:1px solid #343944;border-radius:13px;background:linear-gradient(145deg,#191c23,#111318);overflow:hidden}
+.classic-fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:11px 14px;cursor:pointer;font:700 13px Manrope,sans-serif;color:#f6f7fb}
+.classic-fold>summary::-webkit-details-marker{display:none}
+.classic-fold>summary:after{content:'＋';color:#ff858b;font-size:17px}
+.classic-fold[open]>summary:after{content:'−'}
+.classic-fold[open]>summary{border-bottom:1px solid #343944}
+.classic-fold>*:not(summary){margin-left:12px;margin-right:12px}
+.classic-fold>section,.classic-fold>.metricool-panel{margin-top:12px;margin-bottom:12px}
+.classic-fold>.calendar-heading{margin-top:12px}
+.classic-fold .calendar,.classic-fold .tasks{padding:12px}
+.classic-fold .calendar-heading h2{font-size:18px;margin:3px 0}
+.classic-fold .footnote{font-size:11px;line-height:1.45}
+.classic-fold .event-form{margin:10px 0;padding:11px;gap:8px}
+.classic-fold .event{padding:10px;margin:7px 0}
+@media(max-width:600px){
+ .content{padding:12px 12px 24px}
+ .classic-topbar{gap:7px;margin-bottom:8px}
+ .classic-topbar-title{flex-direction:row;align-items:center}
+ .classic-topbar .mode-switch{width:auto;flex:1;justify-content:center;padding:7px 8px}
+ .mode-switch small{display:none}
+ .hero{padding:13px 14px;margin:8px 0 10px}
+ .hero h1{font-size:23px}
+ .hero p{font-size:11px}
+ .hero-orbit{flex-basis:56px;width:56px;height:56px}
+ .hero-orbit span{font-size:23px}
+ .hero-jarvis-link{font-size:10px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .card{padding:9px 10px}
+ .card p{display:none}
+ .card small{font-size:8px}
+ .classic-fold{margin:8px 0;border-radius:11px}
+ .classic-fold>summary{min-height:44px;padding:10px 12px;font-size:12px}
+ .classic-fold .calendar-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}
+ .classic-fold .calendar-heading h2{font-size:17px}
+ .classic-fold .event-actions{flex-wrap:wrap}
+ .classic-fold button,.classic-fold .connect{min-height:40px;padding:9px 11px;font-size:11px}
+}
