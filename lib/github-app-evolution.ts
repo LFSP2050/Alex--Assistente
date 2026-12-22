@@ -59,7 +59,7 @@ function appJwt(config?: GitHubAppRuntimeConfig) {
   return unsigned + "." + signer.sign(privateKey).toString("base64url");
 }
 
-async function installationToken(config?: GitHubAppRuntimeConfig): Promise<string> {
+async function installationToken(config?: GitHubAppRuntimeConfig): Promise<{ token: string; permissions: Record<string, "read" | "write"> }> {
   const jwt = appJwt(config);
   const installationId = required("ALEX_GITHUB_APP_INSTALLATION_ID", config);
   const response = await fetch(API + "/app/installations/" + encodeURIComponent(installationId) + "/access_tokens", {
@@ -68,9 +68,9 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
     cache: "no-store",
   });
   const raw = await response.text();
-  let data: { token?: string; expires_at?: string; message?: string } | null = null;
+  let data: { token?: string; expires_at?: string; permissions?: Record<string, unknown>; message?: string } | null = null;
   try {
-    data = raw ? JSON.parse(raw) as { token?: string; expires_at?: string; message?: string } : null;
+    data = raw ? JSON.parse(raw) as { token?: string; expires_at?: string; permissions?: Record<string, unknown>; message?: string } : null;
   } catch {
     const contentType = response.headers.get("content-type") || "unknown";
     const requestId = response.headers.get("x-github-request-id") || "unavailable";
@@ -84,7 +84,13 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
     const detail = typeof data?.message === "string" ? ": " + data.message.slice(0, 160) : "";
     throw new Error("GitHub App installation token could not be issued (HTTP " + response.status + ")" + detail);
   }
-  return data.token;
+  const permissions: Record<string, "read" | "write"> = {};
+  if (data.permissions && typeof data.permissions === "object" && !Array.isArray(data.permissions)) {
+    for (const [name, level] of Object.entries(data.permissions)) {
+      if (/^[a-z_]{1,64}$/.test(name) && (level === "read" || level === "write")) permissions[name] = level;
+    }
+  }
+  return { token: data.token, permissions };
 }
 
 
@@ -96,9 +102,13 @@ export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): P
   authenticated: true;
   repository: string;
   repositoryReadable: true;
-  permissions: { admin: boolean; push: boolean; pull: boolean } | null;
+  appPermissions: Record<string, "read" | "write">;
+  repositoryMetadataReadable: true;
+  contentsReadable: boolean;
+  pullRequestsReadable: boolean | null;
 }> {
-  const token = await installationToken(config);
+  const issued = await installationToken(config);
+  const token = issued.token;
   const response = await fetch(API + "/repos/" + REPOSITORY, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -116,18 +126,51 @@ export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): P
     const message = typeof data?.message === "string" ? data.message.slice(0, 160) : "Repository verification failed.";
     throw new Error("GitHub repository verification failed (HTTP " + response.status + "): " + message);
   }
-  const permissions = data.permissions && typeof data.permissions === "object"
-    ? {
-        admin: data.permissions.admin === true,
-        push: data.permissions.push === true,
-        pull: data.permissions.pull === true,
-      }
-    : null;
-  return { authenticated: true, repository: REPOSITORY, repositoryReadable: true, permissions };
+  const contentsLevel = issued.permissions.contents;
+  const pullRequestsLevel = issued.permissions.pull_requests;
+  let contentsReadable = false;
+  if (contentsLevel === "read" || contentsLevel === "write") {
+    const contentsResponse = await fetch(API + "/repos/" + REPOSITORY + "/contents/README.md", {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Bearer " + token,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ALEX-Autoevolution",
+      },
+      cache: "no-store",
+    });
+    contentsReadable = contentsResponse.ok;
+    if (!contentsReadable && contentsResponse.status !== 404) {
+      throw new Error("GitHub contents read check failed (HTTP " + contentsResponse.status + ").");
+    }
+  }
+  let pullRequestsReadable: boolean | null = null;
+  if (pullRequestsLevel === "read" || pullRequestsLevel === "write") {
+    const pullsResponse = await fetch(API + "/repos/" + REPOSITORY + "/pulls?per_page=1", {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Bearer " + token,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "ALEX-Autoevolution",
+      },
+      cache: "no-store",
+    });
+    pullRequestsReadable = pullsResponse.ok;
+    if (!pullRequestsReadable) throw new Error("GitHub pull requests read check failed (HTTP " + pullsResponse.status + ").");
+  }
+  return {
+    authenticated: true,
+    repository: REPOSITORY,
+    appPermissions: issued.permissions,
+    repositoryMetadataReadable: true,
+    contentsReadable,
+    pullRequestsReadable,
+  };
 }
 
 async function github(path: string, init: RequestInit = {}, config?: GitHubAppRuntimeConfig) {
-  const token = await installationToken(config);
+  const issued = await installationToken(config);
+  const token = issued.token;
   const response = await fetch(API + path, {
     ...init,
     headers: {
