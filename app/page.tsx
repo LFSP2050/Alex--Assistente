@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import AgentRegistry from "./components/AgentRegistry";
 
-type Message={role:"user"|"assistant";content:string};
+type Message={role:"user"|"assistant";content:string;sources?:{title:string;url:string}[];toolsUsed?:string[]};
 type CalendarEvent={id:string;summary?:string;start?:{dateTime?:string;date?:string};end?:{dateTime?:string;date?:string};};
 type RescheduleAlert={taskId:string;title:string;previousDue:string;firstDetectedAt:string;lastDetectedAt:string;};
 
@@ -149,7 +149,7 @@ export default function Home(){
       const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:next})});
       const data=await res.json();
       if(!res.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-      setMessages([...next,{role:"assistant",content:data.reply}]);
+      setMessages([...next,{role:"assistant",content:data.reply,sources:Array.isArray(data.sources)?data.sources:[],toolsUsed:Array.isArray(data.toolsUsed)?data.toolsUsed:[]}]);
     }catch(err){setError(err instanceof Error?err.message:"Erro de ligação.");}
     finally{setBusy(false);}
   }
@@ -320,7 +320,7 @@ export default function Home(){
         <div className="eyebrow">ASSISTENTE INTELIGENTE</div>
         <div className="chatTitle"><h2>Fala com o ALEX</h2><span>●　Gemini ligado</span></div>
         <div className="conversation">
-          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p></div>)}
+          {messages.length===0?<div className="empty">Escreve uma mensagem para começares a conversar com o ALEX.</div>:messages.map((m,i)=><div className={"bubble "+m.role} key={i}><small>{m.role==="user"?"TU":"ALEX"}</small><p>{m.content}</p>{m.role==="assistant"&&!!m.toolsUsed?.length&&<small className="footnote">Consultado: {m.toolsUsed.join(" · ")}</small>}{m.role==="assistant"&&!!m.sources?.length&&<div className="agent-sources"><small>FONTES</small>{m.sources.map((source,j)=><a key={source.url+j} href={source.url} target="_blank" rel="noopener noreferrer">{source.title||source.url}</a>)}</div>}</div>)}
           {busy&&<p className="pending">ALEX está a pensar…</p>}{error&&<p className="error">{error}</p>}
         </div>
         <form onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Escreve uma mensagem ao ALEX..." aria-label="Mensagem"/><button disabled={busy||!input.trim()}>{busy?"A enviar…":"Enviar ↗"}</button></form>
