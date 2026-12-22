@@ -187,11 +187,20 @@ export default function JarvisPage() {
       if(mode==="development"){
         const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:text}),cache:"no-store"});
         const data:DevResult=await response.json();
-        if(!response.ok)throw new Error(data.error||"Não foi possível iniciar o desenvolvimento.");
-        if(!data.taskId)throw new Error("O servidor aceitou o pedido sem devolver o identificador da tarefa.");
-        setDevTaskId(data.taskId);setDevStatus(data.status||"accepted");lastDevUpdate.current="";
-        localStorage.setItem("alex-development-task-id",data.taskId);
-        setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"Tarefa aceite pelo motor durável. A execução continua no servidor, mesmo que feches esta página. Vou acompanhar o progresso automaticamente."}]);
+        if(data.taskId){
+          setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
+          localStorage.setItem("alex-development-task-id",data.taskId);
+          if(response.ok){
+            setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"Tarefa aceite pelo motor durável. A execução continua no servidor, mesmo que feches esta página. Vou acompanhar o progresso automaticamente."}]);
+          }else if(data.reconciliationRequired){
+            setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"O pedido foi reservado, mas a confirmação do arranque está pendente. Vou verificar automaticamente o estado no Cloudflare sem iniciar uma segunda tarefa."}]);
+            setError(data.error||"Confirmação do arranque pendente.");
+          }else{
+            throw new Error(data.error||"A execução durável não foi iniciada.");
+          }
+        }else{
+          throw new Error(data.error||"Não foi possível iniciar o desenvolvimento.");
+        }
       }else{
         const pending=pendingIdempotency.current;
         const idempotencyKey=pending?.message===text?pending.key:crypto.randomUUID();
