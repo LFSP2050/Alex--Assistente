@@ -4,6 +4,7 @@ import { validateEvolutionPatch, type PatchFile } from "./autoevolution-executor
 
 const BRANCH = "cloudflare/metricool-port";
 const WRITE_BASE = BRANCH;
+const ALLOWED_ROOTS = new Set(["app", "lib", "tests", "docs", "migrations"]);
 
 function validateRepoPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length < 1 || value.length > 240 ||
