@@ -6,6 +6,7 @@ import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent } from "@/lib/development-agent";
 import { createDevelopmentRepoTools } from "@/lib/development-agent-tools";
+import { createEvolutionPullRequest, getEvolutionPullRequestValidation, listEvolutionFiles, readEvolutionFile } from "@/lib/github-app-evolution";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,7 +86,12 @@ export async function POST(request: NextRequest) {
       taskId: body.taskId,
       prompt: body.prompt.trim(),
       model,
-      tools: createDevelopmentRepoTools(),
+      tools: createDevelopmentRepoTools({
+        readFile: readEvolutionFile,
+        listFiles: listEvolutionFiles,
+        getPullRequestValidation: getEvolutionPullRequestValidation,
+        createPullRequest: createEvolutionPullRequest,
+      }),
       store,
       signal: request.signal,
     });
@@ -107,10 +113,7 @@ export async function POST(request: NextRequest) {
       : 502;
     return NextResponse.json({ error: message.slice(0, 400) }, { status, headers: { "Cache-Control": "no-store" } });
   }
-}function validateTaskId(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(value);
 }
-
 export async function GET(request: NextRequest) {
   const session = await getGoogleSessionOrPersistent(request).catch(() => null);
   if (!session) return NextResponse.json({ error: "Inicia sessão Google no ALEX para confirmar a identidade do proprietário." }, { status: 401, headers: { "Cache-Control": "no-store" } });
