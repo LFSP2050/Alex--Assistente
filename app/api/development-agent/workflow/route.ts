@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string; prompt: string } }): Promise<unknown>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string } }): Promise<unknown>;
 };
 type Env = {
   ALEX_DB?: D1Database;
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     try {
       await env.ALEX_DEVELOPMENT_WORKFLOW.create({
         id: taskId,
-        params: { taskId, ownerKey: owner.ownerKey, prompt: body.prompt.trim() },
+        params: { taskId, ownerKey: owner.ownerKey },
       });
     } catch (error) {
       const current = await store.load(taskId, owner.ownerKey);
