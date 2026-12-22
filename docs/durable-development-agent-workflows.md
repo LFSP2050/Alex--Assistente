@@ -25,6 +25,16 @@ The current `POST /api/development-agent` runs the bounded model/tool loop insid
 - Expose authenticated status polling by task ID. A disconnected browser must not cancel the Workflow.
 - Retain the current cron handler and both existing cron expressions unchanged.
 
+## Integration findings verified against this repository (2026-12-22)
+
+- The Worker entrypoint is `cloudflare-worker.ts`, which currently exports the OpenNext-backed default `fetch` handler and `scheduled` handler. A Workflow class must be a named export from this same entrypoint (or from a module re-exported by it); do not replace the default handler.
+- `wrangler.jsonc` already uses the legacy `workflows` binding configuration shape. Keep that shape for this first integration rather than adopting the newer `exports` declaration, which requires Wrangler 4.139.0+ and changes how local `ctx.exports` bindings are generated.
+- The Cloudflare validation workflow installs Wrangler 4.176.0 in CI, so the current toolchain is above the documented minimum for Workflow bindings.
+- Existing cron triggers `*/15 * * * *` and `*/30 * * * *` belong to the default Worker's `scheduled` handler. The new Workflow must not add schedules or replace those triggers.
+- The JARVIS route currently calls `runDevelopmentAgent()` synchronously and passes the HTTP request's abort signal. The durable implementation must not pass that signal into Workflow execution.
+- The repository tool registry currently lives inside `app/api/development-agent/route.ts`; it must be moved to a server-only module before the Workflow can reuse it without importing a Next.js route module.
+- The GitHub App adapter reads credentials from `process.env`. Workflow execution may resume in a different isolate, so runtime secrets must be made available to the adapter from the Workflow's own `env`; relying on values previously mirrored by a request handler is not safe.
+
 ## Free-plan constraints
 
 Design each `step.do()` callback as a small unit that stays below the Free plan's per-step CPU limit. Network wait time is not CPU time, but the Workflow still consumes the account's shared Workers request/step quotas. Do not rely on paid-plan limits or enable a paid service.
