@@ -4,6 +4,7 @@ export type CloudflareAiBinding = {
     messages: CloudflareAiMessage[];
     max_completion_tokens: number;
     temperature: number;
+    chat_template_kwargs: { enable_thinking: false };
   }) => Promise<unknown>;
 };
 
@@ -13,6 +14,7 @@ function readText(candidate: unknown): string {
     return candidate.map((part: any) => {
       if (typeof part === "string") return part;
       if (!part || typeof part !== "object") return "";
+      if (part.type === "text" && typeof part.text === "string") return part.text;
       if (typeof part.text === "string") return part.text;
       if (typeof part.content === "string") return part.content;
       return "";
@@ -20,7 +22,7 @@ function readText(candidate: unknown): string {
   }
   if (!candidate || typeof candidate !== "object") return "";
   const item = candidate as Record<string, any>;
-  // Some model adapters wrap text in a typed content/message object.
+  // Some model adapters wrap visible text in typed content/message objects.
   return readText(item.text)
     || readText(item.content)
     || readText(item.output_text)
@@ -74,6 +76,9 @@ export async function runCloudflareAiWithBinding(
     ],
     max_completion_tokens: 1200,
     temperature: 0.7,
+    // GLM-4.7-Flash can spend its whole completion budget on hidden reasoning.
+    // Disable thinking so the chat receives a user-visible text completion.
+    chat_template_kwargs: { enable_thinking: false },
   });
   const text = readEnvelope(result).trim();
   if (!text) {
