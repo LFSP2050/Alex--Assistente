@@ -159,6 +159,7 @@ export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): P
   return {
     authenticated: true,
     repository: REPOSITORY,
+    repositoryReadable: true,
     appPermissions: issued.permissions,
     repositoryMetadataReadable: true,
     contentsReadable,
