@@ -5,7 +5,7 @@ import "./jarvis.css";
 import { readDevelopmentAgentResponse } from "@/lib/development-agent-response";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
-type DevResult = { taskId?: string; status?: string; step?: number; branch?: string; result?: string; error?: string; pendingApproval?: unknown; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
+type DevResult = { taskId?: string; status?: string; step?: number; branch?: string; result?: string | null; error?: string; pendingApproval?: unknown; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
