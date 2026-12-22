@@ -281,3 +281,44 @@
 .jarvis-notice strong{color:#ffe0e2}
 .jarvis-error{color:#ffd4d8;background:rgba(130,20,35,.2);border-color:rgba(255,110,125,.35)}
 .jarvis-shell :focus-visible{outline:3px solid #ff9298!important;outline-offset:3px}
+
+
+/* JARVIS signature system — same ALEX identity, richer functional accents */
+.jarvis-shell{
+ --j-bg:#0b0c10;--j-panel:#171a22;--j-panel-2:#222734;--j-line:rgba(155,170,194,.22);
+ --j-text:#f6f7fb;--j-muted:#b8c2d2;--j-accent:#ff414b;--j-blue:#5ed8e8;
+ background:radial-gradient(ellipse at 78% 0%,rgba(94,216,232,.12),transparent 34%),radial-gradient(ellipse at 8% 12%,rgba(255,55,68,.18),transparent 36%),radial-gradient(ellipse at 55% 100%,rgba(169,154,255,.09),transparent 35%),#0b0c10;color:var(--j-text)
+}
+.jarvis-topbar{background:rgba(11,12,16,.92);border-color:var(--j-line)}
+.jarvis-brand:before{background:linear-gradient(145deg,#ff4b55,#b91e32);color:#fff;box-shadow:0 0 26px rgba(255,65,75,.24)}
+.jarvis-status{color:#aaf1d3;background:rgba(62,173,127,.12);border-color:rgba(99,213,165,.28)}
+.jarvis-status i,.pulse-dot{background:#63d5a5;box-shadow:0 0 12px rgba(99,213,165,.65)}
+.jarvis-side{background:rgba(20,23,31,.9);border-color:var(--j-line)}
+.jarvis-side a.selected,.jarvis-side a:hover{color:#fff;background:linear-gradient(105deg,rgba(255,65,75,.18),rgba(94,216,232,.09));border-color:rgba(255,105,112,.3)}
+.back-link{color:#79e3ee}
+.reactor-panel{border-color:rgba(255,90,100,.35);background:linear-gradient(145deg,rgba(35,24,31,.97),rgba(15,18,25,.99));box-shadow:inset 0 0 58px rgba(255,65,75,.08),0 22px 65px rgba(0,0,0,.32)}
+.reactor-grid{background-image:linear-gradient(rgba(94,216,232,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(94,216,232,.10) 1px,transparent 1px)}
+.reactor-ring{border-color:rgba(94,216,232,.78)}
+.ring-two{border-color:rgba(169,154,255,.82);box-shadow:inset 0 0 24px rgba(169,154,255,.15),0 0 26px rgba(94,216,232,.13)}
+.reactor-center{background:radial-gradient(circle,#ff5962 0%,#a52235 43%,#26364d 84%);border-color:#b9f5fa;box-shadow:0 0 22px rgba(255,75,84,.48),0 0 58px rgba(94,216,232,.22),inset 0 0 25px rgba(255,255,255,.16)}
+.reactor-center span,.reactor-center small{color:#fff;text-shadow:0 0 14px rgba(94,216,232,.35)}
+.reactor-caption{color:#c6d5e4}
+.control-button{background:linear-gradient(120deg,#ff4b55,#b91e32);color:#fff;border-color:rgba(255,130,136,.35);min-height:46px;border-radius:12px}
+.control-button:nth-child(2){background:linear-gradient(120deg,#236878,#284d78);border-color:rgba(94,216,232,.38)}
+.control-button:nth-child(3){background:linear-gradient(120deg,#51417e,#37365f);border-color:rgba(169,154,255,.38)}
+.control-button.secondary{background:#252b36;color:#edf2fa;border-color:#465165}
+.control-button.active,.control-button.active-toggle{border-color:#ff9298;box-shadow:0 0 0 3px rgba(255,75,84,.14)}
+.jarvis-chat{background:linear-gradient(145deg,rgba(27,31,42,.98),rgba(17,20,28,.98));border-color:var(--j-line);box-shadow:0 22px 60px rgba(0,0,0,.24)}
+.jarvis-message{background:linear-gradient(135deg,#252d3b,#1d2430);border-color:rgba(94,216,232,.18)}
+.jarvis-message.user{background:linear-gradient(130deg,#84202e,#46202c);border-color:rgba(255,90,100,.32)}
+.jarvis-message small{color:#8de9f0}
+.jarvis-thinking{color:#c7baff}
+.jarvis-composer input{background:#10141c;color:#f6f7fb;border-color:#4b586d}
+.jarvis-composer input:focus{outline:3px solid rgba(94,216,232,.38);border-color:#5ed8e8;box-shadow:none}
+.jarvis-composer button{background:linear-gradient(120deg,#ff4b55,#b91e32);color:#fff}
+.jarvis-notice,.jarvis-voice-notice{background:linear-gradient(120deg,rgba(40,52,68,.65),rgba(45,35,65,.48));border-color:rgba(169,154,255,.24);color:#d0d9e7}
+.jarvis-notice{border-left-color:#5ed8e8}
+.jarvis-notice strong{color:#aaf1d3}
+.jarvis-error{color:#ffd4d8;background:rgba(130,20,35,.2);border-color:rgba(255,110,125,.35)}
+.jarvis-shell :focus-visible{outline:3px solid #ff858b!important;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.jarvis-shell *, .jarvis-shell *::before,.jarvis-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
