@@ -79,9 +79,9 @@ export default function DevelopmentAgentPage() {
           <button type="button" disabled={busy || !prompt.trim()} onClick={() => run(true)} style={{ border: 0, borderRadius: 10, padding: "11px 16px", fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy || !prompt.trim() ? 0.5 : 1 }}>
             {busy ? "A analisar…" : "Iniciar análise"}
           </button>
-          {taskId && (!result || result.status === "running") && (
+          {taskId && (!result || result.status !== "needs_approval") && (
             <button type="button" disabled={busy} onClick={() => run(false)} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
-              Retomar tarefa
+              Retomar / continuar tarefa
             </button>
           )}
           {taskId && result && result.status !== "running" && (
