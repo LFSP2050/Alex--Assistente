@@ -261,3 +261,34 @@ button.danger{background:#4b1018!important;color:#ffe8ea!important;border-color:
 .metricool-networks span,.metricool-network-picker label{background:rgba(255,52,61,.08);border-color:#594044}
 .business-safety{background:rgba(150,25,35,.18);border-color:rgba(255,90,98,.3);color:#ffe0e2}
 .learning-trigger{background:rgba(255,52,61,.12);border-color:rgba(255,90,98,.4);color:#ffdadd}
+
+
+/* ALEX signature system — graphite + red identity with functional color accents */
+:root{
+  --bg:#0b0c10;--panel:#15171d;--surface-raised:#20232c;--line:#343944;
+  --text:#f6f7fb;--muted:#b7bdc9;--accent:#ff414b;--accent-2:#b91e32;--focus:#ff858b;
+  --tone-cyan:#5ed8e8;--tone-violet:#a99aff;--tone-blue:#729cff;
+  --tone-green:#63d5a5;--tone-amber:#f2bd67;
+}
+body{background:radial-gradient(ellipse at 9% -8%,rgba(255,55,68,.16),transparent 34%),radial-gradient(ellipse at 92% 14%,rgba(94,216,232,.10),transparent 29%),radial-gradient(ellipse at 55% 100%,rgba(169,154,255,.07),transparent 36%),#0b0c10}
+.sidebar{background:rgba(17,19,25,.94);border-color:#343944}
+.nav:hover,.nav.active{background:linear-gradient(105deg,rgba(255,65,75,.16),rgba(94,216,232,.08));border-color:rgba(255,105,112,.3);color:#fff}
+.card,.conversation,.event,.event-form,.metricool-brand,.metricool-form,.metricool-setup,.business-form,.business-plan,.business-product,.business-feedback{background:linear-gradient(145deg,#1b1e26,#13151b);border-color:#343944}
+.card:nth-child(4n+2)>b{background:linear-gradient(145deg,rgba(94,216,232,.2),rgba(65,151,184,.16));color:#a9f3fb;border-color:rgba(94,216,232,.28)}
+.card:nth-child(4n+3)>b{background:linear-gradient(145deg,rgba(169,154,255,.22),rgba(105,92,190,.16));color:#d2caff;border-color:rgba(169,154,255,.3)}
+.card:nth-child(4n+4)>b{background:linear-gradient(145deg,rgba(99,213,165,.18),rgba(44,139,102,.14));color:#a9f2d1;border-color:rgba(99,213,165,.26)}
+.card:hover{border-color:rgba(94,216,232,.42)}
+.bubble.user{background:linear-gradient(130deg,#8f1d2b,#4b1721)}
+.bubble.assistant{background:linear-gradient(135deg,#242a36,#1a202a)}
+button,.connect,.event-actions button,.push-actions button{background:linear-gradient(120deg,#ff4b55,#bb1e32);color:#fff}
+button.secondary{background:linear-gradient(120deg,#293442,#222b39)!important;color:#e8f4ff!important;border:1px solid #48576b!important}
+button.danger{background:#4b1821!important;color:#ffe8eb!important;border:1px solid #a84250!important}
+.online,.connected{color:#75e0b3}
+.pending{color:#f2bd67}
+.error,.no-slot-alert{background:rgba(145,36,48,.18);border-color:rgba(255,100,110,.38);color:#ffd9dc}
+.business-safety{background:rgba(99,213,165,.09);border-color:rgba(99,213,165,.25);color:#b8f1d6}
+.learning-trigger{background:rgba(169,154,255,.12);border-color:rgba(169,154,255,.32);color:#d2caff}
+.metricool-networks span,.metricool-network-picker label{background:rgba(94,216,232,.07);border-color:rgba(94,216,232,.24)}
+input,select,textarea,.metricool-form input:not([type=checkbox]),.metricool-form textarea,.business-form input,.business-form textarea,.learning-editor select,.learning-editor textarea{background:#101319!important;border-color:#424b5b!important;color:#f6f7fb!important}
+input:focus,select:focus,textarea:focus{border-color:#5ed8e8!important;box-shadow:0 0 0 3px rgba(94,216,232,.12)}
+:focus-visible{outline:3px solid #ff858b!important;outline-offset:3px}
