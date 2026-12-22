@@ -74,7 +74,7 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
   } catch {
     const contentType = response.headers.get("content-type") || "unknown";
     const requestId = response.headers.get("x-github-request-id") || "unavailable";
-    const preview = raw.replace(/\\s+/g, " ").slice(0, 120);
+    const preview = raw.replace(/\s+/g, " ").slice(0, 120);
     throw new Error(
       "GitHub App token endpoint returned non-JSON (HTTP " + response.status +
       ", content-type " + contentType + ", request " + requestId + "): " + preview
