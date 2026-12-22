@@ -2,6 +2,7 @@ import { handleSchedule } from "@vercel/schedules";
 import { getPersistentGoogleSession, getValidGoogleSession, googleCalendarRequest, savePersistentGoogleSession } from "@/lib/google-auth";
 import { getPersistentTodoistSession, todoistRequest } from "@/lib/todoist-auth";
 import { saveNoSlotAlerts } from "@/lib/reschedule-alerts";
+import { sendDuePushReminders } from "@/lib/push-reminders";
 
 export const runtime = "nodejs";
 const DAY = 24 * 60 * 60 * 1000;
@@ -157,6 +158,20 @@ export const POST = handleSchedule(async () => {
       } catch (error) {
         console.warn("ALEX Todoist rescheduling unavailable; Google Calendar tasks were processed independently. Reauthorization may be required.", error);
       }
+    }
+
+    // Share one 15-minute Hobby schedule for rescheduling and push reminders.
+    // Isolate reminder delivery so it cannot stop task rescheduling.
+    try {
+      const reminderResult = await sendDuePushReminders(calendar.events, todoistTasks);
+      console.info("ALEX scheduled push reminders completed", {
+        calendarEvents: calendar.events.length,
+        todoistTasks: todoistTasks.length,
+        todoistConnected: todoistAvailable,
+        ...reminderResult,
+      });
+    } catch (error) {
+      console.warn("ALEX push reminders failed; task rescheduling continues independently.", error);
     }
 
     const overdue = todoistTasks
