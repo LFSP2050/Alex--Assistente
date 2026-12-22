@@ -1,4 +1,5 @@
 name: Validate Cloudflare port
+# Verify current JARVIS command wiring and protected dispatch paths.
 
 on:
   workflow_dispatch:
@@ -241,9 +242,12 @@ jobs:
         run: |
           node <<'NODE'
           const fs = await import("node:fs");
-          const page = fs.readFileSync("app/page.tsx", "utf8");
-          if (!page.includes("createExecutionPlan(text)") || !page.includes('fetch("/api/commands"')) {
-            throw new Error("The main chat UI is not wired to the central command dispatcher.");
+          const page = fs.readFileSync("app/jarvis/page.tsx", "utf8");
+          if (!page.includes('fetch("/api/commands"') || !page.includes('fetch("/api/orchestrate"')) {
+            throw new Error("The JARVIS chat UI is not wired to both the protected command dispatcher and orchestrator.");
+          }
+          if (/fetch\("\/api\/(?:todoist\/tasks|calendar)(?:\/|")/.test(page)) {
+            throw new Error("The JARVIS chat UI must not bypass protected APIs with direct write requests.");
           }
           const base = process.env.ALEX_APP_URL;
           const cases = [
