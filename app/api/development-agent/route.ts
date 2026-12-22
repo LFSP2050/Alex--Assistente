@@ -6,7 +6,7 @@ import { createD1DevelopmentTaskStore } from "@/lib/development-task-store";
 import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
 import { runDevelopmentAgent } from "@/lib/development-agent";
 import { createDevelopmentRepoTools } from "@/lib/development-agent-tools";
-import { createEvolutionPullRequest, getEvolutionPullRequestValidation, listEvolutionFiles, readEvolutionFile } from "@/lib/github-app-evolution";
+import { createEvolutionPullRequest, getEvolutionPullRequestValidation, listEvolutionFiles, readEvolutionFile, verifyGitHubAppRuntime } from "@/lib/github-app-evolution";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       taskId: state.taskId, status: state.status, step: state.step, result: state.result || null,
       pendingApproval: state.pendingApproval || null, messages: state.messages.slice(-12), branch: BRANCH,
-      capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"]
+      capabilities: ["github_app.verify_runtime", "repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"]
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro interno.";
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         pendingApproval: existing.state.pendingApproval || null,
         messages: existing.state.messages.slice(-12),
         branch: BRANCH,
-        capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
+        capabilities: ["github_app.verify_runtime", "repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
       }, { headers: { "Cache-Control": "no-store" } });
     }
     const task = await runDevelopmentAgent({
@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
         listFiles: listEvolutionFiles,
         getPullRequestValidation: getEvolutionPullRequestValidation,
         createPullRequest: createEvolutionPullRequest,
+        verifyGitHubApp: verifyGitHubAppRuntime,
       }),
       store,
       signal: request.signal,
@@ -103,7 +104,7 @@ export async function POST(request: NextRequest) {
       pendingApproval: task.pendingApproval || null,
       messages: task.messages.slice(-12),
       branch: BRANCH,
-      capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
+      capabilities: ["github_app.verify_runtime", "repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"],
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro interno.";

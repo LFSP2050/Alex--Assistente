@@ -9,6 +9,7 @@ import {
   getEvolutionPullRequestValidation,
   listEvolutionFiles,
   readEvolutionFile,
+  verifyGitHubAppRuntime,
   type GitHubAppRuntimeConfig,
 } from "./github-app-evolution.ts";
 
@@ -62,6 +63,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       listFiles: listEvolutionFiles,
       getPullRequestValidation: getEvolutionPullRequestValidation,
       createPullRequest: createEvolutionPullRequest,
+      verifyGitHubApp: verifyGitHubAppRuntime,
       config,
     });
 
