@@ -22,7 +22,7 @@ export type DevelopmentRepoToolDependencies = {
   listFiles(branch: string, config?: GitHubAppRuntimeConfig): Promise<unknown>;
   getPullRequestValidation(branch: string, baseBranch: string, config?: GitHubAppRuntimeConfig): Promise<unknown>;
   createPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch: string, config?: GitHubAppRuntimeConfig): Promise<{ number: number; url: string; headSha: string }>;
-  verifyGitHubApp(config?: GitHubAppRuntimeConfig): Promise<{ authenticated: true; repository: string; repositoryReadable: true; permissions: { admin: boolean; push: boolean; pull: boolean } | null }>;
+  verifyGitHubApp(config?: GitHubAppRuntimeConfig): Promise<{ authenticated: true; repository: string; appPermissions: Record<string, "read" | "write">; repositoryMetadataReadable: true; contentsReadable: boolean; pullRequestsReadable: boolean | null }>;
   config?: GitHubAppRuntimeConfig;
 };
 
