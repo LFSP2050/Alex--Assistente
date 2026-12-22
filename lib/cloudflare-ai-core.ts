@@ -12,7 +12,7 @@ function readText(candidate: unknown, depth = 0): string {
   if (typeof candidate === "string") return candidate;
   if (typeof candidate === "number" || typeof candidate === "boolean") return "";
   if (Array.isArray(candidate)) {
-    return candidate.map((part) => readText(part, depth + 1)).filter(Boolean).join("\\n");
+    return candidate.map((part) => readText(part, depth + 1)).filter(Boolean).join("\n");
   }
   if (typeof candidate !== "object") return "";
   const item = candidate as Record<string, unknown>;
@@ -46,7 +46,7 @@ function readEnvelope(envelope: unknown, depth = 0): string {
   const item = envelope as Record<string, unknown>;
   const choices = item.choices;
   const choiceText = Array.isArray(choices)
-    ? choices.map(readChoice).filter(Boolean).join("\\n")
+    ? choices.map(readChoice).filter(Boolean).join("\n")
     : choices && typeof choices === "object" ? readChoice(choices) : "";
   return readText(item.response)
     || readText(item.output_text)
