@@ -322,3 +322,81 @@
 .jarvis-error{color:#ffd4d8;background:rgba(130,20,35,.2);border-color:rgba(255,110,125,.35)}
 .jarvis-shell :focus-visible{outline:3px solid #ff858b!important;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.jarvis-shell *, .jarvis-shell *::before,.jarvis-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Unified development workspace inside the JARVIS console */
+.jarvis-side a.dev-nav{color:#fff;background:linear-gradient(110deg,rgba(255,65,75,.22),rgba(94,216,232,.12));border-color:rgba(255,105,112,.38);font-weight:800;min-height:48px}
+.jarvis-development{scroll-margin-top:94px;margin:0 0 30px;padding:24px;border:1px solid rgba(255,105,112,.3);border-radius:20px;background:linear-gradient(145deg,rgba(42,31,42,.96),rgba(18,24,34,.98));box-shadow:0 18px 48px rgba(0,0,0,.2)}
+.dev-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.dev-heading h2{font-size:clamp(22px,3vw,29px);letter-spacing:-.04em;margin:7px 0}
+.dev-heading p,.dev-footnote{font-size:12px;line-height:1.6;color:#c0c9d7;margin:0;max-width:680px}
+.dev-pill{flex:0 0 auto;padding:7px 10px;border:1px solid rgba(255,105,112,.35);border-radius:999px;color:#ffb6bc;font:9px 'DM Mono';letter-spacing:.1em}
+.jarvis-development>label{display:block;margin:16px 0 8px;font-size:12px;font-weight:800;color:#f5e8ec}
+.jarvis-development textarea{display:block;width:100%;min-height:112px;resize:vertical;padding:14px;border:1px solid #596477;border-radius:12px;background:#0d121c;color:#fff;font:13px/1.6 Manrope,system-ui,sans-serif}
+.jarvis-development textarea::placeholder{color:#aab4c3}
+.dev-actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 15px}
+.dev-actions button{min-height:44px;padding:11px 16px;border:1px solid rgba(255,135,145,.35);border-radius:11px;background:linear-gradient(120deg,#ff4b55,#a91b2b);color:white;font-size:11px;font-weight:800}
+.dev-actions button.dev-secondary{background:#242b38;color:#f0f3f8;border-color:#536076}
+.dev-actions button:disabled{opacity:.5}
+.dev-result{margin:16px 0;padding:16px;border:1px solid rgba(137,168,196,.25);border-radius:13px;background:rgba(7,12,20,.72);overflow-wrap:anywhere}
+.dev-result-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px}
+.dev-result-top span{color:#b6c3d4;font-size:10px}
+.dev-result article{padding:10px 0;border-top:1px solid rgba(137,168,196,.2);font-size:11px}
+.dev-result article:first-of-type{margin-top:12px}
+.dev-result article p,.dev-output{white-space:pre-wrap;line-height:1.6;color:#e3eaf3;font-size:12px}
+.dev-error{color:#ffb3bb;white-space:pre-wrap;font-size:12px}
+.dev-footnote{margin-top:10px;color:#aab6c6;font-size:10px}
+@media(max-width:760px){
+ .jarvis-development{padding:18px 14px;border-radius:16px;margin-bottom:24px;scroll-margin-top:80px}
+ .dev-heading{flex-direction:column;gap:8px}
+ .dev-pill{align-self:flex-start}
+ .dev-actions{display:grid;grid-template-columns:1fr}
+ .dev-actions button{width:100%}
+}
+
+
+/* Compact single-conversation JARVIS layout */
+.jarvis-main{max-width:1080px;padding-top:22px;padding-bottom:28px}
+.jarvis-heading{margin-bottom:14px}
+.jarvis-heading h1{font-size:clamp(25px,3vw,34px);margin:4px 0}
+.jarvis-heading p{font-size:11px}
+.compact-reactor{min-height:112px;height:112px;border-radius:15px;flex-direction:row;gap:18px;justify-content:flex-start;padding:12px 22px}
+.compact-reactor:before{top:12px;left:auto;right:15px;font-size:7px}
+.compact-reactor:after{display:none}
+.compact-reactor .reactor-grid{opacity:.08}
+.compact-reactor .reactor-core{width:78px;height:78px;flex:0 0 78px}
+.compact-reactor .reactor-center{width:48px;height:48px}
+.compact-reactor .reactor-center span{font-size:20px}
+.compact-reactor .reactor-center small{font-size:6px}
+.compact-reactor .ring-two{inset:8px}
+.compact-reactor .reactor-caption{margin:0;font-size:9px}
+.jarvis-controls{gap:7px;margin:9px 0 12px}
+.jarvis-controls .control-button{min-height:36px;padding:8px 11px;font-size:10px}
+.jarvis-chat{padding:18px}
+.jarvis-messages{min-height:180px;max-height:calc(100vh - 390px);padding:14px 2px}
+.chat-heading{align-items:center;padding-bottom:12px}
+.chat-heading h2{margin:4px 0 8px;font-size:17px}
+.mode-switcher{display:flex;gap:6px;flex-wrap:wrap}
+.mode-choice{min-height:34px;padding:7px 11px;border:1px solid #596477;border-radius:9px;background:#1a202b;color:#e5e9f1;font:600 10px Manrope,system-ui,sans-serif}
+.mode-choice.active{background:linear-gradient(120deg,#9b2433,#3a526a);border-color:#ff7882;color:white}
+.mode-choice.reset{border-color:rgba(94,216,232,.4);color:#a7edf2}
+.jarvis-composer{position:sticky;bottom:0;padding:12px 0 0;background:linear-gradient(180deg,rgba(17,20,28,0),rgba(17,20,28,.98) 24%)}
+.jarvis-composer input{min-height:48px}
+.jarvis-composer button{min-height:48px}
+@media(max-width:760px){
+ .jarvis-main{padding:14px 12px 18px}
+ .jarvis-heading{margin-bottom:10px}
+ .compact-reactor{height:84px;min-height:84px;padding:8px 14px;gap:12px}
+ .compact-reactor .reactor-core{width:60px;height:60px;flex-basis:60px}
+ .compact-reactor .reactor-center{width:38px;height:38px}
+ .compact-reactor .reactor-center span{font-size:17px}
+ .compact-reactor .reactor-caption{font-size:8px;letter-spacing:.06em}
+ .jarvis-controls{display:flex;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}
+ .jarvis-controls .control-button{flex:0 0 auto;width:auto;white-space:nowrap}
+ .jarvis-chat{padding:13px}
+ .jarvis-messages{max-height:calc(100dvh - 350px);min-height:160px}
+ .chat-heading{align-items:flex-start;flex-direction:column}
+ .chat-heading>span{display:none}
+ .mode-switcher{width:100%}
+ .mode-choice{flex:1}
+}
