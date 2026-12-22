@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
+import { readDevelopmentAgentResponse } from "@/lib/development-agent-response";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
 type DevResult = { taskId?: string; status?: string; step?: number; branch?: string; result?: string; error?: string; pendingApproval?: unknown; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
@@ -33,7 +34,7 @@ export default function JarvisPage() {
     if(id && /^[A-Za-z0-9_-]{16,64}$/.test(id)){
       setDevTaskId(id);
       void fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`,{cache:"no-store"})
-        .then(async response=>{const data:DevResult=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível recuperar a tarefa.");setMode("development");setMessages(current=>[...current,{role:"assistant",agent:"ALEX · Desenvolvimento",content:`Tarefa recuperada · estado: ${data.status||"desconhecido"} · passo: ${data.step??0}\n${data.result||data.error||"Podes continuar a partir daqui."}`}]);})
+        .then(async response=>{const data:DevResult=await readDevelopmentAgentResponse(response);setMode("development");setMessages(current=>[...current,{role:"assistant",agent:"ALEX · Desenvolvimento",content:`Tarefa recuperada · estado: ${data.status||"desconhecido"} · passo: ${data.step??0}\n${data.result||data.error||"Podes continuar a partir daqui."}`}]);})
         .catch(error=>setMessages(current=>[...current,{role:"assistant",agent:"ALEX · Desenvolvimento",content:error instanceof Error?error.message:"Falha ao recuperar tarefa."}]));
     }
   },[]);
@@ -152,8 +153,7 @@ export default function JarvisPage() {
       if(mode==="development"){
         const taskId=devTaskId||crypto.randomUUID().replace(/-/g,"");
         const response=await fetch("/api/development-agent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskId,prompt:text,resume:Boolean(devTaskId)}),cache:"no-store"});
-        const data:DevResult=await response.json();
-        if(!response.ok)throw new Error(data.error||"Não foi possível executar o desenvolvimento.");
+        const data:DevResult=await readDevelopmentAgentResponse(response);
         setDevTaskId(taskId);localStorage.setItem("alex-development-task-id",taskId);
         const summary=["Desenvolvimento ALEX · "+(data.status||"estado desconhecido"),"Passo: "+(data.step??0)+" · Branch: "+(data.branch||"não indicada"),data.result||"",data.pendingApproval?"A tarefa aguarda uma aprovação.":"",data.error?"Erro: "+data.error:""].filter(Boolean).join("\n");
         setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:summary}]);speak(summary);
