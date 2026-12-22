@@ -4,7 +4,6 @@ import { FormEvent, useEffect, useState } from "react";
 import FirecrawlSearch from "./components/FirecrawlSearch";
 import BrowserRead from "./components/BrowserRead";
 import AgentRegistry from "./components/AgentRegistry";
-import RunHistory from "./components/RunHistory";
 import MetricoolManager from "./components/MetricoolManager";
 
 
@@ -213,6 +212,7 @@ export default function Home(){
     <aside className="sidebar">
       <div className="brand"><b>A</b><span>ALEX<small>ASSISTENTE PESSOAL</small></span></div>
       <p className="eyebrow">CENTRO DE CONTROLO</p>
+      <a className="nav" href="/jarvis">◉　Consola JARVIS</a>
       {["Visão geral","Agenda","Tarefas","Finanças","Casa","Agentes IA"].map((x,i)=>
         <div className={"nav "+(!i?"active":"")} key={x}>{["▣","◷","✓","€","⌂","✳"][i]}　{x}</div>
       )}
@@ -228,7 +228,7 @@ export default function Home(){
       </header>
       <div className="hero">
         <div className="hero-copy"><span className="eyebrow">O TEU ASSISTENTE INTELIGENTE</span>
-        <h1>O teu dia, sob controlo.</h1><p>Agenda, tarefas, integrações e agentes num único centro de comando.</p>
+        <h1>O teu dia, sob controlo.</h1><p>O JARVIS é a tua interface única de conversa e comando. Aqui geres agenda, tarefas, integrações e agentes.</p>
         <a className="hero-jarvis-link" href="/jarvis">Abrir conversa JARVIS <span>↗</span></a></div>
         <div className="hero-orbit" aria-hidden="true"><span>A</span><i></i><b></b></div>
       </div>
