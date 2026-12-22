@@ -87,6 +87,45 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
   return data.token;
 }
 
+
+/**
+ * Safe, read-only runtime diagnostic. It exercises the real App JWT -> installation
+ * token -> repository API path without returning or logging any credential.
+ */
+export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): Promise<{
+  authenticated: true;
+  repository: string;
+  repositoryReadable: true;
+  permissions: { admin: boolean; push: boolean; pull: boolean } | null;
+}> {
+  const token = await installationToken(config);
+  const response = await fetch(API + "/repos/" + REPOSITORY, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "ALEX-Autoevolution",
+    },
+    cache: "no-store",
+  });
+  const raw = await response.text();
+  let data: any = null;
+  try { data = raw ? JSON.parse(raw) : null; }
+  catch { throw new Error("GitHub repository verification returned invalid JSON (HTTP " + response.status + ")."); }
+  if (!response.ok || data?.full_name !== REPOSITORY) {
+    const message = typeof data?.message === "string" ? data.message.slice(0, 160) : "Repository verification failed.";
+    throw new Error("GitHub repository verification failed (HTTP " + response.status + "): " + message);
+  }
+  const permissions = data.permissions && typeof data.permissions === "object"
+    ? {
+        admin: data.permissions.admin === true,
+        push: data.permissions.push === true,
+        pull: data.permissions.pull === true,
+      }
+    : null;
+  return { authenticated: true, repository: REPOSITORY, repositoryReadable: true, permissions };
+}
+
 async function github(path: string, init: RequestInit = {}, config?: GitHubAppRuntimeConfig) {
   const token = await installationToken(config);
   const response = await fetch(API + path, {
