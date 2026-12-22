@@ -64,7 +64,7 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
   const installationId = required("ALEX_GITHUB_APP_INSTALLATION_ID", config);
   const response = await fetch(API + "/app/installations/" + encodeURIComponent(installationId) + "/access_tokens", {
     method: "POST",
-    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28" },
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ALEX-Autoevolution" },
     cache: "no-store",
   });
   const raw = await response.text();
