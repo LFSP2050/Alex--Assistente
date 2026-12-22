@@ -10,9 +10,26 @@ export default function DevelopmentAgentPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const savedTaskId = sessionStorage.getItem("alex-development-task-id");
-    const savedPrompt = sessionStorage.getItem("alex-development-task-prompt");
-    if (savedTaskId && /^[A-Za-z0-9_-]{16,64}$/.test(savedTaskId)) setTaskId(savedTaskId);
+    const params = new URLSearchParams(window.location.search);
+    const requestedTaskId = params.get("taskId");
+    const savedTaskId = localStorage.getItem("alex-development-task-id");
+    const savedPrompt = localStorage.getItem("alex-development-task-prompt");
+    const id = requestedTaskId || savedTaskId;
+    if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      setTaskId(id);
+      localStorage.setItem("alex-development-task-id", id);
+      void fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
+        .then(async response => {
+          const data = await readDevelopmentAgentResponse(response);
+          setResult(data);
+          const recoveredPrompt = data.messages?.find(message => message.role === "user")?.content || savedPrompt || "";
+          if (recoveredPrompt) {
+            setPrompt(recoveredPrompt);
+            localStorage.setItem("alex-development-task-prompt", recoveredPrompt);
+          }
+        })
+        .catch(error => setResult({ taskId: id, status: "failed", error: error instanceof Error ? error.message : "Não foi possível recuperar a tarefa." }));
+    }
     if (savedPrompt) setPrompt(savedPrompt);
   }, []);
 
@@ -23,8 +40,8 @@ export default function DevelopmentAgentPage() {
     setBusy(true);
     setResult(null);
     setTaskId(id);
-    sessionStorage.setItem("alex-development-task-id", id);
-    sessionStorage.setItem("alex-development-task-prompt", clean);
+    localStorage.setItem("alex-development-task-id", id);
+    localStorage.setItem("alex-development-task-prompt", clean);
     try {
       const response = await fetch("/api/development-agent", {
         method: "POST",
@@ -74,7 +91,7 @@ export default function DevelopmentAgentPage() {
             </button>
           )}
           {taskId && result && result.status !== "running" && (
-            <button type="button" disabled={busy} onClick={() => { setTaskId(""); setResult(null); sessionStorage.removeItem("alex-development-task-id"); sessionStorage.removeItem("alex-development-task-prompt"); }} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
+            <button type="button" disabled={busy} onClick={() => { setTaskId(""); setResult(null); localStorage.removeItem("alex-development-task-id"); localStorage.removeItem("alex-development-task-prompt"); }} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
               Limpar e preparar nova tarefa
             </button>
           )}

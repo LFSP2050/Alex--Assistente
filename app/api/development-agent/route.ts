@@ -127,6 +127,31 @@ function repoTools(): DevelopmentTool[] {
   ];
 }
 
+export async function GET(request: NextRequest) {
+  const session = await getGoogleSessionOrPersistent(request).catch(() => null);
+  if (!session) return NextResponse.json({ error: "Inicia sessão Google no ALEX para confirmar a identidade do proprietário." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  const taskId = new URL(request.url).searchParams.get("taskId");
+  if (!validateTaskId(taskId)) return NextResponse.json({ error: "Identificador de tarefa inválido." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  try {
+    const authSecret = process.env.AUTH_SECRET;
+    if (!authSecret || authSecret.length < 32) return NextResponse.json({ error: "A cifragem de tarefas não está configurada." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    const context = getCloudflareContext();
+    const env = context.env as unknown as { ALEX_DB?: Parameters<typeof createD1DevelopmentTaskStore>[0] };
+    if (!env.ALEX_DB) return NextResponse.json({ error: "O agente de desenvolvimento só funciona no Worker Cloudflare com D1 ativo." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    const existing = await createD1DevelopmentTaskStore(env.ALEX_DB, authSecret).load(taskId, session.sub);
+    if (!existing) return NextResponse.json({ error: "Tarefa não encontrada ou expirada para esta sessão." }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    const state = existing.state;
+    return NextResponse.json({
+      taskId: state.taskId, status: state.status, step: state.step, result: state.result || null,
+      pendingApproval: state.pendingApproval || null, messages: state.messages.slice(-12), branch: BRANCH,
+      capabilities: ["repo.read_file", "repo.list_files", "repo.read_pull_request_checks", "repo.create_draft_pull_request"]
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erro interno.";
+    return NextResponse.json({ error: message.slice(0, 300) }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}
+
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
