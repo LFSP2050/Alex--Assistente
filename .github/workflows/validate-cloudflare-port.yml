@@ -9,6 +9,7 @@ on:
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
       - feature/alex-development-agent-core
+      - feat/durable-development-agent-workflows
       - feat/provider-independent-browser
       - feat/remote-playwright-adapter
   pull_request:
