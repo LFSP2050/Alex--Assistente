@@ -30,7 +30,7 @@ function parseArguments(value: unknown): unknown {
 function readModelText(value: unknown, depth = 0): string {
   if (depth > 8 || value == null) return "";
   if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map((part) => readModelText(part, depth + 1)).filter(Boolean).join("\\n");
+  if (Array.isArray(value)) return value.map((part) => readModelText(part, depth + 1)).filter(Boolean).join("\n");
   if (typeof value !== "object") return "";
   const item = value as Record<string, unknown>;
   for (const key of ["text", "content", "output_text", "response"]) {
