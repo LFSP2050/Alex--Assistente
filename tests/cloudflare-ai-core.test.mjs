@@ -9,12 +9,12 @@ const invoke = (output) => runCloudflareAiWithBinding(
   { system: "sistema", transcript: "mensagem" },
 );
 
-test("Cloudflare AI adapter sends system and transcript messages and returns model response", async () => {
+test("Cloudflare AI adapter disables GLM internal thinking and returns visible model response", async () => {
   let received;
   const binding = {
     async run(model, input) {
       received = { model, input };
-      return { response: "  Olá, sou o ALEX.  " };
+      return { choices: [{ message: { role: "assistant", content: "  Olá, sou o ALEX.  " } }] };
     },
   };
   const result = await runCloudflareAiWithBinding(binding, "@cf/zai-org/glm-4.7-flash", {
@@ -28,6 +28,7 @@ test("Cloudflare AI adapter sends system and transcript messages and returns mod
     { role: "user", content: "UTILIZADOR: Olá" },
   ]);
   assert.equal(received.input.max_completion_tokens, 1200);
+  assert.deepEqual(received.input.chat_template_kwargs, { enable_thinking: false });
 });
 
 test("accepts OpenAI-compatible chat-completion output", async () => {
@@ -42,6 +43,13 @@ test("accepts nested result and data envelopes", async () => {
 test("accepts object-shaped choices and delta content", async () => {
   assert.equal(await invoke({ choices: { message: { content: "Escolha em objeto." } } }), "Escolha em objeto.");
   assert.equal(await invoke({ choices: [{ delta: { content: "Resposta incremental." } }] }), "Resposta incremental.");
+});
+
+test("does not mistake private reasoning-only output for a user-visible answer", async () => {
+  await assert.rejects(
+    invoke({ choices: [{ message: { content: "", reasoning_content: "internal reasoning" } }] }),
+    /resposta vazia/i,
+  );
 });
 
 test("fails closed when binding or model output is missing", async () => {
