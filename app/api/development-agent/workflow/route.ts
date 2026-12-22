@@ -9,8 +9,12 @@ import type { D1Database } from "@/lib/d1-private-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type WorkflowInstance = {
+  status(): Promise<{ status: string; error?: { name?: string; message?: string } }>;
+};
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string } }): Promise<unknown>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string } }): Promise<WorkflowInstance>;
+  get(id: string): Promise<WorkflowInstance>;
 };
 type Env = {
   ALEX_DB?: D1Database;
@@ -78,13 +82,43 @@ export async function POST(request: NextRequest) {
         id: taskId,
         params: { taskId, ownerKey: owner.ownerKey },
       });
-    } catch (error) {
-      const current = await store.load(taskId, owner.ownerKey);
-      if (current) {
-        const failed = { ...current.state, status: "failed" as const, result: "Não foi possível iniciar a execução durável." };
-        await store.compareAndSwap(taskId, owner.ownerKey, current.version, failed);
+    } catch (createError) {
+      // A create() rejection can be ambiguous: the instance may have been accepted
+      // before the response was lost. Never mark D1 failed without checking Cloudflare.
+      try {
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+        const workflow = await instance.status();
+        if (workflow.status === "errored" || workflow.status === "terminated") {
+          const current = await store.load(taskId, owner.ownerKey);
+          if (current?.state.status === "running") {
+            const failed = {
+              ...current.state,
+              status: "failed" as const,
+              result: "O Cloudflare Workflow terminou antes de concluir a tarefa.",
+            };
+            await store.compareAndSwap(taskId, owner.ownerKey, current.version, failed);
+          }
+          return NextResponse.json({
+            taskId, status: "failed", durable: true,
+            error: workflow.error?.message || "A execução durável terminou com erro.",
+          }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+        return NextResponse.json({ taskId, status: "accepted", durable: true, reconciled: true }, {
+          status: 202,
+          headers: { "Cache-Control": "no-store", "Retry-After": "2" },
+        });
+      } catch {
+        // Preserve the reserved D1 task. The client can resume polling by taskId;
+        // a transient lookup failure is not proof that the workflow was rejected.
+        const message = createError instanceof Error ? createError.message : "Resposta ambígua do Cloudflare.";
+        return NextResponse.json({
+          taskId,
+          status: "starting",
+          durable: false,
+          reconciliationRequired: true,
+          error: "O arranque ainda não pôde ser confirmado. A tarefa foi reservada e será reconciliada: " + message.slice(0, 180),
+        }, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "3" } });
       }
-      throw error;
     }
 
     return NextResponse.json({ taskId, status: "accepted", durable: true }, {
@@ -111,8 +145,32 @@ export async function GET(request: NextRequest) {
   try {
     const env = getEnv();
     if (!env.ALEX_DB) return NextResponse.json({ error: "D1 não está configurada." }, { status: 503 });
-    const current = await createD1DevelopmentTaskStore(env.ALEX_DB, owner.secret).load(taskId, owner.ownerKey);
+    const store = createD1DevelopmentTaskStore(env.ALEX_DB, owner.secret);
+    let current = await store.load(taskId, owner.ownerKey);
     if (!current) return NextResponse.json({ error: "Tarefa não encontrada ou expirada para esta sessão." }, { status: 404 });
+
+    // Reconcile D1 with the authoritative Workflow instance when D1 is still running.
+    if (current.state.status === "running" && env.ALEX_DEVELOPMENT_WORKFLOW) {
+      try {
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+        const workflow = await instance.status();
+        if (workflow.status === "errored" || workflow.status === "terminated" || workflow.status === "complete") {
+          const failed = {
+            ...current.state,
+            status: "failed" as const,
+            result: workflow.error?.message?.slice(0, 300) ||
+              (workflow.status === "complete"
+                ? "O Workflow terminou sem gravar um resultado final na tarefa."
+                : "O Workflow terminou sem concluir a tarefa."),
+            updatedAt: new Date().toISOString(),
+          };
+          await store.compareAndSwap(taskId, owner.ownerKey, current.version, failed);
+          current = await store.load(taskId, owner.ownerKey) || { state: failed, version: current.version + 1 };
+        }
+      } catch {
+        // Keep D1 state unchanged if Cloudflare status is temporarily unavailable.
+      }
+    }
     const state = current.state;
     return NextResponse.json({
       taskId: state.taskId,
