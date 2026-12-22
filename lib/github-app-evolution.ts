@@ -130,7 +130,7 @@ export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): P
   const pullRequestsLevel = issued.permissions.pull_requests;
   let contentsReadable = false;
   if (contentsLevel === "read" || contentsLevel === "write") {
-    const contentsResponse = await fetch(API + "/repos/" + REPOSITORY + "/contents/README.md", {
+    const contentsResponse = await fetch(API + "/repos/" + REPOSITORY + "/contents?ref=" + encodeURIComponent(BASE), {
       headers: {
         Accept: "application/vnd.github+json",
         Authorization: "Bearer " + token,
@@ -140,9 +140,7 @@ export async function verifyGitHubAppRuntime(config?: GitHubAppRuntimeConfig): P
       cache: "no-store",
     });
     contentsReadable = contentsResponse.ok;
-    if (!contentsReadable && contentsResponse.status !== 404) {
-      throw new Error("GitHub contents read check failed (HTTP " + contentsResponse.status + ").");
-    }
+    if (!contentsReadable) throw new Error("GitHub contents read check failed (HTTP " + contentsResponse.status + ").");
   }
   let pullRequestsReadable: boolean | null = null;
   if (pullRequestsLevel === "read" || pullRequestsLevel === "write") {
