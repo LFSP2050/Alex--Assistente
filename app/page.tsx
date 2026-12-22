@@ -271,8 +271,8 @@ export default function Home(){
           <div><span>ALEX Web Search / Cloudflare Browser Run</span><small>DuckDuckGo gratuito ativo · Browser Run em validação (somente leitura, sem créditos de API); Firecrawl desativado</small></div>
           <div><span>Outros agentes de IA</span><small>Catálogo e encaminhamento de tarefas · fase seguinte</small></div>
         </div>
-</details>
       </section>
+</details>
 
 <details className="classic-fold fold-metricool"><summary>Metricool · Redes sociais</summary>
       <MetricoolManager onConnectionChange={setMetricoolConnected} /></details>
