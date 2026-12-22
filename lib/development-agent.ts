@@ -83,6 +83,7 @@ export async function runDevelopmentAgent(args: {
   signal?: AbortSignal;
   onEvent?: (event: DevelopmentEvent) => void;
   maxSteps?: number;
+  durableStep?: { do<T>(name: string, callback: () => Promise<T>): Promise<T> };
 }): Promise<DevelopmentTaskState> {
   if (!args.ownerId?.trim() || args.ownerId.length > 512 || !TASK_ID.test(args.taskId) ||
       typeof args.prompt !== "string" || !args.prompt.trim() || args.prompt.length > 8_000) {
@@ -150,7 +151,10 @@ export async function runDevelopmentAgent(args: {
     for (let step = state.step; step < maxSteps; step++) {
       if (signal.aborted) throw new Error("Development task timed out or was cancelled.");
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });
-      const response = await args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal });
+      const invokeModel = () => args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal });
+      const response = args.durableStep
+        ? await args.durableStep.do("development-model-" + String(step + 1), invokeModel)
+        : await invokeModel();
       const content = boundedText(response.content, MAX_MESSAGE_CHARS);
       const calls = Array.isArray(response.toolCalls) ? response.toolCalls : [];
       if (calls.length > MAX_TOOL_CALLS_PER_STEP) throw new Error("Model exceeded the per-step tool-call limit.");
@@ -184,7 +188,10 @@ export async function runDevelopmentAgent(args: {
           return state;
         }
         args.onEvent?.({ type: "tool.started", taskId: args.taskId, tool: call.name });
-        const output = await tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal });
+        const invokeTool = () => tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal });
+        const output = args.durableStep
+          ? await args.durableStep.do("development-tool-" + String(step + 1) + "-" + call.id, invokeTool)
+          : await invokeTool();
         state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: call.id, name: call.name, content: safeJson(output) }] };
         await persist(state);
         args.onEvent?.({ type: "tool.completed", taskId: args.taskId, tool: call.name });

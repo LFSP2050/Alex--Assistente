@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runDevelopmentAgent } from "../lib/development-agent.ts";
+import { deriveDevelopmentOwnerKey } from "../lib/development-task-store.ts";
 
 function memoryStore() {
   const rows = new Map();
@@ -80,4 +81,59 @@ test("rejects duplicate tool call IDs in the same model response", async () => {
       { id: "same", name: "repo.read", input: {} }
     ] })
   }), /duplicate tool call ID/);
+});
+
+test("durable execution checkpoints each model call and each tool execution separately", async () => {
+  const store = memoryStore();
+  const checkpoints = [];
+  let modelCalls = 0;
+  let toolCalls = 0;
+  const state = await runDevelopmentAgent({
+    ownerId: "opaque-owner-key",
+    taskId: "durable_task_123456789",
+    prompt: "Inspect safely",
+    store,
+    tools: [{
+      name: "repo.read",
+      access: "read",
+      description: "Read a file.",
+      inputSchema: { type: "object", additionalProperties: false },
+      validate: input => ({ ok: true, value: input }),
+      execute: async () => { toolCalls++; return { ok: true }; }
+    }],
+    model: async () => {
+      modelCalls++;
+      return modelCalls === 1
+        ? { content: "Reading.", toolCalls: [{ id: "read1", name: "repo.read", input: {} }] }
+        : { content: "Finished." };
+    },
+    durableStep: {
+      async do(name, callback) {
+        checkpoints.push(name);
+        return callback();
+      }
+    }
+  });
+  assert.equal(state.status, "completed");
+  assert.deepEqual(checkpoints, [
+    "development-model-1",
+    "development-tool-1-read1",
+    "development-model-2"
+  ]);
+  assert.equal(modelCalls, 2);
+  assert.equal(toolCalls, 1);
+});
+
+test("opaque workflow owner keys are stable, secret-bound and do not reveal the source identity", async () => {
+  const secret = "local-test-secret-with-at-least-32-bytes-long";
+  const first = await deriveDevelopmentOwnerKey(secret, "google-subject-123");
+  const repeat = await deriveDevelopmentOwnerKey(secret, "google-subject-123");
+  const otherOwner = await deriveDevelopmentOwnerKey(secret, "google-subject-456");
+  const otherSecret = await deriveDevelopmentOwnerKey("another-local-secret-with-at-least-32-bytes", "google-subject-123");
+  assert.match(first, /^[a-f0-9]{64}$/);
+  assert.equal(first, repeat);
+  assert.notEqual(first, "google-subject-123");
+  assert.notEqual(first, otherOwner);
+  assert.notEqual(first, otherSecret);
+  await assert.rejects(deriveDevelopmentOwnerKey("short", "google-subject-123"));
 });

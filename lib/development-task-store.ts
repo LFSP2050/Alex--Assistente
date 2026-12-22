@@ -12,6 +12,17 @@ const encoder = new TextEncoder();
 const MAX_STATE_BYTES = 256_000;
 const DEFAULT_TTL_DAYS = 30;
 
+/** Stable pseudonymous owner identity for Workflow payloads; never pass a Google subject to Workflow. */
+export async function deriveDevelopmentOwnerKey(secret: string, ownerId: string): Promise<string> {
+  if (typeof secret !== "string" || encoder.encode(secret).byteLength < 32 ||
+      typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 512) {
+    throw new Error("Não foi possível derivar a identidade privada da tarefa.");
+  }
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode("ALEX:development-workflow-owner:v1:" + ownerId.trim().toLowerCase()));
+  return [...new Uint8Array(signature)].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
