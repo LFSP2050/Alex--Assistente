@@ -400,3 +400,50 @@
  .mode-switcher{width:100%}
  .mode-choice{flex:1}
 }
+
+
+/* Mobile overflow and composer layout correction (verified against iPhone preview). */
+@media(max-width:760px){
+  .jarvis-layout,.jarvis-main,.jarvis-chat{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+  .jarvis-main{padding-left:12px;padding-right:12px}
+  .jarvis-controls{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+    width:100%;overflow:visible;flex-wrap:initial;padding:0;margin:10px 0 14px;
+  }
+  .jarvis-controls .control-button{
+    width:100%;min-width:0;min-height:42px;white-space:normal;
+    flex:initial;padding:9px 7px;line-height:1.3;overflow-wrap:anywhere;
+  }
+  .jarvis-composer{
+    position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    align-items:stretch;gap:8px;width:100%;min-width:0;
+    padding:12px 0 0;background:none;
+  }
+  .jarvis-composer input{width:100%;min-width:0;box-sizing:border-box;font-size:13px}
+  .jarvis-composer button{width:auto;min-width:78px;max-width:100%;padding:0 10px;white-space:nowrap}
+  .jarvis-messages{max-height:none;min-height:150px;overflow:visible}
+}
+@media(max-width:360px){
+  .jarvis-controls{grid-template-columns:1fr 1fr}
+  .jarvis-controls .control-button{font-size:9px;padding:8px 5px}
+  .jarvis-composer{grid-template-columns:minmax(0,1fr) 76px;gap:6px}
+  .jarvis-composer button{min-width:0;padding:0 6px;font-size:9px}
+}
+
+
+/* Keep the JARVIS mobile navigation fully visible without horizontal clipping. */
+@media(max-width:760px){
+  .jarvis-side{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:stretch;gap:6px;overflow:visible;
+    padding:10px 12px;border-right:0;border-bottom:1px solid var(--j-line);
+  }
+  .jarvis-side-label,.jarvis-side-foot{grid-column:1 / -1}
+  .jarvis-side-label{padding:2px 6px 5px}
+  .jarvis-side a{
+    display:flex;align-items:center;min-width:0;min-height:40px;
+    padding:8px 10px;white-space:normal;overflow-wrap:anywhere;
+    font-size:11px;line-height:1.25;
+  }
+  .jarvis-side-foot{margin-top:4px;padding:9px 6px 2px}
+}

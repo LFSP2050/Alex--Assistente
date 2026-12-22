@@ -27,10 +27,23 @@ function parseArguments(value: unknown): unknown {
   throw new Error("Workers AI devolveu argumentos de ferramenta num formato inválido.");
 }
 
+function readModelText(value: unknown, depth = 0): string {
+  if (depth > 8 || value == null) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map((part) => readModelText(part, depth + 1)).filter(Boolean).join("\n");
+  if (typeof value !== "object") return "";
+  const item = value as Record<string, unknown>;
+  for (const key of ["text", "content", "output_text", "response"]) {
+    const text = readModelText(item[key], depth + 1);
+    if (text) return text;
+  }
+  return "";
+}
+
 function normalizeResponse(value: unknown): DevelopmentModelResult {
   if (!value || typeof value !== "object") throw new Error("Workers AI devolveu uma resposta inválida.");
   const root = value as Record<string, any>;
-  const choice = Array.isArray(root.choices) ? root.choices[0] : undefined;
+  const choice = Array.isArray(root.choices) ? root.choices[0] : root.choices;
   const message = choice?.message && typeof choice.message === "object" ? choice.message : root;
   const rawCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
   const toolCalls = rawCalls.map((item: any) => {
@@ -40,9 +53,15 @@ function normalizeResponse(value: unknown): DevelopmentModelResult {
     }
     return { id: item.id, name: fn.name, input: parseArguments(fn.arguments) };
   });
-  const rawContent = message.content ?? (typeof root.response === "string" ? root.response : undefined);
-  const content = typeof rawContent === "string" ? rawContent : "";
-  if (!content.trim() && toolCalls.length === 0) throw new Error("Workers AI devolveu uma resposta vazia.");
+  const content = readModelText(message.content)
+    || readModelText(message.output_text)
+    || readModelText(root.response)
+    || readModelText(root.output_text);
+  if (!content.trim() && toolCalls.length === 0) {
+    const fields = Object.keys(root).slice(0, 10).join(",") || "nenhum";
+    const count = Array.isArray(root.choices) ? root.choices.length : root.choices ? 1 : 0;
+    throw new Error("Workers AI devolveu uma resposta vazia (campos=" + fields + "; choices=" + count + ").");
+  }
   return { content, ...(toolCalls.length ? { toolCalls } : {}) };
 }
 
