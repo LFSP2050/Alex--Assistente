@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
-type DevResult = { taskId?: string; status?: string; step?: number; branch?: string; result?: string; error?: string; pendingApproval?: unknown; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
+type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; pendingApproval?: { tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -15,6 +15,8 @@ export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [mode,setMode]=useState<"chat"|"development">("chat");
   const [devTaskId,setDevTaskId]=useState("");
+  const [devStatus,setDevStatus]=useState("");
+  const lastDevUpdate = useRef("");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -28,15 +30,48 @@ export default function JarvisPage() {
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
-    const params=new URLSearchParams(window.location.search);
-    const id=params.get("taskId")||localStorage.getItem("alex-development-task-id")||"";
-    if(id && /^[A-Za-z0-9_-]{16,64}$/.test(id)){
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("taskId") || localStorage.getItem("alex-development-task-id") || "";
+    if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
       setDevTaskId(id);
-      void fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`,{cache:"no-store"})
-        .then(async response=>{const data:DevResult=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível recuperar a tarefa.");setMode("development");setMessages(current=>[...current,{role:"assistant",agent:"ALEX · Desenvolvimento",content:`Tarefa recuperada · estado: ${data.status||"desconhecido"} · passo: ${data.step??0}\n${data.result||data.error||"Podes continuar a partir daqui."}`}]);})
-        .catch(error=>setMessages(current=>[...current,{role:"assistant",agent:"ALEX · Desenvolvimento",content:error instanceof Error?error.message:"Falha ao recuperar tarefa."}]));
+      setMode("development");
     }
-  },[]);
+  }, []);
+
+  useEffect(() => {
+    if (!devTaskId || mode !== "development") return;
+    let active = true;
+    let timer: number;
+    const refresh = async () => {
+      try {
+        const response = await fetch(`/api/development-agent/workflow?taskId=${encodeURIComponent(devTaskId)}`, { cache: "no-store" });
+        const data: DevResult = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível acompanhar a tarefa.");
+        if (!active) return;
+        const status = data.status || "unknown";
+        setDevStatus(status);
+        const signature = [status, data.step ?? 0, data.result || "", data.pendingApproval?.tool || ""].join("|");
+        if (signature !== lastDevUpdate.current) {
+          lastDevUpdate.current = signature;
+          if (status === "completed" || status === "failed" || status === "needs_approval") {
+            const summary = status === "completed"
+              ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
+              : status === "needs_approval"
+                ? "A tarefa está à espera de aprovação.\n" + (data.pendingApproval?.reason || "")
+                : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
+            setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
+          }
+        }
+        if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Falha ao consultar o progresso.");
+        window.clearInterval(timer);
+      }
+    };
+    timer = window.setInterval(() => { void refresh(); }, 2500);
+    void refresh();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [devTaskId, mode]);
 
   useEffect(() => {
     const loadVoice = () => {
@@ -150,13 +185,13 @@ export default function JarvisPage() {
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
       if(mode==="development"){
-        const taskId=devTaskId||crypto.randomUUID().replace(/-/g,"");
-        const response=await fetch("/api/development-agent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskId,prompt:text,resume:Boolean(devTaskId)}),cache:"no-store"});
+        const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:text}),cache:"no-store"});
         const data:DevResult=await response.json();
-        if(!response.ok)throw new Error(data.error||"Não foi possível executar o desenvolvimento.");
-        setDevTaskId(taskId);localStorage.setItem("alex-development-task-id",taskId);
-        const summary=["Desenvolvimento ALEX · "+(data.status||"estado desconhecido"),"Passo: "+(data.step??0)+" · Branch: "+(data.branch||"não indicada"),data.result||"",data.pendingApproval?"A tarefa aguarda uma aprovação.":"",data.error?"Erro: "+data.error:""].filter(Boolean).join("\n");
-        setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:summary}]);speak(summary);
+        if(!response.ok)throw new Error(data.error||"Não foi possível iniciar o desenvolvimento.");
+        if(!data.taskId)throw new Error("O servidor aceitou o pedido sem devolver o identificador da tarefa.");
+        setDevTaskId(data.taskId);setDevStatus(data.status||"accepted");lastDevUpdate.current="";
+        localStorage.setItem("alex-development-task-id",data.taskId);
+        setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"Tarefa aceite pelo motor durável. A execução continua no servidor, mesmo que feches esta página. Vou acompanhar o progresso automaticamente."}]);
       }else{
         const pending=pendingIdempotency.current;
         const idempotencyKey=pending?.message===text?pending.key:crypto.randomUUID();
@@ -216,7 +251,8 @@ export default function JarvisPage() {
           </div>
           <p className="jarvis-voice-notice" role="status">{voiceNotice}</p>
           <section className="jarvis-chat">
-            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL ÚNICO</div><h2>{mode==="development"?"Desenvolvimento ALEX":"Conversa com ALEX"}</h2><div className="mode-switcher"><button type="button" className={mode==="chat"?"mode-choice active":"mode-choice"} onClick={()=>setMode("chat")}>Assistente</button><button type="button" className={mode==="development"?"mode-choice active":"mode-choice"} onClick={()=>setMode("development")}>Desenvolver ALEX</button>{mode==="development"&&<button type="button" className="mode-choice reset" onClick={()=>{setDevTaskId("");localStorage.removeItem("alex-development-task-id");}}>Nova tarefa</button>}</div></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
+            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL ÚNICO</div><h2>{mode==="development"?"Desenvolvimento ALEX":"Conversa com ALEX"}</h2><div className="mode-switcher"><button type="button" className={mode==="chat"?"mode-choice active":"mode-choice"} onClick={()=>setMode("chat")}>Assistente</button><button type="button" className={mode==="development"?"mode-choice active":"mode-choice"} onClick={()=>setMode("development")}>Desenvolver ALEX</button>{mode==="development"&&<button type="button" className="mode-choice reset" onClick={()=>{setDevTaskId("");setDevStatus("");lastDevUpdate.current="";localStorage.removeItem("alex-development-task-id");}}>Nova tarefa</button>}</div></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
+            {mode==="development" && devStatus && <p className="jarvis-voice-notice" role="status">Estado da tarefa: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escolhe Assistente ou Desenvolver ALEX e escreve aqui. As respostas e o progresso ficam nesta conversa.</p></div> : messages.map((message, index) => (
                 <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p></article>
