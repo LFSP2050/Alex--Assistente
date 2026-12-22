@@ -234,3 +234,30 @@ button.danger{background:#582f46!important;color:#ffe8f0!important;border:1px so
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* ALEX red & black identity — requested palette */
+:root{
+ --bg:#080808;--panel:#141414;--surface-raised:#202020;--line:#3a2528;
+ --text:#f7f4f4;--muted:#c0b5b7;--accent:#ff343d;--accent-2:#a80f1b;--focus:#ff7379;
+}
+body{background:radial-gradient(ellipse at 12% -8%,rgba(255,35,48,.18),transparent 38%),radial-gradient(ellipse at 94% 18%,rgba(170,15,27,.12),transparent 32%),#080808;color:#f7f4f4}
+.sidebar{background:rgba(13,13,13,.96);border-color:#3a2528}
+.brand b{background:linear-gradient(145deg,#ff4b52,#a80f1b);color:#fff;box-shadow:0 8px 26px rgba(255,52,61,.24)}
+.nav:hover,.nav.active{background:linear-gradient(110deg,rgba(255,52,61,.18),rgba(168,15,27,.12));border-color:rgba(255,80,88,.35);color:#fff}
+.card,.conversation,.event,.event-form,.metricool-brand,.metricool-form,.metricool-setup,.business-form,.business-plan,.business-product,.business-feedback{background:linear-gradient(145deg,#1b1718,#101010);border-color:rgba(255,90,98,.22)}
+.card>b{background:linear-gradient(145deg,rgba(255,52,61,.24),rgba(168,15,27,.22));color:#ffb7bb;border-color:rgba(255,80,88,.3)}
+.bubble.user{background:linear-gradient(130deg,#8f1821,#4b1117)}
+.bubble.assistant{background:#242021}
+.bubble small{color:#ff9da2}
+input,select,textarea,.metricool-form input:not([type=checkbox]),.metricool-form textarea,.business-form input,.business-form textarea,.learning-editor select,.learning-editor textarea{background:#101010!important;border-color:#594044!important;color:#fff!important}
+button,.connect,.event-actions button,.push-actions button{background:linear-gradient(120deg,#ff454d,#b5101d);color:#fff;box-shadow:0 8px 20px rgba(200,20,30,.2)}
+button:hover:not(:disabled),.connect:hover{box-shadow:0 12px 26px rgba(220,25,35,.28)}
+button.secondary{background:#252122!important;color:#f7eeee!important;border-color:#594044!important}
+button.danger{background:#4b1018!important;color:#ffe8ea!important;border-color:#a8323c!important}
+.secondary,.event-actions .secondary{background:#252122;color:#f7eeee}
+.no-slot-alert{background:#30191c;border-color:#98414a;color:#ffe9ea}
+.no-slot-heading strong{color:#ffb5ba}
+.metricool-networks span,.metricool-network-picker label{background:rgba(255,52,61,.08);border-color:#594044}
+.business-safety{background:rgba(150,25,35,.18);border-color:rgba(255,90,98,.3);color:#ffe0e2}
+.learning-trigger{background:rgba(255,52,61,.12);border-color:rgba(255,90,98,.4);color:#ffdadd}
