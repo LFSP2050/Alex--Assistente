@@ -1,5 +1,4 @@
 import type { DevelopmentTool } from "./development-agent.ts";
-import { createEvolutionPullRequest, getEvolutionPullRequestValidation, listEvolutionFiles, readEvolutionFile } from "./github-app-evolution.ts";
 import { validateEvolutionPatch, type PatchFile } from "./autoevolution-executor.ts";
 
 const BRANCH = "cloudflare/metricool-port";
@@ -17,7 +16,14 @@ function validateRepoPath(value: unknown): value is string {
 }
 
 
-export function createDevelopmentRepoTools(): DevelopmentTool[] {
+export type DevelopmentRepoToolDependencies = {
+  readFile(path: string, branch: string): Promise<unknown>;
+  listFiles(branch: string): Promise<unknown>;
+  getPullRequestValidation(branch: string, baseBranch: string): Promise<unknown>;
+  createPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch: string): Promise<{ number: number; url: string; headSha: string }>;
+};
+
+export function createDevelopmentRepoTools(deps: DevelopmentRepoToolDependencies): DevelopmentTool[] {
 
   return [
     {
@@ -36,7 +42,7 @@ export function createDevelopmentRepoTools(): DevelopmentTool[] {
         return { ok: true, value: { path: value.path } };
       },
       async execute(input, _context) {
-        try { return await readEvolutionFile(String(input.path), BRANCH); }
+        try { return await deps.readFile(String(input.path), BRANCH); }
         catch (error) {
           if (error instanceof Error && error.message.includes("GitHub API 404:")) return { error: "File not found on the configured development branch." };
           throw error;
@@ -53,7 +59,7 @@ export function createDevelopmentRepoTools(): DevelopmentTool[] {
         return { ok: true, value: {} };
       },
       async execute(_input, _context) {
-        return listEvolutionFiles(BRANCH);
+        return deps.listFiles(BRANCH);
       }
     },
     {
@@ -67,7 +73,7 @@ export function createDevelopmentRepoTools(): DevelopmentTool[] {
       },
       async execute(_input, context) {
         const branch = "alex/evolution/" + context.taskId;
-        return getEvolutionPullRequestValidation(branch, WRITE_BASE);
+        return deps.getPullRequestValidation(branch, WRITE_BASE);
       }
     },
     {
@@ -108,7 +114,7 @@ export function createDevelopmentRepoTools(): DevelopmentTool[] {
       async execute(input, context) {
         if (!/^[A-Za-z0-9_-]{20,40}$/.test(context.taskId)) throw new Error("Task ID cannot be used as an isolated branch identity.");
         const branch = "alex/evolution/" + context.taskId;
-        const pr = await createEvolutionPullRequest(context.taskId, branch, input.files as PatchFile[], WRITE_BASE);
+        const pr = await deps.createPullRequest(context.taskId, branch, input.files as PatchFile[], WRITE_BASE);
         return { pullRequest: pr.url, number: pr.number, branch, base: WRITE_BASE, draft: true, merged: false, deployed: false };
       }
     }
