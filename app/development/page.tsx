@@ -1,22 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-type AgentResponse = {
-  taskId?: string;
-  status?: "running" | "completed" | "needs_approval" | "failed";
-  step?: number;
-  result?: string | null;
-  error?: string;
-  branch?: string;
-  capabilities?: string[];
-  messages?: Array<{ role: string; content: string; toolCalls?: Array<{ name: string; input: unknown }> }>;
-};
+import { readDevelopmentAgentResponse, type DevelopmentAgentResponse } from "@/lib/development-agent-response";
 
 export default function DevelopmentAgentPage() {
   const [prompt, setPrompt] = useState("");
   const [taskId, setTaskId] = useState("");
-  const [result, setResult] = useState<AgentResponse | null>(null);
+  const [result, setResult] = useState<DevelopmentAgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -42,8 +32,7 @@ export default function DevelopmentAgentPage() {
         body: JSON.stringify({ taskId: id, prompt: clean, resume: !newTask }),
         cache: "no-store"
       });
-      const data = await response.json() as AgentResponse;
-      if (!response.ok) throw new Error(data.error || "O agente não conseguiu concluir o pedido.");
+      const data = await readDevelopmentAgentResponse(response);
       setResult(data);
     } catch (error) {
       setResult({ taskId: id, status: "failed", error: error instanceof Error ? error.message : "Erro de ligação." });
