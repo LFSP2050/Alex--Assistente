@@ -67,9 +67,22 @@ async function installationToken(config?: GitHubAppRuntimeConfig): Promise<strin
     headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28" },
     cache: "no-store",
   });
-  const data = await response.json() as { token?: string; expires_at?: string };
-  if (!response.ok || typeof data.token !== "string" || typeof data.expires_at !== "string") {
-    throw new Error("GitHub App installation token could not be issued.");
+  const raw = await response.text();
+  let data: { token?: string; expires_at?: string; message?: string } | null = null;
+  try {
+    data = raw ? JSON.parse(raw) as { token?: string; expires_at?: string; message?: string } : null;
+  } catch {
+    const contentType = response.headers.get("content-type") || "unknown";
+    const requestId = response.headers.get("x-github-request-id") || "unavailable";
+    const preview = raw.replace(/\s+/g, " ").slice(0, 120);
+    throw new Error(
+      "GitHub App token endpoint returned non-JSON (HTTP " + response.status +
+      ", content-type " + contentType + ", request " + requestId + "): " + preview
+    );
+  }
+  if (!response.ok || typeof data?.token !== "string" || typeof data.expires_at !== "string") {
+    const detail = typeof data?.message === "string" ? ": " + data.message.slice(0, 160) : "";
+    throw new Error("GitHub App installation token could not be issued (HTTP " + response.status + ")" + detail);
   }
   return data.token;
 }
