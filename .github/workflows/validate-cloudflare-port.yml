@@ -68,9 +68,9 @@ jobs:
       - name: Validate GitHub App token and repository permissions
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/github-app-token-response-diagnostics'
         env:
-          ALEX_GITHUB_APP_ID: \${{ secrets.ALEX_GITHUB_APP_ID || vars.ALEX_GITHUB_APP_ID }}
-          ALEX_GITHUB_APP_INSTALLATION_ID: \${{ secrets.ALEX_GITHUB_APP_INSTALLATION_ID || vars.ALEX_GITHUB_APP_INSTALLATION_ID }}
-          ALEX_GITHUB_APP_PRIVATE_KEY: \${{ secrets.ALEX_GITHUB_APP_PRIVATE_KEY }}
+          ALEX_GITHUB_APP_ID: ${{ secrets.ALEX_GITHUB_APP_ID || vars.ALEX_GITHUB_APP_ID }}
+          ALEX_GITHUB_APP_INSTALLATION_ID: ${{ secrets.ALEX_GITHUB_APP_INSTALLATION_ID || vars.ALEX_GITHUB_APP_INSTALLATION_ID }}
+          ALEX_GITHUB_APP_PRIVATE_KEY: ${{ secrets.ALEX_GITHUB_APP_PRIVATE_KEY }}
         run: node scripts/validate-github-app.mjs
       - uses: actions/setup-node@v4
         with:
