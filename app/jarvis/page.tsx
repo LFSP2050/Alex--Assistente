@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string };
+type DevResult = { taskId?: string; status?: string; step?: number; branch?: string; result?: string; error?: string; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -12,6 +13,10 @@ type SpeechRecognitionLike = {
 
 export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [devPrompt,setDevPrompt]=useState("");
+  const [devTaskId,setDevTaskId]=useState("");
+  const [devResult,setDevResult]=useState<DevResult|null>(null);
+  const [devBusy,setDevBusy]=useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -23,6 +28,32 @@ export default function JarvisPage() {
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
+
+  useEffect(() => {
+    const params=new URLSearchParams(window.location.search);
+    const id=params.get("taskId")||localStorage.getItem("alex-development-task-id")||"";
+    const saved=localStorage.getItem("alex-development-task-prompt")||"";
+    if(saved)setDevPrompt(saved);
+    if(id && /^[A-Za-z0-9_-]{16,64}$/.test(id)){
+      setDevTaskId(id);
+      void fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`,{cache:"no-store"})
+        .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível recuperar a tarefa.");setDevResult(data);const recovered=data.messages?.find((m:any)=>m.role==="user")?.content||saved;if(recovered)setDevPrompt(recovered);})
+        .catch(error=>setDevResult({taskId:id,status:"failed",error:error instanceof Error?error.message:"Falha ao recuperar tarefa."}));
+    }
+  },[]);
+
+  async function runDevelopment(newTask:boolean){
+    const clean=devPrompt.trim();if(!clean||devBusy)return;
+    const id=newTask||!devTaskId?crypto.randomUUID().replace(/-/g,""):devTaskId;
+    setDevBusy(true);setDevResult(null);setDevTaskId(id);
+    localStorage.setItem("alex-development-task-id",id);localStorage.setItem("alex-development-task-prompt",clean);
+    try{
+      const response=await fetch("/api/development-agent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskId:id,prompt:clean,resume:!newTask}),cache:"no-store"});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível iniciar o desenvolvimento.");
+      setDevResult(data);
+    }catch(error){setDevResult({taskId:id,status:"failed",error:error instanceof Error?error.message:"Erro de ligação."});}
+    finally{setDevBusy(false);}
+  }
 
   useEffect(() => {
     const loadVoice = () => {
@@ -163,6 +194,7 @@ export default function JarvisPage() {
         <aside className="jarvis-side">
           <div className="jarvis-side-label">INTERFACE</div>
           <a className="selected" href="#console">◉　Consola</a>
+          <a className="dev-nav" href="#desenvolver">⌘　Desenvolver ALEX</a>
           <a href="/#agenda">◷　Agenda</a>
           <a href="/#todoist">✓　Tarefas</a>
           <a href="/#integracoes">⌘　Integrações</a>
@@ -170,6 +202,14 @@ export default function JarvisPage() {
           <div className="jarvis-side-foot"><span>CORE VERSION</span><strong>0.1.0 / PREVIEW</strong></div>
         </aside>
         <section className="jarvis-main" id="console">
+          <section className="jarvis-development" id="desenvolver">
+            <div className="dev-heading"><div><div className="jarvis-kicker">ALEX · CONSTRUIR E EVOLUIR</div><h2>Desenvolver ALEX</h2><p>Cria funcionalidades, corrige erros e acompanha o trabalho do agente sem sair da consola.</p></div><span className="dev-pill">LABORATÓRIO</span></div>
+            <label htmlFor="jarvis-dev-prompt">O que queres desenvolver?</label>
+            <textarea id="jarvis-dev-prompt" value={devPrompt} onChange={e=>setDevPrompt(e.target.value)} maxLength={8000} rows={4} placeholder="Ex.: Analisa a arquitetura do ALEX e implementa uma área unificada para gerir os agentes." />
+            <div className="dev-actions"><button type="button" disabled={devBusy||!devPrompt.trim()} onClick={()=>void runDevelopment(true)}>{devBusy?"A executar…":"Iniciar desenvolvimento"}</button>{devTaskId&&(!devResult||devResult.status==="running"||devResult.status==="failed")&&<button type="button" className="dev-secondary" disabled={devBusy} onClick={()=>void runDevelopment(false)}>Retomar tarefa</button>}{devTaskId&&devResult&&devResult.status!=="running"&&<button type="button" className="dev-secondary" disabled={devBusy} onClick={()=>{setDevTaskId("");setDevResult(null);localStorage.removeItem("alex-development-task-id");localStorage.removeItem("alex-development-task-prompt");}}>Nova tarefa</button>}</div>
+            {devResult&&<div className="dev-result" aria-live="polite"><div className="dev-result-top"><strong>Estado: {devResult.status||"erro"}</strong><span>Passo {devResult.step??0} · {devResult.branch||"branch por confirmar"}</span></div>{devResult.error&&<p className="dev-error" role="alert">{devResult.error}</p>}{devResult.result&&<p className="dev-output">{devResult.result}</p>}{devResult.messages?.slice(-5).map((m,i)=><article key={i}><strong>{m.role==="assistant"?"ALEX":m.role==="tool"?"Ferramenta":"Pedido"}</strong><p>{m.content||m.toolCalls?.map(c=>c.name).join(", ")}</p></article>)}</div>}
+            <p className="dev-footnote">As alterações são propostas em branch isolada. Este painel não faz merge nem publica em produção automaticamente.</p>
+          </section>
           <div className="jarvis-heading">
             <div><div className="jarvis-kicker">INTERFACE DE COMANDO E CONTROLO</div><h1>À tua disposição.</h1><p>Voz natural e texto · Português (Portugal)</p></div>
             <a className="back-link" href="/">Painel clássico ↗</a>
