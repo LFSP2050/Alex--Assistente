@@ -103,8 +103,9 @@ export async function collectAgentContext(message: string): Promise<AgentContext
 
   if (needsCalendar(message)) {
     try {
-      sections.push(await collectCalendarContext());
-      toolsUsed.push("Google Calendar");
+      const calendarContext = await collectCalendarContext();
+      sections.push(calendarContext);
+      if (!calendarContext.startsWith("Google Calendar: não existe uma sessão ligada.")) toolsUsed.push("Google Calendar");
     } catch {
       sections.push("Google Calendar: não foi possível consultar os eventos. A ligação pode precisar de ser renovada.");
     }
@@ -112,8 +113,9 @@ export async function collectAgentContext(message: string): Promise<AgentContext
 
   if (needsTasks(message)) {
     try {
-      sections.push(await collectTodoistContext());
-      toolsUsed.push("Todoist");
+      const todoistContext = await collectTodoistContext();
+      sections.push(todoistContext);
+      if (!todoistContext.startsWith("Todoist: não existe uma sessão ligada.")) toolsUsed.push("Todoist");
     } catch {
       sections.push("Todoist: não foi possível consultar as tarefas. A autorização pode ter expirado; é necessário voltar a ligar a conta.");
     }
