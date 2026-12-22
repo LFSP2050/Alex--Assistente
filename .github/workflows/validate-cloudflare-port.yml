@@ -1,4 +1,5 @@
 name: Validate Cloudflare port
+# Verify current JARVIS command wiring and protected dispatch paths.
 
 on:
   workflow_dispatch:
