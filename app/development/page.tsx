@@ -59,8 +59,8 @@ export default function DevelopmentAgentPage() {
         <p style={{ fontSize: 12, letterSpacing: 2, opacity: 0.65 }}>ALEX · LABORATÓRIO</p>
         <h1 style={{ fontSize: "clamp(26px, 7vw, 30px)", lineHeight: 1.2, overflowWrap: "break-word", fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
         <p style={{ opacity: 0.75, lineHeight: 1.6, maxWidth: 720, margin: 0 }}>
-          O ALEX pode analisar o código, consultar ficheiros e propor alterações numa branch isolada através de uma Pull Request Draft.
-          Não faz merge, não publica deployments e ainda não executa testes num runner isolado.
+          O ALEX pode analisar o código, consultar ficheiros, propor alterações numa branch isolada através de uma Pull Request Draft e acompanhar os checks dessa PR. O runner GitHub-hosted executa build e testes fixos num ambiente efémero, sem secrets e sem permissões de escrita.
+          O agente não faz merge nem publica deployments. A execução é limitada e a integração GitHub App tem de estar configurada para criar PRs.
         </p>
       </header>
 
@@ -79,9 +79,9 @@ export default function DevelopmentAgentPage() {
           <button type="button" disabled={busy || !prompt.trim()} onClick={() => run(true)} style={{ border: 0, borderRadius: 10, padding: "11px 16px", fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy || !prompt.trim() ? 0.5 : 1 }}>
             {busy ? "A analisar…" : "Iniciar análise"}
           </button>
-          {taskId && (!result || result.status === "running") && (
+          {taskId && (!result || result.status !== "needs_approval") && (
             <button type="button" disabled={busy} onClick={() => run(false)} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
-              Retomar tarefa
+              Retomar / continuar tarefa
             </button>
           )}
           {taskId && result && result.status !== "running" && (
