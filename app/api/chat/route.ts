@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import {
-  getGoogleSession, savePersistentGoogleSession,
+  getGoogleSession, getGoogleSessionOrPersistent, savePersistentGoogleSession,
   googleCalendarRequest, setSessionCookie,
 } from "@/lib/google-auth";
 import {
-  getTodoistSession, todoistRequest, setTodoistSessionCookie,
+  getTodoistSession, getPersistentTodoistSession, todoistRequest, setTodoistSessionCookie,
 } from "@/lib/todoist-auth";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { retrieveLearningContext } from "@/lib/learning-memory";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
+import { getD1PrivateStore } from "@/lib/d1-runtime";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,19 @@ export async function POST(request: NextRequest) {
 
   const googleCookie = getGoogleSession(request);
   const todoistCookie = getTodoistSession(request);
-  let googleSession = googleCookie;
+  // D1 is authoritative on Cloudflare: a stale browser cookie must not survive
+  // a revoked durable session. On non-D1 runtimes, the browser cookie is enough.
+  let googleSession = googleCookie
+    ? await getGoogleSessionOrPersistent(request).catch(() => null)
+    : null;
   let todoistSession = todoistCookie;
+  if (todoistCookie && getD1PrivateStore()) {
+    const durableTodoist = await getPersistentTodoistSession().catch(() => null);
+    todoistSession = durableTodoist &&
+      durableTodoist.owner_email.trim().toLowerCase() === todoistCookie.owner_email.trim().toLowerCase()
+      ? durableTodoist
+      : null;
+  }
 
   // A conversa só pode ler dados privados quando o pedido traz o cookie de sessão
   // do próprio browser. A sessão persistente D1, por si só, nunca autentica um visitante.
