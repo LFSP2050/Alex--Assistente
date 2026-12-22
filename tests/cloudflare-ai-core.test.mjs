@@ -1,3 +1,4 @@
+// Cloudflare AI response normalization regression coverage.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runCloudflareAiWithBinding } from "../lib/cloudflare-ai-core.ts";
