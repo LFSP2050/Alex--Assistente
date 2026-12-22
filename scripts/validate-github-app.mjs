@@ -29,7 +29,7 @@ const jwt = unsigned + "." + signer.sign(privateKey).toString("base64url");
 
 const issued = await fetch("https://api.github.com/app/installations/" + encodeURIComponent(installationId) + "/access_tokens", {
   method: "POST",
-  headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28" },
+  headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ALEX-Autoevolution" },
   signal: AbortSignal.timeout(15000)
 });
 const raw = await issued.text();
