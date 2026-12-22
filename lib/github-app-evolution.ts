@@ -5,11 +5,17 @@ const API = "https://api.github.com";
 const REPOSITORY = "LFSP2050/Alex--Assistente";
 const BASE = "cloudflare/metricool-port";
 
+export type GitHubAppRuntimeConfig = {
+  ALEX_GITHUB_APP_ID: string;
+  ALEX_GITHUB_APP_INSTALLATION_ID: string;
+  ALEX_GITHUB_APP_PRIVATE_KEY: string;
+};
+
 function b64url(value: string | Buffer) {
   return Buffer.from(value).toString("base64url");
 }
-function required(name: string) {
-  const value = process.env[name]?.trim();
+function required(name: keyof GitHubAppRuntimeConfig, config?: GitHubAppRuntimeConfig) {
+  const value = (config ? config[name] : process.env[name])?.trim();
   if (!value) throw new Error("GitHub App configuration is incomplete: " + name);
   return value;
 }
@@ -41,9 +47,9 @@ export function parseGitHubAppPrivateKey(value: string) {
     throw new Error("GitHub App private key could not be parsed. Recheck the Cloudflare secret format; the key contents were not logged.");
   }
 }
-function appJwt() {
-  const appId = required("ALEX_GITHUB_APP_ID");
-  const privateKey = parseGitHubAppPrivateKey(required("ALEX_GITHUB_APP_PRIVATE_KEY"));
+function appJwt(config?: GitHubAppRuntimeConfig) {
+  const appId = required("ALEX_GITHUB_APP_ID", config);
+  const privateKey = parseGitHubAppPrivateKey(required("ALEX_GITHUB_APP_PRIVATE_KEY", config));
   const now = Math.floor(Date.now() / 1000);
   const unsigned = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
     b64url(JSON.stringify({ iat: now - 30, exp: now + 540, iss: appId }));
@@ -53,11 +59,9 @@ function appJwt() {
   return unsigned + "." + signer.sign(privateKey).toString("base64url");
 }
 
-let cachedToken: { value: string; expiresAt: number } | null = null;
-async function installationToken(): Promise<string> {
-  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
-  const jwt = appJwt();
-  const installationId = required("ALEX_GITHUB_APP_INSTALLATION_ID");
+async function installationToken(config?: GitHubAppRuntimeConfig): Promise<string> {
+  const jwt = appJwt(config);
+  const installationId = required("ALEX_GITHUB_APP_INSTALLATION_ID", config);
   const response = await fetch(API + "/app/installations/" + encodeURIComponent(installationId) + "/access_tokens", {
     method: "POST",
     headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + jwt, "X-GitHub-Api-Version": "2022-11-28" },
@@ -67,12 +71,11 @@ async function installationToken(): Promise<string> {
   if (!response.ok || typeof data.token !== "string" || typeof data.expires_at !== "string") {
     throw new Error("GitHub App installation token could not be issued.");
   }
-  cachedToken = { value: data.token, expiresAt: Date.parse(data.expires_at) };
   return data.token;
 }
 
-async function github(path: string, init: RequestInit = {}) {
-  const token = await installationToken();
+async function github(path: string, init: RequestInit = {}, config?: GitHubAppRuntimeConfig) {
+  const token = await installationToken(config);
   const response = await fetch(API + path, {
     ...init,
     headers: {
@@ -95,10 +98,10 @@ async function github(path: string, init: RequestInit = {}) {
   return data;
 }
 
-async function findExistingPullRequest(branch: string, baseBranch = BASE): Promise<GitHubEvolutionPullRequest | null> {
+async function findExistingPullRequest(branch: string, baseBranch = BASE, config?: GitHubAppRuntimeConfig): Promise<GitHubEvolutionPullRequest | null> {
   const query = "/repos/" + REPOSITORY + "/pulls?state=all&head=" +
     encodeURIComponent("LFSP2050:" + branch) + "&base=" + encodeURIComponent(baseBranch) + "&per_page=100";
-  const prs = await github(query);
+  const prs = await github(query, {}, config);
   if (!Array.isArray(prs)) throw new Error("GitHub pull request lookup returned an invalid response.");
   const match = prs.find((pr: any) => pr?.head?.ref === branch && pr?.base?.ref === baseBranch && pr?.state === "open");
   if (!match) return null;
@@ -109,9 +112,9 @@ async function findExistingPullRequest(branch: string, baseBranch = BASE): Promi
   return { number: match.number, url: match.html_url, headSha: match.head.sha };
 }
 
-async function getBranchRef(branch: string) {
+async function getBranchRef(branch: string, config?: GitHubAppRuntimeConfig) {
   try {
-    return await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(branch));
+    return await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(branch), {}, config);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("GitHub API 404:")) return null;
     throw error;
@@ -119,12 +122,12 @@ async function getBranchRef(branch: string) {
 }
 
 export type GitHubEvolutionPullRequest = { number: number; url: string; headSha: string };
-export async function readEvolutionFile(path: string, branch = BASE) {
+export async function readEvolutionFile(path: string, branch = BASE, config?: GitHubAppRuntimeConfig) {
   if (!/^[A-Za-z0-9._/-]{1,240}$/.test(path) || path.includes("..") || path.startsWith("/") || path.endsWith("/")) {
     throw new Error("Repository file path is invalid.");
   }
   const encoded = path.split("/").map(encodeURIComponent).join("/");
-  const file = await github("/repos/" + REPOSITORY + "/contents/" + encoded + "?ref=" + encodeURIComponent(branch));
+  const file = await github("/repos/" + REPOSITORY + "/contents/" + encoded + "?ref=" + encodeURIComponent(branch), {}, config);
   if (file?.type !== "file" || file?.encoding !== "base64" || typeof file.content !== "string" ||
       typeof file.size !== "number" || file.size > 48_000) {
     throw new Error("GitHub file is not a supported text file or exceeds the 48 KB limit.");
@@ -133,8 +136,8 @@ export async function readEvolutionFile(path: string, branch = BASE) {
   return { path: file.path, branch, content: decoded };
 }
 
-export async function listEvolutionFiles(branch = BASE) {
-  const tree = await github("/repos/" + REPOSITORY + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1");
+export async function listEvolutionFiles(branch = BASE, config?: GitHubAppRuntimeConfig) {
+  const tree = await github("/repos/" + REPOSITORY + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", {}, config);
   const files = (Array.isArray(tree?.tree) ? tree.tree : [])
     .filter((item: any) => item?.type === "blob" && typeof item.path === "string")
     .filter((item: any) => {
@@ -154,7 +157,7 @@ export async function listEvolutionFiles(branch = BASE) {
  * branch, skips files already committed with the exact requested content,
  * and recovers an already-created PR before attempting another one.
  */
-export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch = BASE): Promise<GitHubEvolutionPullRequest> {
+export async function createEvolutionPullRequest(jobId: string, branch: string, patch: PatchFile[], baseBranch = BASE, config?: GitHubAppRuntimeConfig): Promise<GitHubEvolutionPullRequest> {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(jobId) || branch !== "alex/evolution/" + jobId ||
       typeof baseBranch !== "string" || !/^[A-Za-z0-9._/-]{1,100}$/.test(baseBranch) ||
       baseBranch.includes("..") || baseBranch.startsWith("/") || baseBranch.endsWith("/")) {
@@ -163,22 +166,22 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
 
   // Keep applying corrected patches to the same deterministic branch after a
   // Draft PR exists; otherwise the agent could never iterate on its own fixes.
-  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(baseBranch));
+  const baseRef = await github("/repos/" + REPOSITORY + "/git/ref/heads%2F" + encodeURIComponent(baseBranch), {}, config);
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("ALEX base branch could not be verified.");
   }
 
-  let branchRef = await getBranchRef(branch);
+  let branchRef = await getBranchRef(branch, config);
   if (!branchRef) {
     try {
       await github("/repos/" + REPOSITORY + "/git/refs", {
         method: "POST",
         body: JSON.stringify({ ref: "refs/heads/" + branch, sha: baseSha }),
-      });
+      }, config);
     } catch (error) {
       // A concurrent retry may have created the same deterministic branch.
-      branchRef = await getBranchRef(branch);
+      branchRef = await getBranchRef(branch, config);
       if (!branchRef) throw error;
     }
   }
@@ -187,7 +190,7 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
     const path = file.path.split("/").map(encodeURIComponent).join("/");
     let existing: any = null;
     try {
-      existing = await github("/repos/" + REPOSITORY + "/contents/" + path + "?ref=" + encodeURIComponent(branch));
+      existing = await github("/repos/" + REPOSITORY + "/contents/" + path + "?ref=" + encodeURIComponent(branch), {}, config);
     } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith("GitHub API 404:")) throw error;
     }
@@ -213,11 +216,11 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
         branch,
         ...(existing?.sha ? { sha: existing.sha } : {}),
       }),
-    });
+    }, config);
   }
 
   // A retry after GitHub accepted the PR but before D1 persisted it must reuse it.
-  const recoveredPr = await findExistingPullRequest(branch, baseBranch);
+  const recoveredPr = await findExistingPullRequest(branch, baseBranch, config);
   if (recoveredPr) return recoveredPr;
 
   try {
@@ -238,14 +241,14 @@ export async function createEvolutionPullRequest(jobId: string, branch: string, 
           "- CI deve validar a alteração antes de qualquer decisão.",
         ].join("\n"),
       }),
-    });
+    }, config);
     if (!Number.isSafeInteger(pr?.number) || typeof pr?.html_url !== "string" ||
         typeof pr?.head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(pr.head.sha)) {
       throw new Error("GitHub did not return a valid pull request.");
     }
     return { number: pr.number, url: pr.html_url, headSha: pr.head.sha };
   } catch (error) {
-    const recovered = await findExistingPullRequest(branch, baseBranch);
+    const recovered = await findExistingPullRequest(branch, baseBranch, config);
     if (recovered) return recovered;
     throw error;
   }
@@ -274,20 +277,20 @@ export function evaluateEvolutionCheckRuns(checks: Array<{ name?: string; status
   return { state: "success" as const, total: runs.length };
 }
 
-export async function getEvolutionPullRequestChecks(headSha: string) {
+export async function getEvolutionPullRequestChecks(headSha: string, config?: GitHubAppRuntimeConfig) {
   if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("Pull request head SHA is invalid.");
-  const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100");
+  const data = await github("/repos/" + REPOSITORY + "/commits/" + headSha + "/check-runs?filter=latest&per_page=100", {}, config);
   return evaluateEvolutionCheckRuns(Array.isArray(data?.check_runs) ? data.check_runs : []);
 }
 
-export async function getEvolutionPullRequestValidation(branch: string, baseBranch = BASE) {
+export async function getEvolutionPullRequestValidation(branch: string, baseBranch = BASE, config?: GitHubAppRuntimeConfig) {
   if (!/^alex\/evolution\/[A-Za-z0-9_-]{20,40}$/.test(branch)) {
     throw new Error("Evolution branch identity is invalid.");
   }
-  const pullRequest = await findExistingPullRequest(branch, baseBranch);
+  const pullRequest = await findExistingPullRequest(branch, baseBranch, config);
   if (!pullRequest) return { state: "not_found" as const, pullRequest: null, checks: [] as Array<Record<string, unknown>> };
 
-  const data = await github("/repos/" + REPOSITORY + "/commits/" + pullRequest.headSha + "/check-runs?filter=latest&per_page=100");
+  const data = await github("/repos/" + REPOSITORY + "/commits/" + pullRequest.headSha + "/check-runs?filter=latest&per_page=100", {}, config);
   const rawChecks = Array.isArray(data?.check_runs) ? data.check_runs.slice(0, 30) : [];
   const state = evaluateEvolutionCheckRuns(rawChecks);
   const checks = await Promise.all(rawChecks.map(async (check: any) => {
@@ -302,7 +305,7 @@ export async function getEvolutionPullRequestValidation(branch: string, baseBran
     if (check.status === "completed" && check.conclusion !== "success" &&
         Number.isSafeInteger(check.id) && check.id > 0) {
       try {
-        const annotations = await github("/repos/" + REPOSITORY + "/check-runs/" + check.id + "/annotations");
+        const annotations = await github("/repos/" + REPOSITORY + "/check-runs/" + check.id + "/annotations", {}, config);
         item.annotations = (Array.isArray(annotations) ? annotations : []).slice(0, 20).map((annotation: any) => ({
           path: typeof annotation.path === "string" ? annotation.path.slice(0, 240) : null,
           line: Number.isSafeInteger(annotation.start_line) ? annotation.start_line : null,
@@ -322,7 +325,7 @@ export async function getEvolutionPullRequestValidation(branch: string, baseBran
   };
   try {
     const runData = await github("/repos/" + REPOSITORY + "/actions/runs?head_sha=" +
-      encodeURIComponent(pullRequest.headSha) + "&per_page=10");
+      encodeURIComponent(pullRequest.headSha) + "&per_page=10", {}, config);
     const matchingRuns = (Array.isArray(runData?.workflow_runs) ? runData.workflow_runs : [])
       .filter((run: any) => Array.isArray(run.pull_requests) &&
         run.pull_requests.some((item: any) => item?.number === pullRequest.number))
@@ -339,7 +342,7 @@ export async function getEvolutionPullRequestValidation(branch: string, baseBran
         jobs: [] as Array<Record<string, unknown>>,
       };
       if (!Number.isSafeInteger(run.id) || run.id <= 0) return summary;
-      const jobData = await github("/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=50");
+      const jobData = await github("/repos/" + REPOSITORY + "/actions/runs/" + run.id + "/jobs?per_page=50", {}, config);
       summary.jobs = (Array.isArray(jobData?.jobs) ? jobData.jobs : []).slice(0, 20).map((job: any) => ({
         name: typeof job.name === "string" ? job.name.slice(0, 120) : "unknown",
         status: typeof job.status === "string" ? job.status : "unknown",
