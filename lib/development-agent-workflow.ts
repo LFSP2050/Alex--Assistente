@@ -29,7 +29,7 @@ type Env = {
 function validatePayload(value: unknown): value is AlexDevelopmentWorkflowParams {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const item = value as Record<string, unknown>;
-  return Object.keys(item).sort().join(",") === "ownerKey,prompt,taskId" &&
+  return Object.keys(item).sort().join(",") === "ownerKey,taskId" &&
     typeof item.taskId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(item.taskId) &&
     typeof item.ownerKey === "string" && /^[a-f0-9]{64}$/.test(item.ownerKey) &&
     true;
