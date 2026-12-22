@@ -58,6 +58,13 @@ Design each `step.do()` callback as a small unit that stays below the Free plan'
 5. Add authenticated Workflow creation and status endpoints; keep the old HTTP runner behind a temporary safe fallback until parity tests pass.
 6. Run CI, local Worker/Workflow tests, and a live staging test only if a free staging route is available. Do not deploy production or merge without explicit approval.
 
+## CI evidence (2026-12-22)
+
+- Commit `523a8ef8878de8638aefed486a517c1326179d94` passed GitHub Actions run `51040724514` (workflow `Validate Cloudflare port`, job `validate`).
+- Passed: Next.js build; application/D1 contract tests; OpenNext Cloudflare Worker build; local D1 migrations; local Worker/D1 smoke tests.
+- Live dispatcher and OAuth checks were skipped because this run was a branch push, not a pull request targeting the production Cloudflare branch.
+- This is baseline CI evidence only. No Workflow class/binding or durable task dispatch has been implemented or exercised yet.
+
 ## Current blockers / not yet proven
 
 - The existing D1 task store is suitable for encrypted owner-scoped state, but the Workflow runner is not implemented.
