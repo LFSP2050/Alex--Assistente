@@ -13,7 +13,6 @@ type SpeechRecognitionLike = {
 
 export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [mode,setMode]=useState<"chat"|"development">("chat");
   const [devTaskId,setDevTaskId]=useState("");
   const [devStatus,setDevStatus]=useState("");
   const lastDevUpdate = useRef("");
@@ -33,12 +32,11 @@ export default function JarvisPage() {
     const id = params.get("taskId") || localStorage.getItem("alex-development-task-id") || "";
     if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
       setDevTaskId(id);
-      setMode("development");
     }
   }, []);
 
   useEffect(() => {
-    if (!devTaskId || mode !== "development") return;
+    if (!devTaskId) return;
     let active = true;
     let timer: number;
     const refresh = async () => {
@@ -70,7 +68,7 @@ export default function JarvisPage() {
     timer = window.setInterval(() => { void refresh(); }, 2500);
     void refresh();
     return () => { active = false; window.clearInterval(timer); };
-  }, [devTaskId, mode]);
+  }, [devTaskId]);
 
   useEffect(() => {
     const updateVoiceNotice = () => {
@@ -185,23 +183,16 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
-      if(mode==="development"){
+      const developmentIntent = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i.test(text);
+      if(developmentIntent){
         const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:text}),cache:"no-store"});
         const data:DevResult=await response.json();
-        if(data.taskId){
-          setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
-          localStorage.setItem("alex-development-task-id",data.taskId);
-          if(response.ok){
-            setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"Tarefa aceite pelo motor durável. A execução continua no servidor, mesmo que feches esta página. Vou acompanhar o progresso automaticamente."}]);
-          }else if(data.reconciliationRequired){
-            setMessages([...next,{role:"assistant",agent:"ALEX · Desenvolvimento",content:"O pedido foi reservado, mas a confirmação do arranque está pendente. Vou verificar automaticamente o estado no Cloudflare sem iniciar uma segunda tarefa."}]);
-            setError(data.error||"Confirmação do arranque pendente.");
-          }else{
-            throw new Error(data.error||"A execução durável não foi iniciada.");
-          }
-        }else{
-          throw new Error(data.error||"Não foi possível iniciar o desenvolvimento.");
-        }
+        if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
+        setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
+        localStorage.setItem("alex-development-task-id",data.taskId);
+        if(response.ok){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa."}]);}
+        else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
+        else throw new Error(data.error||"A execução não foi iniciada.");
       }else{
         const pending=pendingIdempotency.current;
         const idempotencyKey=pending?.message===text?pending.key:crypto.randomUUID();
@@ -262,17 +253,17 @@ export default function JarvisPage() {
           </div>
           <p className="jarvis-voice-notice" role="status">{voiceNotice}</p>
           <section className="jarvis-chat">
-            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL ÚNICO</div><h2>{mode==="development"?"Desenvolvimento ALEX":"Conversa com ALEX"}</h2><div className="mode-switcher"><button type="button" className={mode==="chat"?"mode-choice active":"mode-choice"} onClick={()=>setMode("chat")}>Assistente</button><button type="button" className={mode==="development"?"mode-choice active":"mode-choice"} onClick={()=>setMode("development")}>Desenvolver ALEX</button>{mode==="development"&&<button type="button" className="mode-choice reset" onClick={()=>{setDevTaskId("");setDevStatus("");lastDevUpdate.current="";localStorage.removeItem("alex-development-task-id");}}>Nova tarefa</button>}</div></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
-            {mode==="development" && devStatus && <p className="jarvis-voice-notice" role="status">Estado da tarefa: {devStatus}</p>}
+            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL ÚNICO</div><h2>Conversa com ALEX</h2><p>O ALEX identifica o pedido e seleciona automaticamente os agentes e motores necessários.</p></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
+            {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
-              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escolhe Assistente ou Desenvolver ALEX e escreve aqui. As respostas e o progresso ficam nesta conversa.</p></div> : messages.map((message, index) => (
+              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
                 <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p></article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
             {error && <p className="jarvis-error" role="alert">{error}</p>}
             <form className="jarvis-composer" onSubmit={send}>
-              <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder={mode==="development"?"Descreve o que queres criar, corrigir ou melhorar no ALEX…":"Escreve ou dita uma mensagem para o ALEX…"} aria-label="Mensagem para o ALEX" />
+              <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve ou dita o que precisas. O ALEX trata do encaminhamento…" aria-label="Mensagem para o ALEX" />
               <button type="submit" disabled={busy || !input.trim()}>ENVIAR ↗</button>
             </form>
           </section>
