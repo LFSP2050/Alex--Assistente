@@ -58,6 +58,7 @@ export function createMultiAgentPlan(message: string): MultiAgentPlan | null {
   if (typeof message !== "string" || !message.trim() || message.length > 2000) return null;
   const normalized = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (/\b(cria|criar|adiciona|adicionar|apaga|elimina|remove|altera|edita|atualiza|modifica|reagenda|cancela|envia|publica|partilha|compra|paga|transfere|desliga|liga)\b/.test(normalized)) return null;
+  if (/\b(pesquisa|pesquisar|procura|procurar|internet|web|browser|navega|navegar|luzes|dispositivos|home assistant|financas|financeiro)\b/.test(normalized)) return null;
   if (!/\b(e|tambem|também|compara|cruza|juntamente)\b/.test(normalized)) return null;
 
   const selected = READ_PATTERNS.filter(([, pattern]) => pattern.test(normalized)).map(([key]) => key);
