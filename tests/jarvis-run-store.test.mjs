@@ -23,7 +23,7 @@ test("multi-agent.read capability is accepted by reservation, event and history 
     "550e8400-e29b-41d4-a716-446655440301",
     createOnly,
     readExisting,
-    { environment: "cloudflare", runId, capabilityId: "multi-agent.read", agent: "ALEX Multi-Agent Orchestrator" },
+    { environment: "cloudflare", now: 1797465600000, runId, capabilityId: "multi-agent.read", agent: "ALEX Multi-Agent Orchestrator" },
   );
   assert.equal(reservation.duplicate, false);
   assert.equal(reservation.reservation.capabilityId, "multi-agent.read");
