@@ -7,7 +7,7 @@ import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { searchPublicWeb } from "@/lib/free-web-search";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
-import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
+import { dispatchReadOnlyCapability, validateCapabilityInput, type CapabilityHandlers } from "@/lib/jarvis-runtime";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         "multi-agent.read",
         "ALEX Multi-Agent Orchestrator",
         request.headers.get("Idempotency-Key"),
-        () => executeMultiAgentPlan(multiPlan, {
+        () => executeMultiAgentPlan<unknown>(multiPlan, {
           "calendar.read": async (_input, context) => {
             if (!googleCookieSession) throw new Error("Google Calendar não está autenticado no navegador.");
             const now = new Date();
