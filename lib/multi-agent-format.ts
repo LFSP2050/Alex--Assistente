@@ -28,7 +28,7 @@ function priorityLabel(value: unknown): string {
 /** Converts bounded multi-agent API payloads into concise, user-facing Portuguese. */
 export function formatMultiAgentReply(execution: {
   status: string;
-  results: Array<{ agent: string; status: string; result?: unknown; error?: string }>;
+  results: readonly { agent: string; status: string; result?: unknown; error?: string }[];
 }): string {
   const sections = execution.results.map(step => {
     if (step.status !== "completed") {
