@@ -207,7 +207,7 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
 }
 
 
-/** Follows one visible, extracted public link by its displayed label; never clicks forms or submits data. */
+/** Follows exactly one visible public link by exact label; read-only, no form submissions. */
 async function followPublicLink(
   browserBinding: BrowserBinding | undefined,
   current: PageReadResult,
