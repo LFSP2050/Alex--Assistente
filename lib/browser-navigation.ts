@@ -132,13 +132,16 @@ async function readWithFetch(initialUrl: URL) {
  * Chromium is an optional fallback for JavaScript-rendered pages only.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
-export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string) {
+export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string) {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
   try {
     const fetched = await readWithFetch(initialUrl);
-    if (!fetched.needsBrowser || !browserBinding) return fetched.result;
+    if (!fetched.needsBrowser || !browserBinding) {
+      if (!followText) return fetched.result;
+      return followPublicLink(browserBinding, fetched.result, followText);
+    }
   } catch (error) {
     if (!browserBinding) throw error;
   }
@@ -168,7 +171,7 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
         url: anchor.href,
       })).filter((link) => link.text && /^https?:\/\//i.test(link.url) && Boolean(isPublicHttpUrl(link.url)))
     );
-    return {
+    const result = {
       title: title.slice(0, 300),
       url: finalUrl,
       status: response?.status() ?? null,
@@ -178,7 +181,37 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
       mode: "read_only" as const,
       provider: "cloudflare-browser-run" as const,
     };
+    if (!followText) return result;
+    return followPublicLink(browserBinding, result, followText);
   } finally {
     await browser.close().catch(() => undefined);
   }
+}
+
+
+/** Follows one visible, extracted public link by its displayed label; never clicks forms or submits data. */
+async function followPublicLink(
+  browserBinding: BrowserBinding | undefined,
+  current: Awaited<ReturnType<typeof readPublicPage>>,
+  requestedLabel: string,
+) {
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/\\s+/g, " ").trim();
+  const needle = normalize(requestedLabel);
+  if (!needle || needle.length > 120) throw new Error("Indica o texto de um link válido (máximo 120 caracteres).");
+  const matches = current.links.filter((link) => normalize(link.text) === needle);
+  if (matches.length !== 1) {
+    throw new Error(matches.length ? "O texto do link corresponde a várias ligações; especifica um texto mais preciso." : "Não encontrei esse link na página. Consulta a lista de ligações disponíveis.");
+  }
+  const target = isPublicHttpUrl(matches[0].url);
+  if (!target) throw new Error("A ligação foi bloqueada porque o destino não é público.");
+  const next = await readPublicPage(browserBinding, target.toString());
+  return {
+    ...next,
+    steps: [
+      { title: current.title, url: current.url, status: current.status, provider: current.provider },
+      { title: next.title, url: next.url, status: next.status, provider: next.provider },
+    ],
+    followedLink: matches[0].text,
+    mode: "read_only" as const,
+  };
 }
