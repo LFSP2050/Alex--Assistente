@@ -3,7 +3,7 @@ import {
   type CapabilityExecutionContext,
   type CapabilityHandlers,
   type CapabilityId,
-} from "@/lib/jarvis-runtime";
+} from "./jarvis-runtime.ts";
 
 export type MultiAgentStep = Readonly<{
   id: string;
