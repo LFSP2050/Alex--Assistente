@@ -17,7 +17,7 @@ test("treats agenda as a read-only noun and supports up to four distinct agents"
   const agendaPlan = createMultiAgentPlan("Compara a minha agenda e as minhas tarefas");
   assert.ok(agendaPlan, "agenda as a noun must not be blocked as a write verb");
   assert.deepEqual(agendaPlan.steps.map(step => step.capability), ["calendar.read", "todoist.read"]);
-  const plan = createMultiAgentPlan("Compara a agenda, tarefas, Metricool, negócio e novamente a agenda");
+  const plan = createMultiAgentPlan("Compara a agenda, tarefas, Metricool, meu negócio e novamente a agenda");
   assert.ok(plan);
   assert.equal(plan.steps.length, 4);
   assert.deepEqual(plan.steps.map(step => step.capability), [
