@@ -26,6 +26,7 @@ function priorityLabel(value: unknown): string {
 }
 
 /** Converts bounded multi-agent API payloads into concise, user-facing Portuguese. */
+// Isolated Cloudflare deployment: readable multi-agent response formatting.
 export function formatMultiAgentReply(execution: {
   status: string;
   results: readonly { agent: string; status: string; result?: unknown; error?: string }[];
