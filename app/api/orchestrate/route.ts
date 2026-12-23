@@ -14,6 +14,7 @@ import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMc
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
 import { readBusinessState } from "@/lib/business-manager";
 import { listLearningMemories } from "@/lib/learning-memory";
+import { createMultiAgentPlan, executeMultiAgentPlan } from "@/lib/multi-agent-orchestrator";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,7 +111,107 @@ export async function POST(request: NextRequest): Promise<Response> {
     const todoistSessionForOwner = candidateTodoistSession &&
       candidateTodoistSession.owner_email.trim().toLowerCase() === googleSessionForOwner?.email.trim().toLowerCase()
       ? candidateTodoistSession : null;
+
     const runOwner = googleSessionForOwner?.sub || null;
+
+    // Composite read-only requests are planned and executed by the bounded
+    // multi-agent engine. Mutations and unsupported domains never enter this path.
+    const multiPlan = createMultiAgentPlan(message);
+    if (multiPlan) {
+      const googleCookieSession = getGoogleSession(request);
+      if (multiPlan.steps.some(step => step.capability === "calendar.read") && !googleCookieSession) {
+        return NextResponse.json({ error: "Liga o Google Calendar no navegador para incluir a agenda nesta consulta conjunta." }, { status: 401 });
+      }
+      if (multiPlan.steps.some(step => step.capability === "todoist.read") && !todoistSessionForOwner) {
+        return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX para incluir as tarefas." }, { status: 401 });
+      }
+      const result = await dispatchWithAudit(
+        runOwner,
+        "multi-agent.read",
+        "ALEX Multi-Agent Orchestrator",
+        request.headers.get("Idempotency-Key"),
+        () => executeMultiAgentPlan<unknown>(multiPlan, {
+          "calendar.read": async (_input, context) => {
+            if (!googleCookieSession) throw new Error("Google Calendar não está autenticado no navegador.");
+            const now = new Date();
+            const until = new Date(now.getTime() + 7 * 86400000);
+            const query = new URLSearchParams({
+              singleEvents: "true", orderBy: "startTime", maxResults: "25",
+              timeMin: now.toISOString(), timeMax: until.toISOString(),
+            });
+            const { data } = await googleCalendarRequest(
+              googleCookieSession,
+              "/calendars/primary/events?" + query.toString(),
+              { signal: context.signal },
+            );
+            return {
+              events: (Array.isArray(data?.items) ? data.items : []).slice(0, 25).map((event: any) => ({
+                title: String(event.summary || "Sem título"),
+                start: event.start?.dateTime || event.start?.date || null,
+              })),
+            };
+          },
+          "todoist.read": async (_input, context) => {
+            if (!todoistSessionForOwner) throw new Error("Todoist não está ligado à conta proprietária.");
+            const { data } = await todoistRequest(todoistSessionForOwner, "/tasks?limit=30", { signal: context.signal });
+            const source = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+            return { tasks: source.slice(0, 30).map((task: any) => ({
+              content: String(task.content || "Sem título"),
+              due: task.due?.datetime || task.due?.date || null,
+              priority: Number.isInteger(task.priority) ? task.priority : null,
+            })) };
+          },
+          "metricool.read": async () => {
+            if (!googleSessionForOwner) throw new Error("Liga primeiro a conta Google proprietária.");
+            const session = await getMetricoolMcpSession(googleSessionForOwner.sub);
+            if (!session) throw new Error("Metricool não está ligado.");
+            const { result: brandsResult } = await callMetricoolToolByAliases(
+              googleSessionForOwner.sub, ["get_brands", "getBrands", "getBrandSettings"],
+            );
+            const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(brandsResult));
+            const brand = selectMetricoolProfile(brands);
+            return {
+              connected: true,
+              brand: brand ? {
+                name: String(brand.label ?? brand.name ?? "Marca Metricool"),
+                networks: normalizeMetricoolNetworks(brand),
+              } : null,
+            };
+          },
+          "business.read": async () => {
+            const owner = googleSessionForOwner?.email;
+            if (!owner) throw new Error("Liga primeiro a conta Google proprietária.");
+            const state = await readBusinessState(owner);
+            return {
+              idea: state.idea, plan: state.plan,
+              products: state.products.slice(0, 50).map(item => ({
+                title: item.title, status: item.status,
+              })),
+              totalProducts: state.products.length,
+            };
+          },
+          "learning.read": async () => {
+            const owner = googleSessionForOwner?.sub;
+            if (!owner) throw new Error("Liga primeiro a conta Google proprietária.");
+            return { memories: await listLearningMemories(owner, 50) };
+          },
+        }, { ownerId: runOwner, requestId: request.headers.get("x-request-id") }),
+      );
+      if (result instanceof NextResponse) return result;
+      const reply = result.results.map(step => {
+        const payload = step.result && typeof step.result === "object" ? step.result as Record<string, unknown> : {};
+        return step.status === "completed"
+          ? step.agent + " — concluído: " + JSON.stringify(payload)
+          : step.agent + " — " + step.status + (step.error ? ": " + step.error : "");
+      }).join("\n\n");
+      return NextResponse.json({
+        reply: "Plano multiagente " + result.status + " (" + result.results.length + " etapas).\n\n" + reply,
+        agent: "ALEX Multi-Agent Orchestrator",
+        intent: "multi_agent",
+        policy: "read_only",
+        execution: result,
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
 
     if (intent === "agents" || intent === "status" || intent === "help") {
       const reply = await dispatchWithAudit(
