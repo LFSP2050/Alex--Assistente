@@ -182,12 +182,13 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
     const finalUrl = page.url();
     if (!isPublicHttpUrl(finalUrl)) throw new Error("A navegação foi bloqueada porque o site redirecionou para um endereço não público.");
     const content = await page.locator("body").innerText({ timeout: 5_000 }).catch(() => "");
-    const links = await page.locator("a[href]").evaluateAll((anchors: HTMLAnchorElement[]) =>
+    const rawLinks = await page.locator("a[href]").evaluateAll((anchors: HTMLAnchorElement[]) =>
       anchors.slice(0, 40).map((anchor) => ({
         text: (anchor.innerText || anchor.getAttribute("aria-label") || "").trim().slice(0, 160),
         url: anchor.href,
-      })).filter((link) => link.text && /^https?:\/\//i.test(link.url) && Boolean(isPublicHttpUrl(link.url)))
+      }))
     );
+    const links = rawLinks.filter((link) => link.text && Boolean(isPublicHttpUrl(link.url))).slice(0, 40);
     const result = {
       title: title.slice(0, 300),
       url: finalUrl,
