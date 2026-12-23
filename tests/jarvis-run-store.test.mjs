@@ -10,6 +10,49 @@ import {
 
 const runId = "550e8400-e29b-41d4-a716-446655440000";
 
+test("multi-agent.read capability is accepted by reservation, event and history validation", async () => {
+  const owner = "owner@example.com";
+  const stores = new Map();
+  const createOnly = async (pathname, value) => {
+    if (stores.has(pathname)) throw new Error("already exists");
+    stores.set(pathname, value);
+  };
+  const readExisting = async (pathname) => stores.get(pathname) || null;
+  const reservation = await reserveJarvisRunWithStore(
+    owner,
+    "550e8400-e29b-41d4-a716-446655440301",
+    createOnly,
+    readExisting,
+    { environment: "cloudflare", now: 1797465600000, runId, capabilityId: "multi-agent.read", agent: "ALEX Multi-Agent Orchestrator" },
+  );
+  assert.equal(reservation.duplicate, false);
+  assert.equal(reservation.reservation.capabilityId, "multi-agent.read");
+
+  const event = await appendRunEventWithStore(
+    owner,
+    runId,
+    { eventType: "run.started", capabilityId: "multi-agent.read", agent: "ALEX Multi-Agent Orchestrator" },
+    createOnly,
+    { environment: "cloudflare", now: 1797465600000, eventId: "550e8400-e29b-41d4-a716-446655440302" },
+  );
+  assert.equal(event.capabilityId, "multi-agent.read");
+
+  const reservationPath = [...stores.keys()].find(key => key.includes("/requests/"));
+  const history = await listRecentRunsWithStore(
+    owner,
+    10,
+    async () => [],
+    async () => { throw new Error("no event expected"); },
+    async () => [{ pathname: reservationPath, uploadedAt: new Date(1797465600000) }],
+    async pathname => stores.get(pathname),
+    { now: 1797465600000, environment: "cloudflare" },
+  );
+  assert.equal(history.length, 1);
+  assert.equal(history[0].capabilityId, "multi-agent.read");
+  assert.equal(history[0].agent, "ALEX Multi-Agent Orchestrator");
+  assert.equal(history[0].status, "reserved");
+});
+
 test("run events use owner-hashed private paths and create-only immutable writes", async () => {
   let saved;
   const event = await appendRunEventWithStore(

@@ -13,6 +13,14 @@ test("plans explicit multi-domain read-only requests in deterministic order", ()
   assert.deepEqual(plan.steps.map(step => step.capability), ["calendar.read", "todoist.read"]);
 });
 
+test("routes the owner's exact Calendar plus Todoist read-only request to both agents", () => {
+  const prompt = "Consulta o meu Google Calendar e o Todoist. Apresenta os compromissos de amanhã e as tarefas pendentes. Não alteres nem cries nada. Quero que identifiques quais os serviços que conseguiste consultar realmente.";
+  const plan = createMultiAgentPlan(prompt);
+  assert.ok(plan, "the natural-language read-only request must be recognized as a multi-agent plan");
+  assert.deepEqual(plan.steps.map(step => step.capability), ["calendar.read", "todoist.read"]);
+  assert.equal(plan.policy, "read_only");
+});
+
 test("treats agenda as a read-only noun and supports up to four distinct agents", () => {
   const agendaPlan = createMultiAgentPlan("Compara a minha agenda e as minhas tarefas");
   assert.ok(agendaPlan, "agenda as a noun must not be blocked as a write verb");

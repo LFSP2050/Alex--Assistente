@@ -56,7 +56,7 @@ export async function appendRunEventWithStore(
   if (!["run.started", "run.completed", "run.failed"].includes(event.eventType)) {
     throw new Error("Invalid run event type.");
   }
-  if (!/^[a-z.]{3,64}$/.test(event.capabilityId) || !/^[A-Za-z0-9 ._-]{1,64}$/.test(event.agent)) {
+  if (!/^(?=.{3,64}$)[a-z]+(?:[.-][a-z]+)*$/.test(event.capabilityId) || !/^[A-Za-z0-9 ._-]{1,64}$/.test(event.agent)) {
     throw new Error("Invalid run metadata.");
   }
   if (event.durationMs !== undefined && (!Number.isInteger(event.durationMs) || event.durationMs < 0 || event.durationMs > 3_600_000)) {
@@ -115,7 +115,7 @@ export async function reserveJarvisRunWithStore(
   const runId = options.runId || createJarvisRunId();
   if (!RUN_ID_PATTERN.test(runId)) throw new Error("Invalid run ID.");
   const createdAt = new Date(options.now ?? Date.now()).toISOString();
-  if (options.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(options.capabilityId)) throw new Error("Invalid reservation capability.");
+  if (options.capabilityId !== undefined && !/^(?=.{3,64}$)[a-z]+(?:[.-][a-z]+)*$/.test(options.capabilityId)) throw new Error("Invalid reservation capability.");
   if (options.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(options.agent)) throw new Error("Invalid reservation agent.");
   const reservation: RunReservation = {
     schemaVersion: 1, runId, ownerHash, idempotencyHash, createdAt,
@@ -146,7 +146,7 @@ export async function reserveJarvisRunWithStore(
       parsed.idempotencyHash !== idempotencyHash || typeof parsed.runId !== "string" ||
       !RUN_ID_PATTERN.test(parsed.runId) || typeof parsed.createdAt !== "string" ||
       !Number.isFinite(Date.parse(parsed.createdAt)) ||
-      (parsed.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(parsed.capabilityId)) ||
+      (parsed.capabilityId !== undefined && !/^(?=.{3,64}$)[a-z]+(?:[.-][a-z]+)*$/.test(parsed.capabilityId)) ||
       (parsed.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent))) {
       throw new Error("Existing JARVIS idempotency reservation is invalid.");
     }
@@ -228,7 +228,7 @@ export async function listRecentRunsWithStore(
       if (parsed?.schemaVersion === 1 && parsed.ownerHash === ownerHash &&
         typeof parsed.runId === "string" && RUN_ID_PATTERN.test(parsed.runId) &&
         ["run.started", "run.completed", "run.failed"].includes(parsed.eventType) &&
-        typeof parsed.capabilityId === "string" && /^[a-z.]{3,64}$/.test(parsed.capabilityId) &&
+        typeof parsed.capabilityId === "string" && /^(?=.{3,64}$)[a-z]+(?:[.-][a-z]+)*$/.test(parsed.capabilityId) &&
         typeof parsed.agent === "string" && /^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent) &&
         typeof parsed.occurredAt === "string" && Number.isFinite(Date.parse(parsed.occurredAt))) {
         events.push(parsed);
@@ -281,7 +281,7 @@ export async function listRecentRunsWithStore(
           typeof parsed.runId !== "string" || !RUN_ID_PATTERN.test(parsed.runId) ||
           typeof parsed.idempotencyHash !== "string" || !/^[a-f0-9]{64}$/.test(parsed.idempotencyHash) ||
           typeof parsed.createdAt !== "string" || !Number.isFinite(Date.parse(parsed.createdAt)) ||
-          (parsed.capabilityId !== undefined && !/^[a-z.]{3,64}$/.test(parsed.capabilityId)) ||
+          (parsed.capabilityId !== undefined && !/^(?=.{3,64}$)[a-z]+(?:[.-][a-z]+)*$/.test(parsed.capabilityId)) ||
           (parsed.agent !== undefined && !/^[A-Za-z0-9 ._-]{1,64}$/.test(parsed.agent)) ||
           knownRunIds.has(parsed.runId)) continue;
         const age = now - Date.parse(parsed.createdAt);
