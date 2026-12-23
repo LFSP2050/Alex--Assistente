@@ -19,6 +19,7 @@ test("routes known read-only capabilities through the allow-list", () => {
     ["pesquisa energia solar", "research", "research.search", "account_required", false],
     ["mostra o estado da casa inteligente", "home", "home.read", "google_required", false],
     ["abre https://example.com", "browser", "browser.read", "google_required", false],
+    ["segue o link \"Sobre\" em https://example.com", "browser", "browser.read", "google_required", false],
     ["explica inteligência artificial", "conversation", "model.chat", "account_required", true],
   ];
   for (const [message, intent, capability, authentication, metered] of cases) {
@@ -146,4 +147,9 @@ test("Calendar creation requests stay on the read-only conversation path", () =>
   assert.equal(plan.capability, "model.chat");
   assert.equal(plan.policy, "read_only");
   assert.equal(plan.metered, true);
+});
+
+test("browser intent recognizes explicit link following", () => {
+  assert.equal(classifyIntent('Segue o link "Sobre" em https://example.com'), "browser");
+  assert.equal(classifyIntent("segue o link em https://example.com"), "browser");
 });

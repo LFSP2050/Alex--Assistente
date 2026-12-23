@@ -93,7 +93,7 @@ export function validateCapabilityInput(
       return { ok: false, error: "Invalid metricool.read input." };
     }
   } else if (manifest.input === "url") {
-    if (!hasOnlyKeys(input, ["url"]) || typeof input.url !== "string" || input.url.length > 2_048) {
+    if (!hasOnlyKeys(input, ["url", "followText"]) || typeof input.url !== "string" || input.url.length > 2_048 || (input.followText !== undefined && (typeof input.followText !== "string" || !input.followText.trim() || input.followText.length > 120))) {
       return { ok: false, error: "Invalid browser.read input." };
     }
     let url: URL;

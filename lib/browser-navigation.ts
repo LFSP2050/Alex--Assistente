@@ -10,6 +10,18 @@ const NAVIGATION_TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
 
 type PageLink = { text: string; url: string };
+type PageReadResult = {
+  title: string;
+  url: string;
+  status: number | null;
+  text: string;
+  truncated: boolean;
+  links: PageLink[];
+  mode: "read_only";
+  provider: "direct-fetch" | "cloudflare-browser-run";
+  steps?: Array<{ title: string; url: string; status: number | null; provider: string }>;
+  followedLink?: string;
+};
 
 function decodeHtml(value: string): string {
   return value
@@ -132,15 +144,23 @@ async function readWithFetch(initialUrl: URL) {
  * Chromium is an optional fallback for JavaScript-rendered pages only.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
-export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string) {
+export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string): Promise<PageReadResult> {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
+  let fetchedResult: PageReadResult | null = null;
+  let needsBrowser = false;
   try {
     const fetched = await readWithFetch(initialUrl);
-    if (!fetched.needsBrowser || !browserBinding) return fetched.result;
+    fetchedResult = fetched.result;
+    needsBrowser = fetched.needsBrowser;
   } catch (error) {
     if (!browserBinding) throw error;
+  }
+
+  if (fetchedResult && (!needsBrowser || !browserBinding)) {
+    if (!followText) return fetchedResult;
+    return followPublicLink(browserBinding, fetchedResult, followText);
   }
 
   if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
@@ -162,13 +182,14 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
     const finalUrl = page.url();
     if (!isPublicHttpUrl(finalUrl)) throw new Error("A navegação foi bloqueada porque o site redirecionou para um endereço não público.");
     const content = await page.locator("body").innerText({ timeout: 5_000 }).catch(() => "");
-    const links = await page.locator("a[href]").evaluateAll((anchors: HTMLAnchorElement[]) =>
+    const rawLinks = await page.locator("a[href]").evaluateAll((anchors: HTMLAnchorElement[]) =>
       anchors.slice(0, 40).map((anchor) => ({
         text: (anchor.innerText || anchor.getAttribute("aria-label") || "").trim().slice(0, 160),
         url: anchor.href,
-      })).filter((link) => link.text && /^https?:\/\//i.test(link.url) && Boolean(isPublicHttpUrl(link.url)))
+      }))
     );
-    return {
+    const links = rawLinks.filter((link) => link.text && Boolean(isPublicHttpUrl(link.url))).slice(0, 40);
+    const result = {
       title: title.slice(0, 300),
       url: finalUrl,
       status: response?.status() ?? null,
@@ -178,7 +199,37 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
       mode: "read_only" as const,
       provider: "cloudflare-browser-run" as const,
     };
+    if (!followText) return result;
+    return followPublicLink(browserBinding, result, followText);
   } finally {
     await browser.close().catch(() => undefined);
   }
+}
+
+
+/** Follows one visible, extracted public link by its displayed label; never clicks forms or submits data. */
+async function followPublicLink(
+  browserBinding: BrowserBinding | undefined,
+  current: PageReadResult,
+  requestedLabel: string,
+) {
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const needle = normalize(requestedLabel);
+  if (!needle || needle.length > 120) throw new Error("Indica o texto de um link válido (máximo 120 caracteres).");
+  const matches = current.links.filter((link) => normalize(link.text) === needle);
+  if (matches.length !== 1) {
+    throw new Error(matches.length ? "O texto do link corresponde a várias ligações; especifica um texto mais preciso." : "Não encontrei esse link na página. Consulta a lista de ligações disponíveis.");
+  }
+  const target = isPublicHttpUrl(matches[0].url);
+  if (!target) throw new Error("A ligação foi bloqueada porque o destino não é público.");
+  const next = await readPublicPage(browserBinding, target.toString());
+  return {
+    ...next,
+    steps: [
+      { title: current.title, url: current.url, status: current.status, provider: current.provider },
+      { title: next.title, url: next.url, status: next.status, provider: next.provider },
+    ],
+    followedLink: matches[0].text,
+    mode: "read_only" as const,
+  };
 }
