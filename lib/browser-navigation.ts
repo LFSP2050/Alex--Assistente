@@ -207,7 +207,7 @@ async function followPublicLink(
   current: PageReadResult,
   requestedLabel: string,
 ) {
-  const normalize = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/\\s+/g, " ").trim();
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const needle = normalize(requestedLabel);
   if (!needle || needle.length > 120) throw new Error("Indica o texto de um link válido (máximo 120 caracteres).");
   const matches = current.links.filter((link) => normalize(link.text) === needle);
