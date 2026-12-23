@@ -97,7 +97,12 @@ export async function POST(request: NextRequest): Promise<Response> {
           : plan.capability === "todoist.read"
             ? { limit: 30 }
             : plan.capability === "browser.read"
-              ? { url: (message.match(/https?:\/\/[^\s]+/i)?.[0] || "").replace(/[),.!?]+$/, "") }
+              ? {
+                url: (message.match(/https?:\/\/[^\s]+/i)?.[0] || "").replace(/[),.!?]+$/, ""),
+                ...(message.match(/\b(?:segue|seguir)\s+(?:o\s+)?link\s+["“]([^"”]{1,120})["”]/i)?.[1]
+                  ? { followText: message.match(/\b(?:segue|seguir)\s+(?:o\s+)?link\s+["“]([^"”]{1,120})["”]/i)?.[1] }
+                  : {}),
+              }
               : {};
     const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
@@ -297,7 +302,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                   origin: request.nextUrl.origin,
                   "content-type": "application/json",
                 },
-                body: JSON.stringify({ url: input.url }),
+                body: JSON.stringify({ url: input.url, ...(typeof input.followText === "string" ? { followText: input.followText } : {}) }),
                 cache: "no-store",
                 signal: context.signal,
               });
