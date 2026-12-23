@@ -15,6 +15,7 @@ import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricool
 import { readBusinessState } from "@/lib/business-manager";
 import { listLearningMemories } from "@/lib/learning-memory";
 import { createMultiAgentPlan, executeMultiAgentPlan } from "@/lib/multi-agent-orchestrator";
+import { formatMultiAgentReply } from "@/lib/multi-agent-format";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -203,14 +204,9 @@ export async function POST(request: NextRequest): Promise<Response> {
         }, { ownerId: runOwner, requestId: request.headers.get("x-request-id") }),
       );
       if (result instanceof NextResponse) return result;
-      const reply = result.results.map(step => {
-        const payload = step.result && typeof step.result === "object" ? step.result as Record<string, unknown> : {};
-        return step.status === "completed"
-          ? step.agent + " — concluído: " + JSON.stringify(payload)
-          : step.agent + " — " + step.status + (step.error ? ": " + step.error : "");
-      }).join("\n\n");
+      const reply = formatMultiAgentReply(result);
       return NextResponse.json({
-        reply: "Plano multiagente " + result.status + " (" + result.results.length + " etapas).\n\n" + reply,
+        reply,
         agent: "ALEX Multi-Agent Orchestrator",
         intent: "multi_agent",
         policy: "read_only",
