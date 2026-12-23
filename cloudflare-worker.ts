@@ -50,11 +50,14 @@ async function handleBrowserRead(request: Request, env: WorkerEnv) {
     if (new TextEncoder().encode(rawBody).byteLength > 4096) {
       return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
     }
-    let body: { url?: unknown };
-    try { body = JSON.parse(rawBody) as { url?: unknown }; }
+    let body: { url?: unknown; followText?: unknown };
+    try { body = JSON.parse(rawBody) as { url?: unknown; followText?: unknown }; }
     catch { return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 }); }
     if (typeof body.url !== "string" || body.url.length > 2048) return NextResponse.json({ error: "Indica um URL válido." }, { status: 400 });
-    const result = await readPublicPage(env.BROWSER, body.url);
+    if (body.followText !== undefined && (typeof body.followText !== "string" || !body.followText.trim() || body.followText.length > 120)) {
+      return NextResponse.json({ error: "O texto do link deve ter entre 1 e 120 caracteres." }, { status: 400 });
+    }
+    const result = await readPublicPage(env.BROWSER, body.url, body.followText as string | undefined);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Falha na navegação.";
