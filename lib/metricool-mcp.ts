@@ -486,7 +486,12 @@ export async function callMetricoolToolByAliases(
   const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema as Record<string, unknown> : {};
   const properties = schema.properties && typeof schema.properties === "object" ? schema.properties as Record<string, unknown> : {};
   const aliases: Record<string, string[]> = {
-    blogid: ["brandId", "brand_id", "blogId", "blog_id"],\n    network: ["network", "socialNetwork", "social_network"],\n    connector: ["connector", "type"],\n    from: ["from", "fromDate", "from_date", "start", "startDate", "start_date"],\n    to: ["to", "toDate", "to_date", "end", "endDate", "end_date"],\n    metrics: ["metrics", "metricNames", "metric_names"],
+    blogid: ["brandId", "brand_id", "blogId", "blog_id"],
+    network: ["network", "socialNetwork", "social_network"],
+    connector: ["connector", "type"],
+    from: ["from", "fromDate", "from_date", "start", "startDate", "start_date"],
+    to: ["to", "toDate", "to_date", "end", "endDate", "end_date"],
+    metrics: ["metrics", "metricNames", "metric_names"],
     brandid: ["brandId", "brand_id", "blogId", "blog_id"],
     fromdate: ["from", "fromDate", "from_date"],
     todate: ["to", "toDate", "to_date"],
