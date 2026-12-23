@@ -275,3 +275,5 @@ jobs:
             echo "- Google, Todoist and Metricool must be reauthorized on the isolated Cloudflare store; Vercel sessions are not copied."
             echo "- Vercel production remains unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Deployment trigger marker is supplied in the commit message, not in this workflow.
