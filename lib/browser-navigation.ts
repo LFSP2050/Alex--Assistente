@@ -148,14 +148,19 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
+  let fetchedResult: PageReadResult | null = null;
+  let needsBrowser = false;
   try {
     const fetched = await readWithFetch(initialUrl);
-    if (!fetched.needsBrowser || !browserBinding) {
-      if (!followText) return fetched.result;
-      return followPublicLink(browserBinding, fetched.result, followText);
-    }
+    fetchedResult = fetched.result;
+    needsBrowser = fetched.needsBrowser;
   } catch (error) {
     if (!browserBinding) throw error;
+  }
+
+  if (fetchedResult && (!needsBrowser || !browserBinding)) {
+    if (!followText) return fetchedResult;
+    return followPublicLink(browserBinding, fetchedResult, followText);
   }
 
   if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
