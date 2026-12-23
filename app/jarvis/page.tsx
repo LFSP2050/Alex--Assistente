@@ -183,8 +183,8 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
-      const developmentPattern = /\\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\\bpr\\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\\b/i;
-      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\\??|ja esta\\??|e agora\\??|sim|volta a tentar)\\s*[.!?]*$/i;
+      const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
+      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
       const previousDevelopmentRequest = [...messages].reverse().find((message) =>
         message.role === "user" && developmentPattern.test(message.content)
       );
@@ -195,7 +195,7 @@ export default function JarvisPage() {
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
       if(developmentIntent){
         const prompt = contextualDevelopmentIntent && previousDevelopmentRequest
-          ? "Continuação da tarefa de desenvolvimento anterior. Pedido anterior: " + previousDevelopmentRequest.content.slice(0, 3000) + "\\nPedido atual: " + text
+          ? "Continuação da tarefa de desenvolvimento anterior. Pedido anterior: " + previousDevelopmentRequest.content.slice(0, 3000) + "\nPedido atual: " + text
           : text;
         const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt}),cache:"no-store"});
         const data:DevResult=await response.json();
