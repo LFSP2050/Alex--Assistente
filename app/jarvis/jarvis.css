@@ -401,6 +401,3 @@
  .mode-choice{flex:1}
 }
 
-.jarvis-voice-picker{display:flex;flex-direction:column;gap:6px;min-width:180px;color:#a7c3bd;font:10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
-.jarvis-voice-picker select{max-width:100%;min-height:42px;padding:9px 12px;border:1px solid rgba(124,224,195,.3);border-radius:10px;background:#151b27;color:#e8f4f3;font:13px system-ui;letter-spacing:normal;text-transform:none}
-.jarvis-voice-picker select:disabled{opacity:.6}
