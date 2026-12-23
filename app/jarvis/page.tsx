@@ -25,6 +25,8 @@ export default function JarvisPage() {
   const [error, setError] = useState("");
   const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
   const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
@@ -75,10 +77,19 @@ export default function JarvisPage() {
 
   useEffect(() => {
     const loadVoice = () => {
-      const voices = window.speechSynthesis?.getVoices() || [];
-      const preferred = voices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
-        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"));
-      setPortugueseVoice(preferred || null);
+      const voices = (window.speechSynthesis?.getVoices() || [])
+        .filter((voice) => voice.lang.toLowerCase() === "pt-pt");
+      setAvailableVoices(voices);
+      const savedURI = window.localStorage.getItem("alex-jarvis-voice-uri") || "";
+      const selected = voices.find((voice) => voice.voiceURI === savedURI) || voices[0] || null;
+      setPortugueseVoice(selected);
+      setSelectedVoiceURI(selected?.voiceURI || "");
+      if (selected) {
+        window.localStorage.setItem("alex-jarvis-voice-uri", selected.voiceURI);
+        setVoiceNotice("Voz selecionada: " + selected.name + " · Português (Portugal)");
+      } else {
+        setVoiceNotice("Não foi encontrada uma voz portuguesa de Portugal neste dispositivo. Instala uma voz PT-PT nas definições do iPhone para ativar a fala.");
+      }
     };
     loadVoice();
     window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
@@ -133,16 +144,29 @@ export default function JarvisPage() {
 
   function speak(text: string) {
     if (!voiceEnabled || !("speechSynthesis" in window)) return;
+    if (!portugueseVoice) {
+      setVoiceNotice("Sem voz PT-PT disponível. O ALEX não vai substituir silenciosamente pela voz original do dispositivo.");
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "pt-PT";
-    if (portugueseVoice) utterance.voice = portugueseVoice;
+    utterance.voice = portugueseVoice;
     utterance.rate = 1;
     utterance.pitch = 1;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
+  }
+
+  function selectVoice(voiceURI: string) {
+    const selected = availableVoices.find((voice) => voice.voiceURI === voiceURI);
+    if (!selected) return;
+    setPortugueseVoice(selected);
+    setSelectedVoiceURI(selected.voiceURI);
+    window.localStorage.setItem("alex-jarvis-voice-uri", selected.voiceURI);
+    setVoiceNotice("Voz selecionada: " + selected.name + " · Português (Portugal)");
   }
 
   async function runSafeCommand(command: string) {
@@ -251,6 +275,12 @@ export default function JarvisPage() {
             <button type="button" className={voiceEnabled ? "control-button secondary active-toggle" : "control-button secondary"} onClick={() => { setVoiceEnabled(!voiceEnabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }}>
               <span>◖</span> Voz {voiceEnabled ? "ativa" : "desativada"}
             </button>
+            <label className="jarvis-voice-picker">Voz PT-PT
+              <select aria-label="Selecionar voz portuguesa de Portugal" value={selectedVoiceURI} onChange={(event) => selectVoice(event.target.value)} disabled={availableVoices.length === 0}>
+                {availableVoices.length === 0 ? <option value="">Sem vozes PT-PT</option> : availableVoices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
+              </select>
+            </label>
+            <button type="button" className="control-button secondary" onClick={() => speak("Olá. Sou o ALEX. Esta é a voz portuguesa de Portugal selecionada.")} disabled={!voiceEnabled || !portugueseVoice}>Testar voz</button>
             <button type="button" className="control-button secondary" onClick={() => { setMessages([]); setError(""); window.speechSynthesis?.cancel(); }}>
               <span>↺</span> Limpar conversa
             </button>
@@ -274,7 +304,7 @@ export default function JarvisPage() {
               <button type="submit" disabled={busy || !input.trim()}>ENVIAR ↗</button>
             </form>
           </section>
-          <div className="jarvis-notice"><strong>Voz com custos controlados.</strong> O áudio é captado pelo navegador quando a função está disponível; no Safari do iPhone, se o reconhecimento direto não estiver disponível, utiliza o microfone de ditado do teclado. As respostas são lidas pela voz do dispositivo. O texto segue pela sessão autenticada e pelas proteções já existentes do ALEX. Não é ativado nenhum serviço de voz pago.</div>
+          <div className="jarvis-notice"><strong>Voz com custos controlados.</strong> O ALEX usa a síntese de voz nativa do dispositivo e permite escolher e guardar uma voz portuguesa (Portugal). Se não existir uma voz PT-PT instalada, não troca silenciosamente para a voz predefinida. O áudio é captado pelo navegador quando disponível; no Safari do iPhone, podes usar o ditado do teclado. Não é ativado nenhum serviço de voz pago.</div>
         </section>
       </div>
     </main>
