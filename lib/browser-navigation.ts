@@ -10,6 +10,18 @@ const NAVIGATION_TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
 
 type PageLink = { text: string; url: string };
+type PageReadResult = {
+  title: string;
+  url: string;
+  status: number | null;
+  text: string;
+  truncated: boolean;
+  links: PageLink[];
+  mode: "read_only";
+  provider: "direct-fetch" | "cloudflare-browser-run";
+  steps?: Array<{ title: string; url: string; status: number | null; provider: string }>;
+  followedLink?: string;
+};
 
 function decodeHtml(value: string): string {
   return value
@@ -132,7 +144,7 @@ async function readWithFetch(initialUrl: URL) {
  * Chromium is an optional fallback for JavaScript-rendered pages only.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
-export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string) {
+export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string): Promise<PageReadResult> {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
@@ -192,7 +204,7 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
 /** Follows one visible, extracted public link by its displayed label; never clicks forms or submits data. */
 async function followPublicLink(
   browserBinding: BrowserBinding | undefined,
-  current: Awaited<ReturnType<typeof readPublicPage>>,
+  current: PageReadResult,
   requestedLabel: string,
 ) {
   const normalize = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/\\s+/g, " ").trim();
