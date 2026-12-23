@@ -37,6 +37,9 @@ test("input schemas enforce bounds and types", () => {
   assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
   assert.equal(validateCapabilityInput("business.read", {}).ok, true);
   assert.equal(validateCapabilityInput("browser.read", { url: "https://example.com" }).ok, true);
+  assert.equal(validateCapabilityInput("browser.read", { url: "https://example.com", followText: "Sobre" }).ok, true);
+  assert.equal(validateCapabilityInput("browser.read", { url: "https://example.com", followText: "x".repeat(121) }).ok, false);
+  assert.equal(validateCapabilityInput("browser.read", { url: "https://example.com", followText: "" }).ok, false);
   assert.equal(validateCapabilityInput("browser.read", { url: "file:///etc/passwd" }).ok, false);
   assert.equal(validateCapabilityInput("learning.read", {}).ok, true);
   assert.equal(validateCapabilityInput("learning.read", { owner: "other" }).ok, false);
