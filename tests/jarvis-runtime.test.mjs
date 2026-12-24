@@ -32,6 +32,9 @@ test("input schemas enforce bounds and types", () => {
   assert.equal(validateCapabilityInput("calendar.read", { windowDays: 8 }).ok, false);
   assert.equal(validateCapabilityInput("todoist.read", { limit: 30 }).ok, true);
   assert.equal(validateCapabilityInput("todoist.read", { limit: 51 }).ok, false);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 30, dueDate: "2026-12-24" }).ok, true);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 30, dueDate: "not-a-date" }).ok, false);
+  assert.equal(validateCapabilityInput("todoist.read", { limit: 30, dueDate: "2026-12-24", projectId: "unexpected" }).ok, false);
   assert.equal(validateCapabilityInput("metricool.read", { windowDays: 30 }).ok, true);
   assert.equal(validateCapabilityInput("metricool.read", { windowDays: 94 }).ok, false);
   assert.equal(validateCapabilityInput("metricool.read", { brandId: "8979655" }).ok, false);
