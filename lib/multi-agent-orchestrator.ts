@@ -71,7 +71,7 @@ export function createMultiAgentPlan(message: string): MultiAgentPlan | null {
   const unique = [...new Set(selected)];
   if (unique.length < 2 || unique.length > 4) return null;
 
-  const asksToday = /\\bhoje\\b/.test(normalized);
+  const asksToday = /\bhoje\b/.test(normalized);
   const steps = unique.map((key, index) => {
     const definition = STEP_DEFINITIONS[key];
     const input = asksToday && key === "calendar" ? { windowDays: 1 }
