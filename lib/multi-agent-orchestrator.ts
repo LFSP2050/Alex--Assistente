@@ -71,10 +71,14 @@ export function createMultiAgentPlan(message: string): MultiAgentPlan | null {
   const unique = [...new Set(selected)];
   if (unique.length < 2 || unique.length > 4) return null;
 
-  const steps = unique.map((key, index) => ({
-    id: "step-" + (index + 1),
-    ...STEP_DEFINITIONS[key],
-  }));
+  const asksToday = /\\bhoje\\b/.test(normalized);
+  const steps = unique.map((key, index) => {
+    const definition = STEP_DEFINITIONS[key];
+    const input = asksToday && key === "calendar" ? { windowDays: 1 }
+      : asksToday && key === "tasks" ? { limit: 30, dueDate: lisbonToday() }
+      : definition.input;
+    return { id: "step-" + (index + 1), ...definition, input };
+  });
   return Object.freeze({ version: 1, policy: "read_only", strategy: "sequential", steps });
 }
 
@@ -100,8 +104,14 @@ export async function executeMultiAgentPlan<T>(
     const expected = Object.values(STEP_DEFINITIONS).find(item =>
       item.capability === step.capability && item.agent === step.agent
     );
-    if (!expected || step.id !== "step-" + (index + 1) ||
-        JSON.stringify(step.input) !== JSON.stringify(expected.input)) {
+    const validInput = step.capability === "calendar.read"
+      ? step.input.windowDays === 7 || step.input.windowDays === 1
+      : step.capability === "todoist.read"
+        ? step.input.limit === 30 && (Object.keys(step.input).length === 1 ||
+          (Object.keys(step.input).length === 2 && typeof step.input.dueDate === "string" &&
+           /^\\d{4}-\\d{2}-\\d{2}$/.test(step.input.dueDate)))
+        : JSON.stringify(step.input) === JSON.stringify(expected?.input);
+    if (!expected || step.id !== "step-" + (index + 1) || !validInput) {
       throw new Error("Step is not in the server allow-list.");
     }
     try {
