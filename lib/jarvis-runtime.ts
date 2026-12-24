@@ -1,3 +1,4 @@
+/** Allows a bounded ISO due-date filter for read-only Todoist queries. */
 export type CapabilityId =
   | "model.chat"
   | "research.search"
