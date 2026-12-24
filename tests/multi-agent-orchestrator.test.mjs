@@ -27,7 +27,7 @@ test("limits a request for today to today's Lisbon date in both services", () =>
   assert.ok(plan);
   assert.deepEqual(plan.steps[0].input, { windowDays: 1 });
   assert.equal(plan.steps[1].input.limit, 30);
-  assert.match(plan.steps[1].input.dueDate, /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(plan.steps[1].input.dueDate, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test("treats agenda as a read-only noun and supports up to four distinct agents", () => {
