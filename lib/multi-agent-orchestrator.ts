@@ -42,6 +42,7 @@ const STEP_DEFINITIONS: Record<string, Omit<MultiAgentStep, "id">> = {
   learning: { capability: "learning.read", agent: "ALEX Core", input: {} },
 };
 
+/** Applies the requested Lisbon-day scope before executing read-only Calendar and Todoist steps. */
 function lisbonToday(): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find(item => item.type === type)?.value || "";
