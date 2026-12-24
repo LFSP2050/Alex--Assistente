@@ -42,7 +42,13 @@ const STEP_DEFINITIONS: Record<string, Omit<MultiAgentStep, "id">> = {
   learning: { capability: "learning.read", agent: "ALEX Core", input: {} },
 };
 
-function lisbonToday(): string {\n  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());\n  const part = (type: string) => parts.find(item => item.type === type)?.value || "";\n  return part("year") + "-" + part("month") + "-" + part("day");\n}\n\nconst READ_PATTERNS: Array<[keyof typeof STEP_DEFINITIONS, RegExp]> = [
+function lisbonToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find(item => item.type === type)?.value || "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+const READ_PATTERNS: Array<[keyof typeof STEP_DEFINITIONS, RegExp]> = [
   ["calendar", /\b(agenda|calendario|compromissos|eventos)\b/i],
   ["tasks", /\b(tarefas|todoist)\b/i],
   ["metricool", /\b(metricool|metricas sociais|metricas do instagram|redes sociais)\b/i],
