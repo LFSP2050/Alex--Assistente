@@ -20,6 +20,44 @@ import { formatMultiAgentReply } from "@/lib/multi-agent-format";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function lisbonDateString(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
+  const part = (type: string) => parts.find(item => item.type === type)?.value || "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function lisbonOffsetMs(instant: Date): number {
+  const zone = new Intl.DateTimeFormat("en", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" })
+    .formatToParts(instant).find(item => item.type === "timeZoneName")?.value || "GMT";
+  const match = zone.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  if (!match) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return (match[1] === "+" ? 1 : -1) * minutes * 60_000;
+}
+
+function lisbonDayBounds(day: string): { start: Date; end: Date } {
+  const [year, month, date] = day.split("-").map(Number);
+  const startUtc = Date.UTC(year, month - 1, date);
+  const nextUtc = Date.UTC(year, month - 1, date + 1);
+  const start = new Date(startUtc - lisbonOffsetMs(new Date(startUtc + 12 * 60 * 60_000)));
+  const end = new Date(nextUtc - lisbonOffsetMs(new Date(nextUtc + 12 * 60 * 60_000)));
+  return { start, end };
+}
+
+function todoistDueDay(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : lisbonDateString(date);
+}
+
+function todoistDueSortValue(value: unknown): number {
+  if (typeof value !== "string" || !value) return Number.POSITIVE_INFINITY;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(value + "T00:00:00Z").getTime();
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
 async function dispatchWithAudit<T>(
   owner: string | null,
   capabilityId: string,
@@ -137,13 +175,15 @@ export async function POST(request: NextRequest): Promise<Response> {
         "ALEX Multi-Agent Orchestrator",
         request.headers.get("Idempotency-Key"),
         () => executeMultiAgentPlan<unknown>(multiPlan, {
-          "calendar.read": async (_input, context) => {
+          "calendar.read": async (input, context) => {
             if (!googleCookieSession) throw new Error("Google Calendar não está autenticado no navegador.");
-            const now = new Date();
-            const until = new Date(now.getTime() + 7 * 86400000);
+            const windowDays = Number(input.windowDays ?? 7);
+            const bounds = windowDays === 1
+              ? lisbonDayBounds(lisbonDateString(new Date()))
+              : { start: new Date(), end: new Date(Date.now() + windowDays * 86400000) };
             const query = new URLSearchParams({
               singleEvents: "true", orderBy: "startTime", maxResults: "25",
-              timeMin: now.toISOString(), timeMax: until.toISOString(),
+              timeMin: bounds.start.toISOString(), timeMax: bounds.end.toISOString(),
             });
             const { data } = await googleCalendarRequest(
               googleCookieSession,
@@ -157,15 +197,22 @@ export async function POST(request: NextRequest): Promise<Response> {
               })),
             };
           },
-          "todoist.read": async (_input, context) => {
+          "todoist.read": async (input, context) => {
             if (!todoistSessionForOwner) throw new Error("Todoist não está ligado à conta proprietária.");
             const { data } = await todoistRequest(todoistSessionForOwner, "/tasks?limit=30", { signal: context.signal });
             const source = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
-            return { tasks: source.slice(0, 30).map((task: any) => ({
+            const dueDate = typeof input.dueDate === "string" ? input.dueDate : null;
+            const tasks = source.map((task: any) => ({
               content: String(task.content || "Sem título"),
               due: task.due?.datetime || task.due?.date || null,
               priority: Number.isInteger(task.priority) ? task.priority : null,
-            })) };
+            }));
+            const filtered = dueDate ? tasks.filter((task: any) => todoistDueDay(task.due) === dueDate) : tasks;
+            filtered.sort((a: any, b: any) => {
+              const byDue = todoistDueSortValue(a.due) - todoistDueSortValue(b.due);
+              return byDue || Number(b.priority || 1) - Number(a.priority || 1);
+            });
+            return { tasks: filtered.slice(0, 30) };
           },
           "metricool.read": async () => {
             if (!googleSessionForOwner) throw new Error("Liga primeiro a conta Google proprietária.");
@@ -391,7 +438,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                   agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
                 }, { headers: { "Cache-Control": "no-store" } });
               }
-              if (!/^\\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+              if (!/^\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
               const now = new Date();
               const from = now.toISOString();
               const to = new Date(now.getTime() + 30 * 86400000).toISOString();

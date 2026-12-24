@@ -21,6 +21,15 @@ test("routes the owner's exact Calendar plus Todoist read-only request to both a
   assert.equal(plan.policy, "read_only");
 });
 
+
+test("limits a request for today to today's Lisbon date in both services", () => {
+  const plan = createMultiAgentPlan("Consulta o meu Google Calendar e o Todoist. Apresenta os compromissos e tarefas pendentes de hoje, ordenados por hora e prioridade.");
+  assert.ok(plan);
+  assert.deepEqual(plan.steps[0].input, { windowDays: 1 });
+  assert.equal(plan.steps[1].input.limit, 30);
+  assert.match(plan.steps[1].input.dueDate, /^\d{4}-\d{2}-\d{2}$/);
+});
+
 test("treats agenda as a read-only noun and supports up to four distinct agents", () => {
   const agendaPlan = createMultiAgentPlan("Compara a minha agenda e as minhas tarefas");
   assert.ok(agendaPlan, "agenda as a noun must not be blocked as a write verb");
