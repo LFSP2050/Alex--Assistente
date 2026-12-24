@@ -85,7 +85,7 @@ export function validateCapabilityInput(
       return { ok: false, error: "Invalid calendar.read input." };
     }
   } else if (manifest.input === "task_limit") {
-    if (!hasOnlyKeys(input, ["limit", "dueDate"]) || (input.limit !== undefined && (!Number.isInteger(input.limit) || Number(input.limit) < 1 || Number(input.limit) > 50)) || (input.dueDate !== undefined && (typeof input.dueDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.dueDate) || Number.isNaN(Date.parse(input.dueDate + "T00:00:00Z"))))) {
+    if (!hasOnlyKeys(input, ["limit", "dueDate"]) || (input.limit !== undefined && (!Number.isInteger(input.limit) || Number(input.limit) < 1 || Number(input.limit) > 50)) || (input.dueDate !== undefined && (typeof input.dueDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) || Number.isNaN(Date.parse(input.dueDate + "T00:00:00Z"))))) {
       return { ok: false, error: "Invalid todoist.read input." };
     }
   } else if (manifest.input === "metricool_window") {
