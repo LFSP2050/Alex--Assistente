@@ -29,7 +29,7 @@ function lisbonDateString(value: Date): string {
 function lisbonOffsetMs(instant: Date): number {
   const zone = new Intl.DateTimeFormat("en", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" })
     .formatToParts(instant).find(item => item.type === "timeZoneName")?.value || "GMT";
-  const match = zone.match(/^GMT([+-])(\\d{2}):(\\d{2})$/);
+  const match = zone.match(/^GMT([+-])(\d{2}):(\d{2})$/);
   if (!match) return 0;
   const minutes = Number(match[2]) * 60 + Number(match[3]);
   return (match[1] === "+" ? 1 : -1) * minutes * 60_000;
@@ -46,14 +46,14 @@ function lisbonDayBounds(day: string): { start: Date; end: Date } {
 
 function todoistDueDay(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : lisbonDateString(date);
 }
 
 function todoistDueSortValue(value: unknown): number {
   if (typeof value !== "string" || !value) return Number.POSITIVE_INFINITY;
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return new Date(value + "T00:00:00Z").getTime();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(value + "T00:00:00Z").getTime();
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
 }
@@ -438,7 +438,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                   agent: "Metricool", intent, policy: plan.policy, capability: plan.capability,
                 }, { headers: { "Cache-Control": "no-store" } });
               }
-              if (!/^\\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
+              if (!/^\d+$/.test(brandId)) return NextResponse.json({ error: "A conta Metricool não devolveu uma marca válida." }, { status: 502 });
               const now = new Date();
               const from = now.toISOString();
               const to = new Date(now.getTime() + 30 * 86400000).toISOString();
