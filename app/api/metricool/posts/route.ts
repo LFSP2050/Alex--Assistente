@@ -62,10 +62,10 @@ export async function POST(request: NextRequest) {
     const youtubeTitle = typeof body.youtubeTitle === "string" ? body.youtubeTitle.trim() : "";
     const youtubeType = body.youtubeType === "short" ? "short" : "video";
     const youtubeMadeForKids = body.youtubeMadeForKids === true;
-    const brandId = typeof body.brandId === "string" ? body.brandId : "8979655";
+    const brandId = typeof body.brandId === "string" ? body.brandId : "";
     const timestamp = parseMetricoolLocalDateTime(dateTime);
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
-      !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
+      typeof body.brandId !== "string" || !body.brandId || !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
       !providers.every(value => typeof value === "string" && allowedNetworks.has(value as MetricoolNetwork)) ||
       media.length > 10 || !media.every(value => isAllowedMetricoolMediaUrl(value) && isMetricoolMediaCompatible(value, providers as string[]))) {
       return NextResponse.json({ error: "Publicação inválida. Indica texto, data futura não ambígua em hora de Lisboa, redes suportadas e URLs HTTPS públicas válidas." }, { status: 400 });
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     if (uniqueProviders.some(network => network === "instagram" || network === "tiktok" || network === "youtube") && media.length === 0) {
       return NextResponse.json({ error: "Instagram, TikTok e YouTube exigem pelo menos um ficheiro multimédia." }, { status: 400 });
     }
-    if (uniqueProviders.includes("youtube") && (typeof body.youtubeMadeForKids !== "boolean" || !youtubeTitle || youtubeTitle.length > 100 || !media.some(value => /\.(mp4|mov)(\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige uma escolha explícita de público, título e URL HTTPS de vídeo (MP4 ou MOV)." }, { status: 400 });
+    if (uniqueProviders.includes("youtube") && (typeof body.youtubeMadeForKids !== "boolean" || !youtubeTitle || youtubeTitle.length > 100 || (body.youtubeType !== undefined && !["video", "short"].includes(String(body.youtubeType))) || !media.some(value => /\.(mp4|mov)(\?|#|$)/i.test(String(value))))) return NextResponse.json({ error: "YouTube exige uma escolha explícita de público, título e URL HTTPS de vídeo (MP4 ou MOV)." }, { status: 400 });
     if (uniqueProviders.includes("bluesky") && text.length > 300) return NextResponse.json({ error: "Bluesky permite no máximo 300 caracteres." }, { status: 400 });
 
     // Re-check the brand and connected networks against Metricool at write time.

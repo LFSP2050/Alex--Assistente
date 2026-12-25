@@ -59,9 +59,9 @@ test("parses an explicit Metricool scheduling request with Lisbon local time", (
   });
 });
 
-test("supports text-only Metricool networks and the default brand", () => {
+test("supports text-only Metricool networks when the brand is explicitly selected", () => {
   assert.deepEqual(parseMetricoolPostDraft(
-    "Agenda publicação Metricool: Novidades da semana; data: 2027-01-05T10:00; redes: facebook,linkedin"
+    "Agenda publicação Metricool: Novidades da semana; data: 2027-01-05T10:00; redes: facebook,linkedin; marca: 8979655"
   ), {
     text: "Novidades da semana",
     dateTime: "2027-01-05T10:00",
@@ -78,4 +78,28 @@ test("does not turn ambiguous or unsafe Metricool prose into a scheduled post", 
   assert.equal(parseMetricoolPostDraft("Agenda Metricool: Post; data: 2027-01-05T10:00; redes: facebook,facebook"), null);
   assert.equal(parseMetricoolPostDraft("Agenda Metricool: Post; data: 2027-01-05T10:00; redes: facebook; marca: abc"), null);
   assert.equal(parseMetricoolPostDraft("Agenda Metricool: Post; data: 2027-01-05T10:00; redes: facebook; media: http://example.com/post.jpg"), null);
+});
+
+
+test("requires an explicit Metricool brand and rejects stale schedules", () => {
+  const command = "Agenda Metricool: Novidades; data: 2027-01-05T10:00; redes: facebook";
+  assert.equal(parseMetricoolPostDraft(command), null);
+  assert.equal(parseMetricoolPostDraft(command + "; marca: 8979655", Date.parse("2027-01-05T12:00:00Z")), null);
+});
+
+test("supports YouTube only with explicit title, audience and compatible video", () => {
+  const command = "Agenda publicação Metricool: Vídeo de apresentação; data/hora: 2027-01-05T10:00; redes: youtube; media: https://cdn.example.com/video.mp4; marca: 8979655";
+  assert.equal(parseMetricoolPostDraft(command), null);
+  assert.deepEqual(parseMetricoolPostDraft(command + "; título youtube: Apresentação ALEX; público infantil: não"), {
+    text: "Vídeo de apresentação",
+    dateTime: "2027-01-05T10:00",
+    providers: ["youtube"],
+    media: ["https://cdn.example.com/video.mp4"],
+    brandId: "8979655",
+    youtubeTitle: "Apresentação ALEX",
+    youtubeType: "video",
+    youtubeMadeForKids: false
+  });
+  assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação; público infantil: não; tipo youtube: livestream"), null);
+  assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação ALEX; público infantil: nao")?.youtubeMadeForKids, false);
 });
