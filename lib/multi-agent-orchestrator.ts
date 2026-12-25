@@ -1,3 +1,4 @@
+import { executeGoalPlan, type GoalCapability, type GoalPlan, type GoalStepResult } from "./autonomous-goal-engine.ts";
 import {
   dispatchReadOnlyCapability,
   type CapabilityExecutionContext,
@@ -99,50 +100,67 @@ export async function executeMultiAgentPlan<T>(
     throw new Error("Invalid multi-agent plan.");
   }
 
-  const results: MultiAgentStepResult[] = [];
-  for (let index = 0; index < plan.steps.length; index += 1) {
-    const step = plan.steps[index];
-    const expected = Object.values(STEP_DEFINITIONS).find(item =>
-      item.capability === step.capability && item.agent === step.agent
-    );
-    const validInput = step.capability === "calendar.read"
-      ? step.input.windowDays === 7 || step.input.windowDays === 1
-      : step.capability === "todoist.read"
-        ? step.input.limit === 30 && (Object.keys(step.input).length === 1 ||
-          (Object.keys(step.input).length === 2 && typeof step.input.dueDate === "string" &&
-           /^\d{4}-\d{2}-\d{2}$/.test(step.input.dueDate)))
-        : JSON.stringify(step.input) === JSON.stringify(expected?.input);
-    if (!expected || step.id !== "step-" + (index + 1) || !validInput) {
-      throw new Error("Step is not in the server allow-list.");
-    }
-    try {
-      const result = await dispatchReadOnlyCapability<T>(
-        step.capability, step.input, handlers, context, { timeoutMs: 20_000 },
+  const goalPlan: GoalPlan = {
+    version: 1,
+    goal: "Executar a consulta conjunta read-only pedida pelo proprietário.",
+    steps: plan.steps.map((step, index) => ({
+      id: step.id,
+      capability: step.capability,
+      input: step.input,
+      dependsOn: index === 0 ? [] : [plan.steps[index - 1].id],
+    })),
+  };
+  const registry: GoalCapability[] = plan.steps.map(step => ({
+    id: step.capability,
+    agent: step.agent,
+    access: "read",
+    idempotent: true,
+    maxAttempts: 1,
+  })).filter((item, index, all) => all.findIndex(candidate => candidate.id === item.id) === index);
+  const outputs = new Map<string, unknown>();
+  const execution = await executeGoalPlan(goalPlan, registry, {
+    execute: async (capability, input, stepContext) => {
+      const step = plan.steps.find(item => item.id === stepContext.stepId);
+      if (!step || step.capability !== capability.id) throw new Error("Goal engine capability mismatch.");
+      const output = await dispatchReadOnlyCapability<T>(
+        step.capability, input, handlers, context, { timeoutMs: 20_000 },
       );
-      const event: MultiAgentStepResult = {
-        stepId: step.id, capability: step.capability, agent: step.agent,
-        status: "completed", result,
-      };
-      results.push(event);
-      await onStep?.(event);
-    } catch (error) {
-      const event: MultiAgentStepResult = {
-        stepId: step.id, capability: step.capability, agent: step.agent,
-        status: "failed",
-        error: error instanceof Error ? error.message : "Execution failed.",
-      };
-      results.push(event);
-      await onStep?.(event);
-      for (const remaining of plan.steps.slice(index + 1)) {
-        const skipped: MultiAgentStepResult = {
-          stepId: remaining.id, capability: remaining.capability,
-          agent: remaining.agent, status: "skipped",
-        };
-        results.push(skipped);
-        await onStep?.(skipped);
+      outputs.set(step.id, output);
+      return output;
+    },
+    verify: async (_capability, _input, output) => ({
+      ok: output !== undefined && output !== null,
+      evidence: "O handler autorizado devolveu um resultado; a etapa foi concluída.",
+      reason: "O handler não devolveu um resultado verificável.",
+    }),
+    onEvent: async event => {
+      if (!onStep) return;
+      if (event.type === "step.verified") {
+        const step = plan.steps.find(item => item.id === event.stepId);
+        if (step) await onStep({
+          stepId: step.id, capability: step.capability, agent: step.agent,
+          status: "completed", result: outputs.get(step.id),
+        });
+      } else if (event.type === "step.failed") {
+        const step = plan.steps.find(item => item.id === event.stepId);
+        if (step) await onStep({
+          stepId: step.id, capability: step.capability, agent: step.agent,
+          status: "failed", error: event.reason,
+        });
       }
-      return { status: results.some(item => item.status === "completed") ? "partial" : "failed", policy: "read_only", results };
-    }
-  }
-  return { status: "completed", policy: "read_only", results };
+    },
+  });
+  const results: MultiAgentStepResult[] = execution.results.map((item: GoalStepResult) => ({
+    stepId: item.stepId,
+    capability: item.capability as CapabilityId,
+    agent: item.agent,
+    status: item.status === "needs_approval" ? "failed" : item.status,
+    ...(item.output !== undefined ? { result: item.output } : {}),
+    ...(item.error ? { error: item.error } : {}),
+  }));
+  const status: MultiAgentExecution["status"] =
+    execution.status === "needs_approval" ? "failed" :
+    execution.status === "partial" ? "partial" :
+    execution.status;
+  return { status, policy: "read_only", results };
 }
