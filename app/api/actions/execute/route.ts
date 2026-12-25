@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
@@ -16,17 +16,42 @@ export async function POST(request: NextRequest) {
 
   const google = await getGoogleSessionOrPersistent(request);
   if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
-  const session = await getTodoistSessionOrPersistent(request);
-  if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) {
-    return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
-  }
 
   try {
     const body = await readBoundedJson(request, 8_192) as Record<string, unknown>;
-    if (!["todoist.create", "todoist.complete"].includes(String(body.action)) || !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
-      return NextResponse.json({ error: "Ação confirmada desconhecida ou inválida." }, { status: 400 });
+    if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+      return NextResponse.json({ error: "Dados da ação confirmada inválidos." }, { status: 400 });
     }
     const input = body.payload as Record<string, unknown>;
+    if (body.action === "calendar.create") {
+      const summary = typeof input.summary === "string" ? input.summary.trim().slice(0, 200) : "";
+      const start = typeof input.start === "string" ? input.start : "";
+      const end = typeof input.end === "string" ? input.end : "";
+      if (Object.keys(input).some(key => !["summary", "start", "end"].includes(key)) ||
+          !summary || !start || !end || !Number.isFinite(Date.parse(start)) ||
+          !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) {
+        return NextResponse.json({ error: "Os dados do evento são inválidos." }, { status: 400 });
+      }
+      const payload = { summary, start, end };
+      let confirmed = false;
+      try { confirmed = await consumeActionConfirmation(body.confirmationToken, "calendar.create", payload, google.sub); }
+      catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. O evento não foi criado." }, { status: 503 }); }
+      if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
+      const { data, session: valid } = await googleCalendarRequest(google, "/calendars/primary/events", {
+        method: "POST",
+        body: JSON.stringify({ summary, start: { dateTime: start }, end: { dateTime: end } }),
+      });
+      const response = NextResponse.json({ ok: true, event: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+      if (valid !== google) setSessionCookie(response, valid);
+      return response;
+    }
+    if (!["todoist.create", "todoist.complete"].includes(String(body.action))) {
+      return NextResponse.json({ error: "Ação confirmada desconhecida ou inválida." }, { status: 400 });
+    }
+    const session = await getTodoistSessionOrPersistent(request);
+    if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) {
+      return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
+    }
     if (body.action === "todoist.complete") {
       const taskId = typeof input.taskId === "string" ? input.taskId.trim().slice(0, 128) : "";
       const content = typeof input.content === "string" ? input.content.trim().slice(0, 500) : "";
