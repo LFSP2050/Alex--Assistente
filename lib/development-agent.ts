@@ -114,7 +114,7 @@ export async function runDevelopmentAgent(args: {
         !["running", "completed", "failed", "needs_approval"].includes(state.status) || !Array.isArray(state.messages)) {
       throw new Error("Development task cannot be resumed in its current state.");
     }
-    if (state.status === "needs_approval") {
+    if (state.status === "needs_approval" || state.pendingApproval) {
       const pending = state.pendingApproval;
       const approved = args.approvedToolCall;
       const tool = pending ? byName.get(pending.tool) : undefined;
@@ -125,7 +125,7 @@ export async function runDevelopmentAgent(args: {
           JSON.stringify(pendingValidation.value) !== JSON.stringify(pending.input)) {
         throw new Error("Protected tool approval is missing or does not match the pending operation.");
       }
-      state = { ...state, status: "running", pendingApproval: undefined, result: undefined };
+      state = { ...state, status: "running", result: undefined };
       if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
       }
@@ -134,7 +134,7 @@ export async function runDevelopmentAgent(args: {
       const output = args.durableStep
         ? await args.durableStep.do("development-approved-tool-" + pending.callId, invokeApprovedTool)
         : await invokeApprovedTool();
-      state = { ...state, approvedCallId: undefined, messages: [...state.messages, { role: "tool", toolCallId: pending.callId, name: pending.tool, content: safeJson(output) }] };
+      state = { ...state, pendingApproval: undefined, approvedCallId: undefined, messages: [...state.messages, { role: "tool", toolCallId: pending.callId, name: pending.tool, content: safeJson(output) }] };
       state.updatedAt = new Date().toISOString();
       if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
