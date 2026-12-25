@@ -1,11 +1,12 @@
 export type DevelopmentAgentResponse = {
   taskId?: string;
-  status?: "running" | "completed" | "needs_approval" | "failed";
+  status?: "accepted" | "starting" | "running" | "completed" | "needs_approval" | "failed";
   step?: number;
   result?: string | null;
   error?: string;
   branch?: string;
-  capabilities?: string[];
+  durable?: boolean;
+  reconciliationRequired?: boolean;
   messages?: Array<{ role: string; content: string; toolCalls?: Array<{ name: string; input: unknown }> }>;
 };
 
@@ -39,7 +40,7 @@ export async function readDevelopmentAgentResponse(response: Response): Promise<
   }
 
   const data = payload as DevelopmentAgentResponse;
-  if (!response.ok) {
+  if (!response.ok && !(data.status === "starting" && data.reconciliationRequired === true && typeof data.taskId === "string")) {
     throw new Error(data.error || `O pedido ao agente falhou (HTTP ${response.status}).`);
   }
 
