@@ -87,7 +87,7 @@ export function parseMetricoolPostDraft(value: string, now = Date.now()): Metric
   let dateTime = "";
   let providers: string[] = [];
   let media: string[] = [];
-  let brandId = "8979655";
+  let brandId = "";
   let youtubeTitle = "";
   let youtubeType: "video" | "short" = "video";
   let youtubeMadeForKids: boolean | undefined;
