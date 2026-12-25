@@ -30,3 +30,44 @@ test("bounds restored history and validates message roles", () => {
   assert.equal(restored[0].content, "Mensagem 20");
   assert.equal(restored.every(item => item.role === "user"), true);
 });
+
+test("restores only the safe identifiers needed for an explicit protected-operation approval", () => {
+  const serialized = serializeJarvisChatHistory([{
+    role: "assistant",
+    content: "A tarefa aguarda a tua aprovação.",
+    pendingDevApproval: {
+      taskId: "approval_task_123456",
+      callId: "call_1",
+      tool: "repo.write",
+      status: "pending",
+      input: { path: "secret.txt", content: "must not persist" },
+      token: "must-not-persist"
+    }
+  }]);
+  assert.equal(serialized.includes("must-not-persist"), false);
+  assert.equal(serialized.includes("secret.txt"), false);
+  const restored = restoreJarvisChatHistory(serialized);
+  assert.deepEqual(restored[0].pendingDevApproval, {
+    taskId: "approval_task_123456",
+    callId: "call_1",
+    tool: "repo.write",
+    status: "pending"
+  });
+});
+
+test("rejects malformed protected-operation approval identifiers", () => {
+  const restored = restoreJarvisChatHistory(JSON.stringify({
+    version: 1,
+    messages: [{
+      role: "assistant",
+      content: "Approval",
+      pendingDevApproval: {
+        taskId: "bad",
+        callId: "call_1",
+        tool: "repo.write",
+        status: "pending"
+      }
+    }]
+  }));
+  assert.equal(restored[0].pendingDevApproval, undefined);
+});
