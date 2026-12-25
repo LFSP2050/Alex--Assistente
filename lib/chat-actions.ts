@@ -107,7 +107,7 @@ export function parseMetricoolPostDraft(value: string, now = Date.now()): Metric
   const brandId = fields.get("marca") || "";
   const youtubeTitle = fields.get("titulo youtube") || "";
   const youtubeType = fields.get("tipo youtube") || "video";
-  const audience = fields.get("publico infantil");
+  const audience = (fields.get("publico infantil") || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
   const youtubeMadeForKids = audience === "sim" || audience === "yes" || audience === "true"
     ? true
     : audience === "nao" || audience === "no" || audience === "false"
