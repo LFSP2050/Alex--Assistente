@@ -29,11 +29,6 @@ export function restoreJarvisChatHistory(raw: string | null): JarvisChatMessage[
         let content = String(item.content).slice(0, MAX_CONTENT_CHARS);
         const pendingCalendar = isRecord(item.pendingCalendar) && item.pendingCalendar.status === "pending";
         const pendingTodoist = isRecord(item.pendingTodoist) && item.pendingTodoist.status === "pending";
-        const pendingDevApproval = isRecord(item.pendingDevApproval) &&
-          item.pendingDevApproval.status === "pending" &&
-          typeof item.pendingDevApproval.taskId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(item.pendingDevApproval.taskId) &&
-          typeof item.pendingDevApproval.callId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(item.pendingDevApproval.callId) &&
-          typeof item.pendingDevApproval.tool === "string" && /^[a-zA-Z0-9_.-]{1,100}$/.test(item.pendingDevApproval.tool);
         if (pendingCalendar || pendingTodoist) {
           content += "\n\nA confirmação expirou ao atualizar a página. Se ainda pretendes executar esta ação, pede ao ALEX para a preparar novamente.";
         }
@@ -41,14 +36,6 @@ export function restoreJarvisChatHistory(raw: string | null): JarvisChatMessage[
           role: item.role as "user" | "assistant",
           content,
           ...(typeof item.agent === "string" ? { agent: item.agent.slice(0, 100) } : {}),
-          ...(pendingDevApproval ? {
-            pendingDevApproval: {
-              taskId: item.pendingDevApproval.taskId as string,
-              callId: item.pendingDevApproval.callId as string,
-              tool: item.pendingDevApproval.tool as string,
-              status: "pending" as const,
-            }
-          } : {}),
         };
       });
   } catch {
@@ -67,18 +54,6 @@ export function serializeJarvisChatHistory(messages: Array<Record<string, unknow
       ...(typeof item.agent === "string" ? { agent: item.agent.slice(0, 100) } : {}),
       ...(isRecord(item.pendingCalendar) && item.pendingCalendar.status === "pending" ? { pendingCalendar: { status: "pending" } } : {}),
       ...(isRecord(item.pendingTodoist) && item.pendingTodoist.status === "pending" ? { pendingTodoist: { status: "pending" } } : {}),
-      ...(isRecord(item.pendingDevApproval) &&
-        item.pendingDevApproval.status === "pending" &&
-        typeof item.pendingDevApproval.taskId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(item.pendingDevApproval.taskId) &&
-        typeof item.pendingDevApproval.callId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(item.pendingDevApproval.callId) &&
-        typeof item.pendingDevApproval.tool === "string" && /^[a-zA-Z0-9_.-]{1,100}$/.test(item.pendingDevApproval.tool)
-        ? { pendingDevApproval: {
-            taskId: item.pendingDevApproval.taskId,
-            callId: item.pendingDevApproval.callId,
-            tool: item.pendingDevApproval.tool,
-            status: "pending"
-          } }
-        : {}),
     }));
   return JSON.stringify({ version: STORAGE_VERSION, messages: safeMessages });
 }
