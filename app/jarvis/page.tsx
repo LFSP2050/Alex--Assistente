@@ -17,6 +17,7 @@ export default function JarvisPage() {
   const [devTaskId,setDevTaskId]=useState("");
   const [devStatus,setDevStatus]=useState("");
   const lastDevUpdate = useRef("");
+  const restoredDevTask = useRef(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -32,6 +33,7 @@ export default function JarvisPage() {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("taskId") || localStorage.getItem("alex-development-task-id") || "";
     if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      restoredDevTask.current = true;
       setDevTaskId(id);
     }
   }, []);
@@ -52,12 +54,16 @@ export default function JarvisPage() {
         if (signature !== lastDevUpdate.current) {
           lastDevUpdate.current = signature;
           if (status === "completed" || status === "failed" || status === "needs_approval") {
+            if (!restoredDevTask.current) {
             const summary = status === "completed"
               ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
               : status === "needs_approval"
                 ? "A tarefa está à espera de aprovação.\n" + (data.pendingApproval?.reason || "")
                 : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
             setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
+            }
+            window.localStorage.removeItem("alex-development-task-id");
+            setDevTaskId("");
           }
         }
         if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
@@ -258,6 +264,7 @@ export default function JarvisPage() {
         const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt}),cache:"no-store"});
         const data:DevResult=await response.json();
         if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
+        restoredDevTask.current = false;
         setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
         localStorage.setItem("alex-development-task-id",data.taskId);
         if(response.ok){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa."}]);}
