@@ -67,6 +67,7 @@ test("rejects ambiguous, expired, duplicated or unsafe Metricool commands", () =
   assert.equal(parseMetricoolPostDraft(valid + "; redes: instagram", Date.parse("2029-12-01T00:00:00Z")), null);
   assert.equal(parseMetricoolPostDraft(valid.replace("facebook", "unknown"), Date.parse("2029-12-01T00:00:00Z")), null);
   assert.equal(parseMetricoolPostDraft(valid.replace("marca: 8979655", "marca: 8979655; media: http://127.0.0.1/post.jpg"), Date.parse("2029-12-01T00:00:00Z")), null);
+  assert.equal(parseMetricoolPostDraft(valid.replace("; marca: 8979655", ""), Date.parse("2029-12-01T00:00:00Z")), null);
   assert.equal(parseMetricoolPostDraft(valid.replace("redes: facebook", "redes: instagram"), Date.parse("2029-12-01T00:00:00Z")), null);
 });
 
