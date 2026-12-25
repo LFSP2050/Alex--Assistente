@@ -126,11 +126,14 @@ test("parses only explicit Todoist task completion commands", () => {
   ]) assert.equal(parseTodoistCompleteCommand(message), null, message);
 });
 
-test("JARVIS routes all requests through the protected orchestrator and never writes directly", async () => {
+test("JARVIS prepares Todoist writes in chat and only executes after explicit confirmation", async () => {
   const fs = await import("node:fs/promises");
   const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
   assert.match(page, /fetch\("\/api\/orchestrate"/);
-  assert.doesNotMatch(page, /fetch\("\/api\/(?:todoist\/tasks|calendar)(?:\/|"|\?)/);
+  assert.match(page, /fetch\("\/api\/actions\/prepare"/);
+  assert.match(page, /pending\.status !== "pending"/);
+  assert.match(page, /fetch\("\/api\/todoist\/tasks"/);
+  assert.match(page, /Confirmar criação no Todoist/);
 });
 
 test("Todoist completion requests stay on the read-only conversation path", () => {
