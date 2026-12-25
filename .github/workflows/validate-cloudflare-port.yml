@@ -260,7 +260,14 @@ jobs:
           for (const [, , path, options] of protectedFetches) {
             if (/^\/api\/(?:todoist\/tasks|calendar)(?:\/|$)/.test(path) &&
                 /method\s*:\s*(["'`])(?:POST|PUT|PATCH|DELETE)\1/i.test(options)) {
-              throw new Error("The JARVIS chat UI must route protected writes through the confirmation gateway.");
+              const calendarWrite = /^\/api\/calendar(?:\/|$)/.test(path);
+              const hasOneUseConfirmation = calendarWrite && /confirmationToken/.test(options) &&
+                page.includes('fetch("/api/actions/prepare"') &&
+                page.includes("pendingCalendar") &&
+                page.includes("confirmCalendarEvent");
+              if (!hasOneUseConfirmation) {
+                throw new Error("The JARVIS chat UI must route protected writes through the confirmation gateway.");
+              }
             }
           }
           const base = process.env.ALEX_APP_URL;
