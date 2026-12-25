@@ -1,4 +1,4 @@
-import { executeGoalPlan, type GoalCapability, type GoalPlan, type GoalStepResult } from "./autonomous-goal-engine.ts";
+import { executeGoalPlan, type GoalCapability, type GoalEngineEvent, type GoalPlan, type GoalStepResult } from "./autonomous-goal-engine.ts";
 import {
   dispatchReadOnlyCapability,
   type CapabilityExecutionContext,
@@ -93,6 +93,7 @@ export async function executeMultiAgentPlan<T>(
   handlers: CapabilityHandlers<T>,
   context: CapabilityExecutionContext,
   onStep?: (event: MultiAgentStepResult) => Promise<void> | void,
+  onGoalEvent?: (event: GoalEngineEvent) => Promise<void> | void,
 ): Promise<MultiAgentExecution> {
   if (!plan || plan.version !== 1 || plan.policy !== "read_only" ||
       plan.strategy !== "sequential" || !Array.isArray(plan.steps) ||
@@ -155,6 +156,7 @@ export async function executeMultiAgentPlan<T>(
       reason: "O handler não devolveu um resultado verificável.",
     }),
     onEvent: async event => {
+      await onGoalEvent?.(event);
       if (!onStep) return;
       if (event.type === "step.verified") {
         const step = plan.steps.find(item => item.id === event.stepId);

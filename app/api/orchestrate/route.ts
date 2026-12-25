@@ -8,6 +8,7 @@ import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { searchPublicWeb } from "@/lib/free-web-search";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
 import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
+import type { GoalEngineEvent } from "@/lib/autonomous-goal-engine.ts";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
@@ -92,6 +93,48 @@ async function dispatchWithAudit<T>(
   });
 }
 
+async function persistGoalEngineEvent(ownerId: string, runId: string, event: GoalEngineEvent): Promise<void> {
+  const store = getD1PrivateStore();
+  const secret = process.env.AUTH_SECRET;
+  if (!store || !secret || new TextEncoder().encode(secret).byteLength < 32) {
+    throw new Error("A persistência cifrada de eventos do motor não está disponível; a execução foi interrompida.");
+  }
+
+  const encoder = new TextEncoder();
+  const ownerBytes = await crypto.subtle.digest("SHA-256", encoder.encode(ownerId.trim().toLowerCase()));
+  const ownerHash = [...new Uint8Array(ownerBytes)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: encoder.encode("ALEX:goal-engine-events:v1"), info: encoder.encode(ownerHash) },
+    material, { name: "AES-GCM", length: 256 }, false, ["encrypt"],
+  );
+  const safeEvent = {
+    type: event.type,
+    stepId: event.stepId,
+    ...("attempt" in event ? { attempt: event.attempt } : {}),
+    ...("reason" in event ? { reason: event.reason.slice(0, 300) } : {}),
+    ...("evidence" in event ? { evidence: event.evidence.slice(0, 300) } : {}),
+    ...("capability" in event ? { capability: event.capability } : {}),
+  };
+  const plaintext = encoder.encode(JSON.stringify({
+    schemaVersion: 1, ownerHash, runId, occurredAt: new Date().toISOString(), event: safeEvent,
+  }));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = encoder.encode("ALEX:goal-engine-event:v1:" + ownerHash + ":" + runId);
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData, tagLength: 128 }, key, plaintext,
+  );
+  const base64 = (bytes: Uint8Array) => {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  };
+  const recordKey = "alex:goal-engine-events:" + ownerHash + ":" + runId + ":" +
+    String(Date.now()).padStart(13, "0") + ":" + crypto.randomUUID();
+  const saved = await store.createOnly(recordKey, "v1." + base64(iv) + "." + base64(new Uint8Array(encrypted)));
+  if (!saved) throw new Error("Não foi possível confirmar a gravação do checkpoint do motor.");
+}
+
 function agentReply(intent: OrchestratorIntent) {
   const agents = ALEX_AGENTS.map(({ name, implementation, connection, permissions }) =>
     name + ": implementação " + implementation + " · ligação prevista: " + connection + " · conectividade: não verificada · permissões: " + permissions
@@ -169,6 +212,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       if (multiPlan.steps.some(step => step.capability === "todoist.read") && !todoistSessionForOwner) {
         return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX para incluir as tarefas." }, { status: 401 });
       }
+      if (!runOwner) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX para guardar a execução com segurança." }, { status: 401 });
+      const goalRunId = crypto.randomUUID();
       const result = await dispatchWithAudit(
         runOwner,
         "multi-agent.read",
@@ -248,7 +293,7 @@ export async function POST(request: NextRequest): Promise<Response> {
             if (!owner) throw new Error("Liga primeiro a conta Google proprietária.");
             return { memories: await listLearningMemories(owner, 50) };
           },
-        }, { ownerId: runOwner, requestId: request.headers.get("x-request-id") }),
+        }, { ownerId: runOwner, requestId: request.headers.get("x-request-id") }, undefined, event => persistGoalEngineEvent(runOwner, goalRunId, event)),
       );
       if (result instanceof NextResponse) return result;
       const reply = formatMultiAgentReply(result);
@@ -258,6 +303,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         intent: "multi_agent",
         policy: "read_only",
         execution: result,
+        goalRunId,
       }, { headers: { "Cache-Control": "no-store" } });
     }
 

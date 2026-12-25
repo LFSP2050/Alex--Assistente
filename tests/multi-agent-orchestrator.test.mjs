@@ -69,6 +69,22 @@ test("executes steps sequentially and emits evidence events", async () => {
   assert.equal(events.length, 2);
 });
 
+test("forwards every autonomous goal-engine event to the durable event sink", async () => {
+  const plan = createMultiAgentPlan("Compara a agenda e as tarefas");
+  assert.ok(plan);
+  const persisted = [];
+  const result = await executeMultiAgentPlan(plan, {
+    "calendar.read": async () => ({ count: 1 }),
+    "todoist.read": async () => ({ count: 2 }),
+  }, { ownerId: "owner", requestId: "test" }, undefined, event => persisted.push(event));
+  assert.equal(result.status, "completed");
+  assert.deepEqual(persisted.map(event => event.type), [
+    "step.started", "step.verified", "step.started", "step.verified",
+  ]);
+  assert.equal(persisted[1].stepId, "step-1");
+  assert.equal(persisted[3].stepId, "step-2");
+});
+
 test("stops after a failure, records it and marks later steps skipped", async () => {
   const plan = createMultiAgentPlan("Compara a agenda e as tarefas");
   assert.ok(plan);
