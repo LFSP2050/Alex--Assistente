@@ -401,3 +401,7 @@
  .mode-choice{flex:1}
 }
 
+
+.jarvis-action-confirm{display:inline-flex;align-items:center;justify-content:center;min-height:42px;margin:10px 0 4px;padding:10px 16px;border:1px solid rgba(106,226,194,.65);border-radius:10px;background:rgba(23,105,83,.28);color:#d8fff2;font:600 13px Manrope,system-ui,sans-serif;cursor:pointer}
+.jarvis-action-confirm:disabled{opacity:.55;cursor:not-allowed}
+.jarvis-action-done{display:block;margin-top:8px;color:#8ce2bf;font-size:10px;letter-spacing:.12em}
