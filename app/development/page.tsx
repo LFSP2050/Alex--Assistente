@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { readDevelopmentAgentResponse, type DevelopmentAgentResponse } from "@/lib/development-agent-response";
 
+const POLL_INTERVAL_MS = 2500;
+
 export default function DevelopmentAgentPage() {
   const [prompt, setPrompt] = useState("");
   const [taskId, setTaskId] = useState("");
@@ -18,41 +20,87 @@ export default function DevelopmentAgentPage() {
     if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
       setTaskId(id);
       localStorage.setItem("alex-development-task-id", id);
-      void fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
-        .then(async response => {
-          const data = await readDevelopmentAgentResponse(response);
+      void (async () => {
+        try {
+          let data: DevelopmentAgentResponse;
+          try {
+            data = await readDevelopmentAgentResponse(
+              await fetch(`/api/development-agent/workflow?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
+            );
+          } catch {
+            // Recover tasks created by the previous synchronous endpoint.
+            data = await readDevelopmentAgentResponse(
+              await fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
+            );
+          }
           setResult(data);
           const recoveredPrompt = data.messages?.find(message => message.role === "user")?.content || savedPrompt || "";
           if (recoveredPrompt) {
             setPrompt(recoveredPrompt);
             localStorage.setItem("alex-development-task-prompt", recoveredPrompt);
           }
-        })
-        .catch(error => setResult({ taskId: id, status: "failed", error: error instanceof Error ? error.message : "Não foi possível recuperar a tarefa." }));
+        } catch (error) {
+          setResult({ taskId: id, status: "failed", error: error instanceof Error ? error.message : "Não foi possível recuperar a tarefa." });
+        }
+      })();
     }
     if (savedPrompt) setPrompt(savedPrompt);
   }, []);
 
+  useEffect(() => {
+    if (!taskId || result?.status !== "running" || result.durable !== true) return;
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/development-agent/workflow?taskId=${encodeURIComponent(taskId)}`, {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-store" }
+        });
+        const data = await readDevelopmentAgentResponse(response);
+        if (!cancelled) setResult({ ...data, durable: true });
+      } catch (error) {
+        if (!cancelled) {
+          setResult(previous => previous ? {
+            ...previous,
+            error: error instanceof Error ? error.message : "Falha temporária ao consultar o estado."
+          } : previous);
+        }
+      } finally {
+        if (!cancelled) timeout = setTimeout(poll, POLL_INTERVAL_MS);
+      }
+    };
+    timeout = setTimeout(poll, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [taskId, result?.status, result?.durable]);
+
   async function run(newTask: boolean) {
     const clean = prompt.trim();
     if (!clean || busy) return;
-    const id = newTask || !taskId ? crypto.randomUUID().replace(/-/g, "") : taskId;
     setBusy(true);
     setResult(null);
-    setTaskId(id);
-    localStorage.setItem("alex-development-task-id", id);
+    if (newTask) {
+      setTaskId("");
+      localStorage.removeItem("alex-development-task-id");
+    }
     localStorage.setItem("alex-development-task-prompt", clean);
     try {
-      const response = await fetch("/api/development-agent", {
+      const response = await fetch("/api/development-agent/workflow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: id, prompt: clean, resume: !newTask }),
+        body: JSON.stringify({ prompt: clean }),
         cache: "no-store"
       });
       const data = await readDevelopmentAgentResponse(response);
-      setResult(data);
+      if (!data.taskId) throw new Error("O servidor aceitou o pedido sem devolver o identificador da tarefa.");
+      setTaskId(data.taskId);
+      localStorage.setItem("alex-development-task-id", data.taskId);
+      setResult({ ...data, status: data.status === "accepted" || data.status === "starting" ? "running" : data.status, durable: data.durable === true });
     } catch (error) {
-      setResult({ taskId: id, status: "failed", error: error instanceof Error ? error.message : "Erro de ligação." });
+      setResult({ status: "failed", error: error instanceof Error ? error.message : "Erro de ligação." });
     } finally {
       setBusy(false);
     }
@@ -65,29 +113,29 @@ export default function DevelopmentAgentPage() {
         <p style={{ fontSize: 12, letterSpacing: 2, opacity: 0.65 }}>ALEX · LABORATÓRIO</p>
         <h1 style={{ fontSize: "clamp(26px, 7vw, 30px)", lineHeight: 1.2, overflowWrap: "break-word", fontWeight: 650, margin: "8px 0" }}>Agente de desenvolvimento</h1>
         <p style={{ opacity: 0.75, lineHeight: 1.6, maxWidth: 720, margin: 0 }}>
-          O ALEX pode analisar o código, consultar ficheiros e propor alterações numa branch isolada através de uma Pull Request Draft.
-          Não faz merge, não publica deployments e ainda não executa testes num runner isolado.
+          As novas tarefas são executadas por Cloudflare Workflow, com checkpoints independentes e estado cifrado em D1.
+          Podes fechar o Safari e consultar o progresso quando regressares. As alterações propostas ficam numa branch isolada e numa Pull Request Draft; não há merge nem publicação automática.
         </p>
       </header>
 
       <section style={{ border: "1px solid #444", borderRadius: 16, padding: 18, background: "rgba(127,127,127,0.06)" }}>
-        <label htmlFor="development-prompt" style={{ display: "block", fontWeight: 600, marginBottom: 10 }}>O que queres que o ALEX analise?</label>
+        <label htmlFor="development-prompt" style={{ display: "block", fontWeight: 600, marginBottom: 10 }}>O que queres que o ALEX analise ou desenvolva?</label>
         <textarea
           id="development-prompt"
           value={prompt}
           onChange={event => setPrompt(event.target.value)}
           maxLength={8000}
           rows={6}
-          placeholder="Ex.: Analisa a arquitetura atual do orquestrador e identifica o próximo passo seguro para permitir alterações de código em branches isoladas."
+          placeholder="Ex.: Analisa a arquitetura atual do orquestrador e implementa o próximo passo seguro para a execução autónoma."
           style={{ width: "100%", resize: "vertical", borderRadius: 10, padding: 12, color: "inherit", background: "rgba(0,0,0,0.2)", border: "1px solid #666", font: "inherit", lineHeight: 1.5 }}
         />
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
           <button type="button" disabled={busy || !prompt.trim()} onClick={() => run(true)} style={{ border: 0, borderRadius: 10, padding: "11px 16px", fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy || !prompt.trim() ? 0.5 : 1 }}>
-            {busy ? "A analisar…" : "Iniciar análise"}
+            {busy ? "A iniciar…" : "Iniciar tarefa durável"}
           </button>
-          {taskId && (!result || result.status === "running" || result.status === "failed") && (
+          {taskId && result?.status === "failed" && (
             <button type="button" disabled={busy} onClick={() => run(false)} style={{ border: "1px solid #777", borderRadius: 10, padding: "11px 16px", background: "transparent", color: "inherit" }}>
-              Retomar / tentar novamente
+              Criar nova tentativa
             </button>
           )}
           {taskId && result && result.status !== "running" && (
@@ -102,9 +150,11 @@ export default function DevelopmentAgentPage() {
         <section aria-live="polite" style={{ marginTop: 20, border: "1px solid #555", borderRadius: 16, padding: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <strong>Estado: {result.status || "erro"}</strong>
-            <span style={{ opacity: 0.7, fontSize: 13 }}>Passo {result.step ?? 0} · {result.branch || "branch não confirmada"}</span>
+            <span style={{ opacity: 0.7, fontSize: 13 }}>Passo {result.step ?? 0} · {result.branch || "Workflow Cloudflare"}</span>
           </div>
           {result.error && <p role="alert" style={{ color: "#ff9b9b", whiteSpace: "pre-wrap" }}>{result.error}</p>}
+          {result.status === "running" && result.durable && <p style={{ opacity: 0.75 }}>Execução no servidor ativa. O estado é atualizado automaticamente.</p>}
+          {result.status === "needs_approval" && <p style={{ opacity: 0.75 }}>Esta etapa exige aprovação explícita do proprietário. O ALEX não executará a ferramenta protegida sem essa aprovação.</p>}
           {result.result && <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65 }}>{result.result}</p>}
           {result.messages?.length ? (
             <div style={{ marginTop: 16 }}>
@@ -122,7 +172,7 @@ export default function DevelopmentAgentPage() {
         </section>
       )}
       <p style={{ marginTop: 22, fontSize: 12, opacity: 0.6, lineHeight: 1.6 }}>
-        Acesso reservado à sessão Google do proprietário. O agente não pode alterar branches, segredos, permissões ou produção.
+        Acesso reservado à sessão Google do proprietário. O agente só pode consultar o repositório e propor alterações isoladas. Não pode fazer merge, publicar deployments, alterar segredos ou permissões.
       </p>
     </main>
   );
