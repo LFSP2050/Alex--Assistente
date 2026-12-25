@@ -116,12 +116,12 @@ test("confirmation preparation and mutation routes fail closed when confirmation
   }
 });
 
-test("JARVIS single chat prepares and confirms Calendar writes through the central gateway", async () => {
+test("JARVIS single chat prepares and confirms Calendar writes through the one-use token", async () => {
   const page = await read("../app/jarvis/page.tsx");
-  assert.match(page, /parseCalendarEventCommand\(text\)/);
-  assert.match(page, /action: "calendar\.create", payload: calendarEventDraft/);
+  assert.match(page, /parseCalendarCreateDraft\(text\)/);
+  assert.match(page, /action: "calendar\.create", payload: calendarDraft/);
   assert.match(page, /pendingCalendar: \{ token: String\(data\.confirmationToken\)/);
-  assert.match(page, /fetch\("\/api\/actions\/execute"/);
-  assert.match(page, /action: "calendar\.create", payload: pending\.payload, confirmationToken: pending\.token/);
+  assert.match(page, /fetch\("\/api\/calendar"/);
+  assert.match(page, /confirmationToken: pending\.token/);
   assert.match(page, /confirmCalendarEvent\(index\)/);
 });

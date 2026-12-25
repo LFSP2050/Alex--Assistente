@@ -28,16 +28,18 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   }
   if (action === "calendar.update") {
     const eventId = text(input.eventId, 512);
+    const calendarId = text(input.calendarId, 512) || "primary";
     const summary = text(input.summary, 200);
     const start = input.start === undefined ? "" : date(input.start);
     const end = input.end === undefined ? "" : date(input.end);
     if (!eventId || (input.start !== undefined && !start) || (input.end !== undefined && !end) ||
       (!summary && !start && !end) || (start && end && Date.parse(end) <= Date.parse(start))) return null;
-    return { eventId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) };
+    return { eventId, calendarId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) };
   }
   if (action === "calendar.delete") {
     const eventId = text(input.eventId, 512);
-    return eventId ? { eventId } : null;
+    const calendarId = text(input.calendarId, 512) || "primary";
+    return eventId ? { eventId, calendarId } : null;
   }
   if (action === "task.create") {
     const title = text(input.title, 200);
