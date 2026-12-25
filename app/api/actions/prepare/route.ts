@@ -56,7 +56,7 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     const postText = text(input.text, 5_000);
     const dateTime = typeof input.dateTime === "string" && Number.isFinite(parseMetricoolLocalDateTime(input.dateTime)) ? input.dateTime : "";
     const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "threads", "bluesky"]);
-    const brandId = typeof input.brandId === "string" && /^\d+$/.test(input.brandId) ? input.brandId : "8979655";
+    const brandId = typeof input.brandId === "string" && /^\d+$/.test(input.brandId) ? input.brandId : "";
     const providers = Array.isArray(input.providers) ? input.providers : [];
     const media = Array.isArray(input.media) ? input.media : [];
     const youtubeTitle = text(input.youtubeTitle, 100);
