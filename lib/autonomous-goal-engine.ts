@@ -86,7 +86,7 @@ export function validateGoalPlan(
     if (!step || !/^[a-z][a-z0-9_-]{0,47}$/.test(step.id) || byId.has(step.id) ||
         !registry.has(step.capability) || !isRecord(step.input) ||
         Object.keys(step.input).length > MAX_INPUT_KEYS ||
-        !Array.isArray(step.dependsOn) || step.dependsOn.some(id => typeof id !== "string")) {
+        !Array.isArray(step.dependsOn) || step.dependsOn.some((id: unknown) => typeof id !== "string")) {
       return { ok: false, error: "Invalid or unregistered goal step." };
     }
     byId.set(step.id, step);
