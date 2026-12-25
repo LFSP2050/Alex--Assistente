@@ -99,6 +99,27 @@ export async function executeMultiAgentPlan<T>(
       plan.steps.length < 2 || plan.steps.length > 4) {
     throw new Error("Invalid multi-agent plan.");
   }
+  // Validate every planner output against the server-owned allow-list before
+  // constructing the central goal plan. Never derive trusted capabilities
+  // from caller-controlled step values.
+  for (let index = 0; index < plan.steps.length; index += 1) {
+    const step = plan.steps[index];
+    const expected = Object.values(STEP_DEFINITIONS).find(item =>
+      item.capability === step.capability && item.agent === step.agent
+    );
+    const validInput = step.capability === "calendar.read"
+      ? step.input?.windowDays === 7 || step.input?.windowDays === 1
+      : step.capability === "todoist.read"
+        ? step.input?.limit === 30 && (Object.keys(step.input).length === 1 ||
+          (Object.keys(step.input).length === 2 && typeof step.input.dueDate === "string" &&
+           /^\\d{4}-\\d{2}-\\d{2}$/.test(step.input.dueDate)))
+        : JSON.stringify(step.input) === JSON.stringify(expected?.input);
+    if (!expected || step.id !== "step-" + (index + 1) || !validInput ||
+        (step.capability !== "calendar.read" && step.capability !== "todoist.read" &&
+         !["metricool.read", "business.read", "learning.read"].includes(step.capability))) {
+      throw new Error("Step is not in the server allow-list.");
+    }
+  }
 
   const goalPlan: GoalPlan = {
     version: 1,
