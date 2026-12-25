@@ -137,12 +137,10 @@ export async function executeGoalPlan(
   const registry = new Map(capabilities.map(item => [item.id, item]));
   const results: GoalStepResult[] = [];
   const completed = new Set<string>();
-  const blocked = new Set<string>();
   let approvalRequired = false;
 
   for (const step of validated.order) {
     if (step.dependsOn.some(id => !completed.has(id))) {
-      blocked.add(step.id);
       results.push({ stepId: step.id, capability: step.capability, agent: registry.get(step.capability)!.agent, status: "skipped", attempts: 0, error: "A dependency did not complete and verify." });
       continue;
     }
@@ -187,7 +185,6 @@ export async function executeGoalPlan(
       }
     }
     if (finalResult) results.push(finalResult);
-    if (!finalResult || finalResult.status !== "completed") blocked.add(step.id);
   }
 
   const failed = results.some(item => item.status === "failed");
