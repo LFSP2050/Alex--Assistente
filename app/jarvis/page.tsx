@@ -3,8 +3,9 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft } from "@/lib/chat-actions";
+import { parseCalendarEventCommand } from "@/lib/orchestrator-core";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" }; pendingCalendar?: { token: string; action: "calendar.create"; payload: { summary: string; start: string; end: string }; status: "pending" | "done" } };
 type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -223,6 +224,25 @@ export default function JarvisPage() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro ao criar tarefa.");
     } finally { setBusy(false); }
+  }
+
+  async function confirmCalendarEvent(index: number) {
+    const pending = messages[index]?.pendingCalendar;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento.");
+      const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) + ".";
+      setMessages(current => current.map((message, i) => i === index ? { ...message, content: result, pendingCalendar: { ...pending, status: "done" } } : message));
+      speak(result);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Erro ao criar evento."); }
+    finally { setBusy(false); }
   }
 
   async function approveDevelopmentOperation(index: number) {
