@@ -87,3 +87,20 @@ test("a failed verification prevents dependent steps from running", async () => 
   assert.equal(writes, 0);
   assert.deepEqual(result.results.map(item => item.status), ["failed", "skipped"]);
 });
+
+
+test("emits an explicit terminal event with the verified execution status", async () => {
+  const events = [];
+  const result = await executeGoalPlan({ ...plan, steps: [plan.steps[0]] }, registry, {
+    execute: async () => "data",
+    verify: async () => ({ ok: true, evidence: "confirmed" }),
+    onEvent: event => events.push(event),
+  });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(events.at(-1), {
+    type: "goal.finished",
+    status: "completed",
+    completedSteps: 1,
+    totalSteps: 1,
+  });
+});

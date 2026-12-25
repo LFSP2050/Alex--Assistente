@@ -53,3 +53,28 @@ test("rejects malformed or oversized event data before persisting", async () => 
   await assert.rejects(() => events.append("owner-a", runId, { type: "step.failed", stepId: "step-1", reason: 7 }), /Motivo de falha inválido/);
   assert.equal(store.records.size, 0);
 });
+
+
+test("persists an explicit terminal status without requiring a step identifier", async () => {
+  const store = memoryStore();
+  const events = createGoalEngineEventStore(store, secret);
+  await events.append("owner-a", runId, {
+    type: "goal.finished",
+    status: "needs_approval",
+    completedSteps: 2,
+    totalSteps: 3,
+  });
+  const result = await events.list("owner-a", runId);
+  assert.deepEqual(result[0].event, {
+    type: "goal.finished",
+    status: "needs_approval",
+    completedSteps: 2,
+    totalSteps: 3,
+  });
+  await assert.rejects(() => events.append("owner-a", runId, {
+    type: "goal.finished",
+    status: "completed",
+    completedSteps: 4,
+    totalSteps: 3,
+  }), /Estado final do motor inválido/);
+});

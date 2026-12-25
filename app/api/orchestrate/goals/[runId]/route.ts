@@ -31,9 +31,13 @@ export async function GET(
 
   try {
     const events = await listGoalEngineEvents(session.sub, runId, limit);
+    const terminalEvent = [...events].reverse().find(item => item.event.type === "goal.finished")?.event;
+    const status = terminalEvent?.type === "goal.finished"
+      ? terminalEvent.status
+      : events.length ? "running" : "not_found";
     return NextResponse.json({
       runId,
-      status: events.length ? "recorded" : "not_found",
+      status,
       count: events.length,
       events,
     }, { headers: { "Cache-Control": "no-store" } });

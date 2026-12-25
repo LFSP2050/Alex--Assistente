@@ -42,8 +42,17 @@ async function deriveKey(secret: string, hash: string, usages: KeyUsage[]): Prom
   );
 }
 function safeEvent(event: GoalEngineEvent): GoalEngineEvent {
-  if (!event || typeof event !== "object" || typeof event.stepId !== "string" ||
-      !/^[a-z][a-z0-9_-]{0,47}$/.test(event.stepId)) throw new Error("Evento do motor inválido.");
+  if (!event || typeof event !== "object") throw new Error("Evento do motor inválido.");
+  if (event.type === "goal.finished") {
+    if (!["completed", "partial", "failed", "needs_approval"].includes(event.status) ||
+        !Number.isInteger(event.completedSteps) || event.completedSteps < 0 ||
+        !Number.isInteger(event.totalSteps) || event.totalSteps < 1 || event.totalSteps > 8 ||
+        event.completedSteps > event.totalSteps) throw new Error("Estado final do motor inválido.");
+    return { type: event.type, status: event.status, completedSteps: event.completedSteps, totalSteps: event.totalSteps };
+  }
+  if (typeof event.stepId !== "string" || !/^[a-z][a-z0-9_-]{0,47}$/.test(event.stepId)) {
+    throw new Error("Evento do motor inválido.");
+  }
   switch (event.type) {
     case "step.started":
       if (!Number.isInteger(event.attempt) || event.attempt < 1 || event.attempt > 3) throw new Error("Tentativa do motor inválida.");

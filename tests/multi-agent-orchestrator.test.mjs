@@ -79,10 +79,16 @@ test("forwards every autonomous goal-engine event to the durable event sink", as
   }, { ownerId: "owner", requestId: "test" }, undefined, event => persisted.push(event));
   assert.equal(result.status, "completed");
   assert.deepEqual(persisted.map(event => event.type), [
-    "step.started", "step.verified", "step.started", "step.verified",
+    "step.started", "step.verified", "step.started", "step.verified", "goal.finished",
   ]);
   assert.equal(persisted[1].stepId, "step-1");
   assert.equal(persisted[3].stepId, "step-2");
+  assert.deepEqual(persisted[4], {
+    type: "goal.finished",
+    status: "completed",
+    completedSteps: 2,
+    totalSteps: 2,
+  });
 });
 
 test("stops after a failure, records it and marks later steps skipped", async () => {
