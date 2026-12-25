@@ -24,6 +24,11 @@ function fromBase64(value: string): Uint8Array {
   const binary = atob(value);
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
 async function ownerHash(ownerId: string): Promise<string> {
   if (typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 512) throw new Error("Identidade do proprietário inválida.");
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(ownerId.trim().toLowerCase()))));
@@ -74,7 +79,11 @@ export function createGoalEngineEventStore(store: Pick<D1PrivateStore, "createOn
       const plaintext = encoder.encode(JSON.stringify({ schemaVersion: 1, ownerHash: hash, runId, occurredAt, event: safe }));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const additionalData = encoder.encode("ALEX:goal-engine-event:v1:" + hash + ":" + runId);
-      const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData, tagLength: 128 }, key, plaintext);
+      const encrypted = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(additionalData), tagLength: 128 },
+        key,
+        toArrayBuffer(plaintext),
+      );
       const recordKey = PREFIX + hash + ":" + runId + ":" + String(Date.now()).padStart(13, "0") + ":" + crypto.randomUUID();
       const saved = await store.createOnly(recordKey, "v1." + toBase64(iv) + "." + toBase64(new Uint8Array(encrypted)));
       if (!saved) throw new Error("Não foi possível confirmar a gravação do checkpoint do motor.");
@@ -95,7 +104,9 @@ export function createGoalEngineEventStore(store: Pick<D1PrivateStore, "createOn
         if (iv.byteLength !== 12) throw new Error("IV do checkpoint inválido.");
         const additionalData = encoder.encode("ALEX:goal-engine-event:v1:" + hash + ":" + runId);
         const plaintext = await crypto.subtle.decrypt(
-          { name: "AES-GCM", iv, additionalData, tagLength: 128 }, key, fromBase64(parts[2]),
+          { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(additionalData), tagLength: 128 },
+          key,
+          toArrayBuffer(fromBase64(parts[2])),
         );
         const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
         if (!parsed || parsed.schemaVersion !== 1 || parsed.ownerHash !== hash || parsed.runId !== runId ||
