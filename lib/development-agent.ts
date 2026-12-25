@@ -186,7 +186,7 @@ export async function runDevelopmentAgent(args: {
     for (let step = state.step; step < maxSteps; step++) {
       if (signal?.aborted) throw new Error("Development task timed out or was cancelled.");
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });
-      const invokeModel = () => args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal });
+      const invokeModel = () => args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal: operationSignal() });
       const response = args.durableStep
         ? await args.durableStep.do("development-model-" + String(step + 1), invokeModel)
         : await invokeModel();
@@ -223,7 +223,7 @@ export async function runDevelopmentAgent(args: {
           return state;
         }
         args.onEvent?.({ type: "tool.started", taskId: args.taskId, tool: call.name });
-        const invokeTool = () => tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal });
+        const invokeTool = () => tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal: operationSignal() });
         const output = args.durableStep
           ? await args.durableStep.do("development-tool-" + String(step + 1) + "-" + call.id, invokeTool)
           : await invokeTool();
