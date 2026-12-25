@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
     const youtubeTitle = typeof body.youtubeTitle === "string" ? body.youtubeTitle.trim() : "";
     const youtubeType = body.youtubeType === "short" ? "short" : "video";
     const youtubeMadeForKids = body.youtubeMadeForKids === true;
-    const brandId = typeof body.brandId === "string" ? body.brandId : "8979655";
+    const brandId = typeof body.brandId === "string" ? body.brandId : "";
     const timestamp = parseMetricoolLocalDateTime(dateTime);
     if (!text || text.length > 5_000 || !Number.isFinite(timestamp) || timestamp <= Date.now() ||
       !/^\d+$/.test(brandId) || providers.length < 1 || providers.length > 5 ||
