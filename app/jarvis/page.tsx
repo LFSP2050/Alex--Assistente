@@ -79,6 +79,7 @@ export default function JarvisPage() {
           window.localStorage.removeItem("alex-development-task-id");
           setDevTaskId("");
         }
+        }
         if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Falha ao consultar o progresso.");
