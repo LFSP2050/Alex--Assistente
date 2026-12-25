@@ -101,4 +101,5 @@ test("supports YouTube only with explicit title, audience and compatible video",
     youtubeMadeForKids: false
   });
   assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação; público infantil: não; tipo youtube: livestream"), null);
+  assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação ALEX; público infantil: nao")?.youtubeMadeForKids, false);
 });
