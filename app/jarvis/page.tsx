@@ -336,7 +336,8 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
-      const metricoolDraft = parseMetricoolPostDraft(text);\n      const calendarDraft = parseCalendarCreateDraft(text);
+      const metricoolDraft = parseMetricoolPostDraft(text);
+      const calendarDraft = parseCalendarCreateDraft(text);
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
       if (metricoolDraft) {
@@ -351,7 +352,7 @@ export default function JarvisPage() {
         const summary = String(data.summary || "Confirma o agendamento desta publicação?");
         setMessages([...next, {
           role: "assistant", agent: "Metricool · Confirmação",
-          content: summary + "\\n\\nA publicação ainda não foi agendada. Confirma abaixo para executar.",
+          content: summary + "\n\nA publicação ainda não foi agendada. Confirma abaixo para executar.",
           pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
         }]);
       } else if (calendarDraft) {
