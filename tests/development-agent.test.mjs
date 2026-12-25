@@ -299,6 +299,11 @@ test("replays a completed durable tool checkpoint without repeating its external
   assert.equal(resumed.result, "Finished after recovery.");
   assert.equal(externalExecutions, 1, "the checkpoint replay must not repeat the external side effect");
   assert.equal(resumed.messages.filter(message => message.role === "tool" && message.name === "repo.read").length, 1);
+  assert.equal(
+    resumed.messages.filter(message => message.role === "assistant" && message.toolCalls?.some(call => call.id === "read1")).length,
+    1,
+    "recovery must not duplicate the persisted assistant tool-call message"
+  );
   assert.deepEqual([...checkpointResults.keys()], [
     "development-model-1",
     "development-tool-1-read1",
