@@ -27,7 +27,9 @@ export function restoreJarvisChatHistory(raw: string | null): JarvisChatMessage[
       .slice(-MAX_MESSAGES)
       .map((item) => {
         let content = String(item.content).slice(0, MAX_CONTENT_CHARS);
-        if (item.pendingCalendar?.status === "pending" || item.pendingTodoist?.status === "pending") {
+        const pendingCalendar = isRecord(item.pendingCalendar) && item.pendingCalendar.status === "pending";
+        const pendingTodoist = isRecord(item.pendingTodoist) && item.pendingTodoist.status === "pending";
+        if (pendingCalendar || pendingTodoist) {
           content += "\n\nA confirmação expirou ao atualizar a página. Se ainda pretendes executar esta ação, pede ao ALEX para a preparar novamente.";
         }
         return {
@@ -50,8 +52,8 @@ export function serializeJarvisChatHistory(messages: Array<Record<string, unknow
       role: item.role,
       content: String(item.content).slice(0, MAX_CONTENT_CHARS),
       ...(typeof item.agent === "string" ? { agent: item.agent.slice(0, 100) } : {}),
-      ...(item.pendingCalendar?.status === "pending" ? { pendingCalendar: { status: "pending" } } : {}),
-      ...(item.pendingTodoist?.status === "pending" ? { pendingTodoist: { status: "pending" } } : {}),
+      ...(isRecord(item.pendingCalendar) && item.pendingCalendar.status === "pending" ? { pendingCalendar: { status: "pending" } } : {}),
+      ...(isRecord(item.pendingTodoist) && item.pendingTodoist.status === "pending" ? { pendingTodoist: { status: "pending" } } : {}),
     }));
   return JSON.stringify({ version: STORAGE_VERSION, messages: safeMessages });
 }
