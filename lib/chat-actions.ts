@@ -34,3 +34,25 @@ export function parseTodoistCompleteDraft(value: string): { content: string } | 
   if (!content || content.length > 500) return null;
   return { content };
 }
+
+
+export type CalendarCreateDraft = { summary: string; start: string; end: string };
+
+/** Parse only a fully specified calendar write with explicit timezone offsets. */
+export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | null {
+  if (typeof value !== "string" || value.length > 1_000) return null;
+  const match = value.trim().match(/^(?:cria|adiciona|marca)\s+(?:um\s+)?evento(?:\s+no\s+google\s+calendar)?\s*:\s*(.+)$/i);
+  if (!match) return null;
+  const parts = match[1].split(";").map(part => part.trim());
+  if (parts.length !== 3) return null;
+  const summary = parts[0];
+  const startMatch = parts[1].match(/^(?:in[ií]cio|come[cç]a)\s*:\s*(.+)$/i);
+  const endMatch = parts[2].match(/^(?:fim|termina)\s*:\s*(.+)$/i);
+  if (!summary || summary.length > 200 || !startMatch || !endMatch) return null;
+  const start = startMatch[1].trim();
+  const end = endMatch[1].trim();
+  const zonedIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+  if (!zonedIso.test(start) || !zonedIso.test(end) || !Number.isFinite(Date.parse(start)) ||
+      !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) return null;
+  return { summary, start, end };
+}
