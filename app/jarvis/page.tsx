@@ -93,8 +93,20 @@ export default function JarvisPage() {
             : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
           // A restored page has no in-memory copy of the server result, so always
           // surface the terminal outcome when the durable task is recovered.
-          setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
-          window.localStorage.removeItem("alex-development-task-id");
+          setMessages(current => {
+            const updated = [...current, { role: "assistant" as const, agent: "ALEX · Desenvolvimento", content: summary }];
+            // Persist the terminal result before clearing the durable task pointer.
+            // If Safari closes between these operations, the result remains recoverable.
+            try {
+              window.localStorage.setItem("alex-jarvis-chat-v1", serializeJarvisChatHistory(updated));
+            } catch {
+              // Keep the task pointer if the transcript cannot be persisted.
+              return updated;
+            }
+            window.localStorage.removeItem("alex-development-task-id");
+            return updated;
+          });
+          setDevTaskId("");
           setDevTaskId("");
         }
         }
