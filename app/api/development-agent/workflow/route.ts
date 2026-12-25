@@ -91,10 +91,7 @@ export async function POST(request: NextRequest) {
       // A create() rejection can be ambiguous: the instance may have been accepted
       // before the response was lost. Never mark D1 failed without checking Cloudflare.
       try {
-        const workflowId = current.state.approvedCallId
-          ? await approvalWorkflowId(taskId, current.state.approvedCallId)
-          : taskId;
-        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
         const workflow = await instance.status();
         if (workflow.status === "errored" || workflow.status === "terminated") {
           const current = await store.load(taskId, owner.ownerKey);
@@ -160,7 +157,10 @@ export async function GET(request: NextRequest) {
     // Reconcile D1 with the authoritative Workflow instance when D1 is still running.
     if (current.state.status === "running" && env.ALEX_DEVELOPMENT_WORKFLOW) {
       try {
-        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+        const workflowId = current.state.approvedCallId
+          ? await approvalWorkflowId(taskId, current.state.approvedCallId)
+          : taskId;
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
         const workflow = await instance.status();
         if (workflow.status === "errored" || workflow.status === "terminated" || workflow.status === "complete") {
           const failed = {
