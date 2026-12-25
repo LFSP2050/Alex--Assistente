@@ -1,4 +1,4 @@
-import { isAllowedMetricoolMediaUrl, isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
+import { isAllowedMetricoolMediaUrl, isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "./metricool.ts";
 
 /** Isolated Cloudflare rollout: explicit Todoist chat writes require a one-use confirmation. */
 export type TodoistChatDraft = {
