@@ -62,8 +62,8 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     const youtubeTitle = text(input.youtubeTitle, 100);
     const youtubeType = input.youtubeType === "short" ? "short" : "video";
     const youtubeMadeForKids = input.youtubeMadeForKids === true;
-    if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
-      (providers.includes("youtube") && typeof input.youtubeMadeForKids !== "boolean") ||
+    if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || !brandId || providers.length < 1 || providers.length > 5 ||
+      (providers.includes("youtube") && (typeof input.youtubeMadeForKids !== "boolean" || (input.youtubeType !== undefined && !["video", "short"].includes(String(input.youtubeType))))) ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
       media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value) && isMetricoolMediaCompatible(value, providers as string[])) ||
       (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov)(\?|#|$)/i.test(value))))) return null;
