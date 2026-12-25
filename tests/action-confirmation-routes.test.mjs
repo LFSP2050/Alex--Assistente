@@ -136,3 +136,14 @@ test("JARVIS single chat prepares and confirms Metricool posts through the one-u
   assert.match(page, /confirmationToken: pending\.token/);
   assert.match(page, /confirmMetricoolPost\(index\)/);
 });
+
+
+test("Metricool preparation and execution require an explicit brand and valid YouTube audience", async () => {
+  const prepare = await read("../app/api/actions/prepare/route.ts");
+  const execute = await read("../app/api/metricool/posts/route.ts");
+  assert.match(prepare, /!brandId/);
+  assert.match(prepare, /input\.youtubeType !== undefined/);
+  assert.match(execute, /!body\.brandId/);
+  assert.match(execute, /body\.youtubeType !== undefined/);
+  assert.match(execute, /A marca selecionada não pertence à conta Metricool ligada/);
+});
