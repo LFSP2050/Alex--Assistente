@@ -148,7 +148,6 @@ export async function executeGoalPlan(
     const capability = registry.get(step.capability)!;
     if (capability.access === "protected") {
       approvalRequired = true;
-      blocked.add(step.id);
       const event: GoalEngineEvent = { type: "approval.required", stepId: step.id, capability: step.capability };
       await handlers.onEvent?.(event);
       results.push({ stepId: step.id, capability: step.capability, agent: capability.agent, status: "needs_approval", attempts: 0, error: "Owner approval is required before this capability can run." });
