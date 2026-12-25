@@ -183,10 +183,10 @@ export default function JarvisPage() {
     if (!pending || pending.status !== "pending" || busy) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/todoist/tasks", {
+      const response = await fetch("/api/actions/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ action: "todoist.create", payload: pending.payload, confirmationToken: pending.token }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
