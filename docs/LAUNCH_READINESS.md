@@ -244,3 +244,13 @@ Build an agent execution runtime that dispatches only the current read-only allo
 
 
 - Correction: official Metricool MCP includes broader tools and account permissions than the current ALEX panel. The ALEX panel scope remains brand/network discovery, scheduled-post reading and confirmed post creation; see the OAuth permission disclosure section below.
+
+## Cloudflare isolated candidate — 2026-12-25
+
+- PR #142 integrated the durable protected-tool approval path: an authenticated owner approval is stored in encrypted, owner-scoped D1 state and resumes the task in a deterministic Cloudflare Workflow instance. The JARVIS chat displays the pending operation and its explicit approval control.
+- PR #146 integrated confirmed Google Calendar event creation in the single JARVIS chat. The parser accepts only an explicit title, start and end with timezone offsets; the server issues an owner-bound, one-use confirmation token and the event is created only after the user presses the confirmation button.
+- PR #142 and PR #146 passed their pull-request checks, including Next.js build, repository tests, Cloudflare Worker build/validation and isolated mobile preview. Post-merge validation on the isolated branch also passed: TypeScript/Next.js build, D1/application contracts, local Worker smoke tests, central command dispatcher and OAuth metadata checks.
+- No Vercel Production or `main` changes were made. The isolated Cloudflare deployment is being refreshed separately; a successful CI build alone is not proof that the new code is live.
+- Required owner-side runtime proof remains: open the isolated JARVIS site in iPhone Safari, complete Google OAuth, reconnect Todoist and Metricool to this isolated installation, and test a real Calendar create proposal/confirmation. These account connections are not copied from Vercel and no private account data or Calendar event has been read or changed in this development session.
+- Current limitations remain: the central multi-agent planner is read-only; Todoist create/complete and Calendar event creation have explicit confirmation flows, but this does not make every integration fully autonomous. Metricool website OAuth and publishing need a real owner-authorized runtime test; Home Assistant still requires a server/token and tested device policies; the browser path remains read-only and subject to Cloudflare Browser Run quotas. Do not mark these capabilities fully operational until their individual runtime checks pass.
+
