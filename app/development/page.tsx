@@ -23,17 +23,19 @@ export default function DevelopmentAgentPage() {
       void (async () => {
         try {
           let data: DevelopmentAgentResponse;
+          let durable = false;
           try {
             data = await readDevelopmentAgentResponse(
               await fetch(`/api/development-agent/workflow?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
             );
+            durable = true;
           } catch {
             // Recover tasks created by the previous synchronous endpoint.
             data = await readDevelopmentAgentResponse(
               await fetch(`/api/development-agent?taskId=${encodeURIComponent(id)}`, { cache: "no-store" })
             );
           }
-          setResult(data);
+          setResult({ ...data, durable });
           const recoveredPrompt = data.messages?.find(message => message.role === "user")?.content || savedPrompt || "";
           if (recoveredPrompt) {
             setPrompt(recoveredPrompt);
