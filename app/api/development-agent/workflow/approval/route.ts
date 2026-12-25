@@ -43,15 +43,17 @@ export async function POST(request: NextRequest) {
     if (!current) return NextResponse.json({ error: "Tarefa não encontrada ou expirada." }, { status: 404, headers: { "Cache-Control": "no-store" } });
     const state = current.state;
     const pending = state.pendingApproval;
-    if (state.status !== "needs_approval" || !pending || pending.callId !== body.callId) {
+    const alreadyApproved = state.approvedCallId === body.callId &&
+      (state.status === "running" || state.status === "needs_approval");
+    if (!alreadyApproved && (state.status !== "needs_approval" || !pending || pending.callId !== body.callId)) {
       return NextResponse.json({ error: "A operação já não está pendente ou não corresponde ao pedido." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
-    if (state.approvedCallId && state.approvedCallId !== pending.callId) {
+    if (state.approvedCallId && state.approvedCallId !== body.callId) {
       return NextResponse.json({ error: "Existe outra aprovação registada para esta tarefa." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
 
     if (!state.approvedCallId) {
-      const approved = { ...state, approvedCallId: pending.callId, updatedAt: new Date().toISOString() };
+      const approved = { ...state, approvedCallId: body.callId, updatedAt: new Date().toISOString() };
       if (!await store.compareAndSwap(body.taskId, ownerKey, current.version, approved)) {
         return NextResponse.json({ error: "A tarefa foi alterada em simultâneo. Atualiza o estado antes de aprovar." }, { status: 409, headers: { "Cache-Control": "no-store" } });
       }
@@ -75,7 +77,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ taskId: body.taskId, status: "starting", reconciliationRequired: true, error: "A aprovação foi registada; o arranque ainda não pôde ser confirmado. Não repitas a operação." }, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "3" } });
       }
     }
-    return NextResponse.json({ taskId: body.taskId, status: "accepted", approvedCallId: pending.callId, durable: true }, { status: 202, headers: { "Cache-Control": "no-store", "Retry-After": "2" } });
+    return NextResponse.json({ taskId: body.taskId, status: "accepted", approvedCallId: body.callId, durable: true }, { status: 202, headers: { "Cache-Control": "no-store", "Retry-After": "2" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Falha ao aprovar a operação.";
     return NextResponse.json({ error: message.slice(0, 300) }, { status: 503, headers: { "Cache-Control": "no-store" } });
