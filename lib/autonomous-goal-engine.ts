@@ -42,7 +42,8 @@ export type GoalEngineEvent =
   | { type: "step.retrying"; stepId: string; attempt: number; reason: string }
   | { type: "step.verified"; stepId: string; evidence: string }
   | { type: "step.failed"; stepId: string; reason: string }
-  | { type: "approval.required"; stepId: string; capability: string };
+  | { type: "approval.required"; stepId: string; capability: string }
+  | { type: "goal.finished"; status: GoalExecution["status"]; completedSteps: number; totalSteps: number };
 
 export type GoalEngineHandlers = Readonly<{
   execute: (capability: GoalCapability, input: Readonly<Record<string, unknown>>, context: { goal: string; stepId: string; attempt: number }) => Promise<unknown>;
@@ -188,8 +189,15 @@ export async function executeGoalPlan(
 
   const failed = results.some(item => item.status === "failed");
   const allComplete = results.length === plan.steps.length && results.every(item => item.status === "completed");
-  return {
+  const execution: GoalExecution = {
     status: approvalRequired ? "needs_approval" : allComplete ? "completed" : failed ? (completed.size ? "partial" : "failed") : "partial",
     results,
   };
+  await handlers.onEvent?.({
+    type: "goal.finished",
+    status: execution.status,
+    completedSteps: completed.size,
+    totalSteps: plan.steps.length,
+  });
+  return execution;
 }
