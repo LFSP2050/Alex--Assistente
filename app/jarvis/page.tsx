@@ -241,8 +241,9 @@ export default function JarvisPage() {
       const message = data.reconciliationRequired === true
         ? "A aprovação foi registada. O ALEX está a confirmar o arranque da execução durável sem repetir a operação."
         : "Aprovação registada. O ALEX retomou a tarefa no servidor.";
+      const approvalStatus = data.reconciliationRequired === true ? "pending" : "done";
       setMessages(current => current.map((item, i) => i === index
-        ? { ...item, content: message, pendingDevApproval: { ...pending, status: "done" } }
+        ? { ...item, content: message, pendingDevApproval: { ...pending, status: approvalStatus } }
         : item));
       restoredDevTask.current = false;
       lastDevUpdate.current = "";
