@@ -6,6 +6,13 @@ const read = path => readFile(new URL(path, import.meta.url), "utf8");
 
 const contracts = [
   {
+    path: "../app/api/actions/execute/route.ts",
+    handler: "export async function POST",
+    action: "calendar.create",
+    owner: "google.sub",
+    write: 'googleCalendarRequest(google, "/calendars/primary/events"',
+  },
+  {
     path: "../app/api/calendar/route.ts",
     handler: "export async function POST",
     action: "calendar.create",
@@ -93,6 +100,7 @@ test("every mutation route consumes the matching owner-bound confirmation before
 
 test("confirmation preparation and mutation routes fail closed when confirmation is unavailable or invalid", async () => {
   const paths = [
+    "../app/api/actions/execute/route.ts",
     "../app/api/calendar/route.ts",
     "../app/api/calendar/[eventId]/route.ts",
     "../app/api/tasks/route.ts",
@@ -106,4 +114,14 @@ test("confirmation preparation and mutation routes fail closed when confirmation
     assert.match(source, /O serviço de confirmação está indisponível/ , path);
     assert.match(source, /Confirmação inválida, expirada ou já utilizada/ , path);
   }
+});
+
+test("JARVIS single chat prepares and confirms Calendar writes through the central gateway", async () => {
+  const page = await read("../app/jarvis/page.tsx");
+  assert.match(page, /parseCalendarEventCommand\(text\)/);
+  assert.match(page, /action: "calendar\.create", payload: calendarEventDraft/);
+  assert.match(page, /pendingCalendar: \{ token: String\(data\.confirmationToken\)/);
+  assert.match(page, /fetch\("\/api\/actions\/execute"/);
+  assert.match(page, /action: "calendar\.create", payload: pending\.payload, confirmationToken: pending\.token/);
+  assert.match(page, /confirmCalendarEvent\(index\)/);
 });
