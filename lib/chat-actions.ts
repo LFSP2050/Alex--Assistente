@@ -78,8 +78,8 @@ export type MetricoolChatDraft = {
  */
 export function parseMetricoolPostDraft(value: string, now = Date.now()): MetricoolChatDraft | null {
   if (typeof value !== "string" || value.length > 8_000) return null;
-  const normalized = value.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
-  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao|prepara|cria)\\s+(?:uma\\s+)?(?:publicacao\\s+)?(?:no\\s+)?metricool\\s*:\\s*(.+)$/i);
+  const normalized = value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao|prepara|cria)\s+(?:uma\s+)?(?:publicacao\s+)?(?:no\s+)?metricool\s*:\s*(.+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(";").map(part => part.trim());
@@ -88,9 +88,9 @@ export function parseMetricoolPostDraft(value: string, now = Date.now()): Metric
 
   const fields = new Map<string, string>();
   for (const part of parts) {
-    const field = part.match(/^([^:]+):\\s*(.+)$/);
+    const field = part.match(/^([^:]+):\s*(.+)$/);
     if (!field) return null;
-    const key = field[1].trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    const key = field[1].trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (fields.has(key) || !field[2].trim()) return null;
     fields.set(key, field[2].trim());
   }
@@ -116,14 +116,14 @@ export function parseMetricoolPostDraft(value: string, now = Date.now()): Metric
       : undefined;
   const allowedFields = new Set(["data", "data/hora", "redes", "media", "marca", "titulo youtube", "tipo youtube", "publico infantil"]);
   if ([...fields.keys()].some(key => !allowedFields.has(key)) ||
-      !/^\\d+$/.test(brandId) || !fields.has("marca") || media.length > 10 ||
+      !/^\d+$/.test(brandId) || !fields.has("marca") || media.length > 10 ||
       !media.every(url => isAllowedMetricoolMediaUrl(url) && isMetricoolMediaCompatible(url, providers)) ||
       (providers.some(provider => ["instagram", "tiktok", "youtube"].includes(provider)) && media.length === 0)) return null;
 
   if (providers.includes("youtube")) {
     if (!youtubeTitle || youtubeTitle.length > 100 || youtubeMadeForKids === undefined ||
         !["video", "short"].includes(youtubeType) ||
-        !media.some(url => /\\.(mp4|mov)(\\?|#|$)/i.test(url))) return null;
+        !media.some(url => /\.(mp4|mov)(\?|#|$)/i.test(url))) return null;
   } else if (youtubeTitle || fields.has("tipo youtube") || fields.has("publico infantil")) {
     return null;
   }
