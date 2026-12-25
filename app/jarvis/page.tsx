@@ -57,12 +57,14 @@ export default function JarvisPage() {
           const summary = "A tarefa está à espera da tua aprovação para executar: " +
             (data.pendingApproval?.tool || "uma operação protegida") + ". " +
             (data.pendingApproval?.reason || "O ALEX não executará esta operação sem autorização explícita.");
-          if (data.pendingApproval?.callId) {
+          const pendingCallId = data.pendingApproval?.callId;
+          if (pendingCallId) {
+            const pendingTool = data.pendingApproval?.tool || "operação protegida";
             setMessages(current => [...current, {
               role: "assistant",
               agent: "ALEX · Aprovação",
               content: summary,
-              pendingDevApproval: { taskId: devTaskId, callId: data.pendingApproval.callId, tool: data.pendingApproval.tool || "operação protegida", status: "pending" }
+              pendingDevApproval: { taskId: devTaskId, callId: pendingCallId, tool: pendingTool, status: "pending" }
             }]);
           } else if (!restoredDevTask.current) {
             setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
