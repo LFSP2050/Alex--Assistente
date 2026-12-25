@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft } from "@/lib/chat-actions";
+import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
@@ -14,6 +15,7 @@ type SpeechRecognitionLike = {
 
 export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [chatRestored, setChatRestored] = useState(false);
   const [devTaskId,setDevTaskId]=useState("");
   const [devStatus,setDevStatus]=useState("");
   const lastDevUpdate = useRef("");
@@ -28,6 +30,20 @@ export default function JarvisPage() {
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
+
+  useEffect(() => {
+    setMessages(restoreJarvisChatHistory(window.localStorage.getItem("alex-jarvis-chat-v1")));
+    setChatRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!chatRestored) return;
+    try {
+      window.localStorage.setItem("alex-jarvis-chat-v1", serializeJarvisChatHistory(messages));
+    } catch {
+      // Chat remains usable if browser storage is unavailable or full.
+    }
+  }, [messages, chatRestored]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -72,12 +88,12 @@ export default function JarvisPage() {
           window.localStorage.setItem("alex-development-task-id", devTaskId);
           setDevTaskId("");
         } else if (status === "completed" || status === "failed") {
-          if (!restoredDevTask.current) {
-            const summary = status === "completed"
-              ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
-              : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
-            setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
-          }
+          const summary = status === "completed"
+            ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
+            : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
+          // A restored page has no in-memory copy of the server result, so always
+          // surface the terminal outcome when the durable task is recovered.
+          setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
           window.localStorage.removeItem("alex-development-task-id");
           setDevTaskId("");
         }
