@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
-import { enforceRateLimit } from "@/lib/api-security";
+import { enforceDistributedRateLimit } from "@/lib/api-security";
 import { listGoalEngineEvents } from "@/lib/goal-engine-event-store";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ runId: string }> },
 ) {
-  const limited = enforceRateLimit(request, "goal-engine-history", 30, 60_000);
+  const limited = await enforceDistributedRateLimit(request, "goal-engine-history", 30, 60_000);
   if (limited) return limited;
 
   const session = await getGoogleSessionOrPersistent(request);
