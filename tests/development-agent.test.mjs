@@ -167,6 +167,14 @@ test("executes a protected tool only after an exact owner approval on resume", a
   }), /does not match the pending operation/);
   assert.equal(executions, 0);
 
+  await assert.rejects(runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_task_123456789", prompt: "Continue",
+    store, tools: [protectedTool],
+    approvedToolCall: { callId: "send1", tool: "account.send", input: { recipient: "test" } },
+    model: async () => ({ content: "Must not run." })
+  }), /approval is missing or does not match/);
+  assert.equal(executions, 0);
+
   const pendingState = await store.load("approval_task_123456789", "owner");
   assert.ok(pendingState);
   assert.equal(await store.compareAndSwap("approval_task_123456789", "owner", pendingState.version, {
