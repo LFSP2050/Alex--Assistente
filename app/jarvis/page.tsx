@@ -222,9 +222,7 @@ export default function JarvisPage() {
         setMessages([...next, {
           role: "assistant",
           agent: "Todoist · Confirmação",
-          content: proposal + "
-
-A tarefa ainda não foi criada. Confirma abaixo para executar.",
+          content: proposal + "\n\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
           pendingTodoist: { token: String(data.confirmationToken), payload: todoistDraft, status: "pending" },
         }]);
       } else {
