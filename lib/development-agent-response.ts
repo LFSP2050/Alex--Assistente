@@ -7,6 +7,7 @@ export type DevelopmentAgentResponse = {
   branch?: string;
   durable?: boolean;
   reconciliationRequired?: boolean;
+  pendingApproval?: { callId: string; tool: string; reason: string } | null;
   messages?: Array<{ role: string; content: string; toolCalls?: Array<{ name: string; input: unknown }> }>;
 };
 

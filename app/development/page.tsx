@@ -108,6 +108,34 @@ export default function DevelopmentAgentPage() {
     }
   }
 
+  async function approvePendingOperation() {
+    if (!taskId || !result?.pendingApproval?.callId || busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/development-agent/workflow/approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, callId: result.pendingApproval.callId }),
+        cache: "no-store"
+      });
+      const data = await readDevelopmentAgentResponse(response);
+      setResult(previous => previous ? {
+        ...previous,
+        status: data.status === "accepted" || data.status === "starting" ? "running" : data.status,
+        durable: data.durable === true || data.status === "starting",
+        pendingApproval: null,
+        error: data.error
+      } : previous);
+    } catch (error) {
+      setResult(previous => previous ? {
+        ...previous,
+        error: error instanceof Error ? error.message : "Não foi possível registar a aprovação."
+      } : previous);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main style={{ width: "100%", maxWidth: 860, minWidth: 0, margin: "0 auto", padding: "32px 18px", color: "var(--foreground, #f5f5f5)", overflowWrap: "anywhere" }}>
       <a href="/" style={{ color: "inherit", opacity: 0.75 }}>← Voltar ao ALEX</a>
@@ -156,7 +184,14 @@ export default function DevelopmentAgentPage() {
           </div>
           {result.error && <p role="alert" style={{ color: "#ff9b9b", whiteSpace: "pre-wrap" }}>{result.error}</p>}
           {result.status === "running" && result.durable && <p style={{ opacity: 0.75 }}>Execução no servidor ativa. O estado é atualizado automaticamente.</p>}
-          {result.status === "needs_approval" && <p style={{ opacity: 0.75 }}>Esta etapa exige aprovação explícita do proprietário. O ALEX não executará a ferramenta protegida sem essa aprovação.</p>}
+          {result.status === "needs_approval" && (
+            <div style={{ margin: "14px 0", padding: 14, border: "1px solid #a77b32", borderRadius: 12 }}>
+              <p style={{ marginTop: 0, lineHeight: 1.5 }}>A operação <strong>{result.pendingApproval?.tool || "protegida"}</strong> exige a tua aprovação explícita. {result.pendingApproval?.reason || "O ALEX não a executará sem autorização."}</p>
+              <button type="button" disabled={busy || !result.pendingApproval?.callId} onClick={() => void approvePendingOperation()} style={{ border: 0, borderRadius: 10, padding: "11px 16px", fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy || !result.pendingApproval?.callId ? 0.5 : 1 }}>
+                {busy ? "A registar aprovação…" : "Aprovar e continuar"}
+              </button>
+            </div>
+          )}
           {result.result && <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65 }}>{result.result}</p>}
           {result.messages?.length ? (
             <div style={{ marginTop: 16 }}>

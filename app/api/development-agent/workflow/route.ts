@@ -13,7 +13,7 @@ type WorkflowInstance = {
   status(): Promise<{ status: string; error?: { name?: string; message?: string } }>;
 };
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string } }): Promise<WorkflowInstance>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId?: string } }): Promise<WorkflowInstance>;
   get(id: string): Promise<WorkflowInstance>;
 };
 type Env = {
@@ -32,6 +32,11 @@ async function ownerContext(request: NextRequest) {
   const secret = getEnv().AUTH_SECRET;
   if (!secret || new TextEncoder().encode(secret).byteLength < 32) throw new Error("A cifragem de tarefas não está configurada.");
   return { ownerKey: await deriveDevelopmentOwnerKey(secret, session.sub), secret };
+}
+
+async function approvalWorkflowId(taskId: string, callId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(taskId + ":" + callId));
+  return taskId + "-a-" + [...new Uint8Array(digest)].slice(0, 16).map(v => v.toString(16).padStart(2, "0")).join("");
 }
 
 function getEnv(): Env {
@@ -150,9 +155,12 @@ export async function GET(request: NextRequest) {
     if (!current) return NextResponse.json({ error: "Tarefa não encontrada ou expirada para esta sessão." }, { status: 404 });
 
     // Reconcile D1 with the authoritative Workflow instance when D1 is still running.
-    if (current.state.status === "running" && env.ALEX_DEVELOPMENT_WORKFLOW) {
+    if ((current.state.status === "running" || (current.state.status === "needs_approval" && Boolean(current.state.approvedCallId))) && env.ALEX_DEVELOPMENT_WORKFLOW) {
       try {
-        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+        const workflowId = current.state.approvedCallId
+          ? await approvalWorkflowId(taskId, current.state.approvedCallId)
+          : taskId;
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
         const workflow = await instance.status();
         if (workflow.status === "errored" || workflow.status === "terminated" || workflow.status === "complete") {
           const failed = {
@@ -172,12 +180,13 @@ export async function GET(request: NextRequest) {
       }
     }
     const state = current.state;
+    const visibleStatus = state.status === "needs_approval" && state.approvedCallId ? "running" : state.status;
     return NextResponse.json({
       taskId: state.taskId,
-      status: state.status,
+      status: visibleStatus,
       step: state.step,
       result: state.result || null,
-      pendingApproval: state.pendingApproval || null,
+      pendingApproval: visibleStatus === "needs_approval" ? state.pendingApproval || null : null,
       messages: state.messages.slice(-12),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
