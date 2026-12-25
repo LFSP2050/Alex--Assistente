@@ -1,19 +1,19 @@
 export type DevelopmentAgentResponse = {
   taskId?: string;
-  status?: "running" | "completed" | "needs_approval" | "failed";
+  status?: "accepted" | "starting" | "running" | "completed" | "needs_approval" | "failed";
   step?: number;
   result?: string | null;
   error?: string;
   branch?: string;
-  capabilities?: string[];
+  durable?: boolean;
   messages?: Array<{ role: string; content: string; toolCalls?: Array<{ name: string; input: unknown }> }>;
 };
 
 function safePreview(value: string): string {
   return value
-    .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replace(/\b(authorization|cookie|set-cookie|access_token|refresh_token|client_secret|api[_-]?key|token|secret)\b(["']?\s*[:=]\s*["']?)[^\s,"'<>}]+/gi, "$1$2[REDACTED]")
-    .replace(/[\r\n\t]+/g, " ")
+    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/\\b(authorization|cookie|set-cookie|access_token|refresh_token|client_secret|api[_-]?key|token|secret)\\b(["']?\\s*[:=]\\s*["']?)[^\\s,"'<>}]+/gi, "$1$2[REDACTED]")
+    .replace(/[\\r\\n\\t]+/g, " ")
     .trim()
     .slice(0, 500);
 }
