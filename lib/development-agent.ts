@@ -102,6 +102,7 @@ export async function runDevelopmentAgent(args: {
     }
     byName.set(tool.name, tool);
   }
+  const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
   const existing = await args.store.load(args.taskId, args.ownerId);
   let state: DevelopmentTaskState;
   let version = 0;
@@ -116,9 +117,11 @@ export async function runDevelopmentAgent(args: {
       const pending = state.pendingApproval;
       const approved = args.approvedToolCall;
       const tool = pending ? byName.get(pending.tool) : undefined;
-      if (!pending || !approved || !tool || tool.access !== "protected" ||
+      const pendingValidation = pending && tool ? tool.validate(pending.input) : null;
+      if (!pending || !approved || !tool || tool.access !== "protected" || !pendingValidation?.ok ||
           approved.callId !== pending.callId || approved.tool !== pending.tool ||
-          JSON.stringify(approved.input) !== JSON.stringify(pending.input)) {
+          JSON.stringify(approved.input) !== JSON.stringify(pending.input) ||
+          JSON.stringify(pendingValidation.value) !== JSON.stringify(pending.input)) {
         throw new Error("Protected tool approval is missing or does not match the pending operation.");
       }
       state = { ...state, status: "running", pendingApproval: undefined, result: undefined };
@@ -126,7 +129,7 @@ export async function runDevelopmentAgent(args: {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
       }
       version++;
-      const invokeApprovedTool = () => tool.execute(pending.input, { ownerId: args.ownerId, taskId: args.taskId, signal: args.signal ?? AbortSignal.timeout(120_000) });
+      const invokeApprovedTool = () => tool.execute(pending.input, { ownerId: args.ownerId, taskId: args.taskId, signal: signal });
       const output = args.durableStep
         ? await args.durableStep.do("development-approved-tool-" + pending.callId, invokeApprovedTool)
         : await invokeApprovedTool();
@@ -172,7 +175,6 @@ export async function runDevelopmentAgent(args: {
     version++;
     state = next;
   };
-  const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
   const toolSpecs = [...byName.values()].map(tool => ({
     name: tool.name, description: tool.description,
     inputSchema: tool.inputSchema
