@@ -6,6 +6,7 @@ export type DevelopmentAgentResponse = {
   error?: string;
   branch?: string;
   durable?: boolean;
+  reconciliationRequired?: boolean;
   messages?: Array<{ role: string; content: string; toolCalls?: Array<{ name: string; input: unknown }> }>;
 };
 
@@ -39,7 +40,7 @@ export async function readDevelopmentAgentResponse(response: Response): Promise<
   }
 
   const data = payload as DevelopmentAgentResponse;
-  if (!response.ok) {
+  if (!response.ok && !(data.status === "starting" && data.reconciliationRequired === true && typeof data.taskId === "string")) {
     throw new Error(data.error || `O pedido ao agente falhou (HTTP ${response.status}).`);
   }
 
