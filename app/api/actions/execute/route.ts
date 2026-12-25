@@ -6,6 +6,8 @@ import { consumeActionConfirmation } from "@/lib/action-confirmation";
 
 export const runtime = "nodejs";
 
+// Deploy marker: confirmed Todoist actions stay behind the central chat gateway.
+
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
