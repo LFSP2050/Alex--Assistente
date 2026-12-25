@@ -98,7 +98,7 @@ export default function DevelopmentAgentPage() {
       if (!data.taskId) throw new Error("O servidor aceitou o pedido sem devolver o identificador da tarefa.");
       setTaskId(data.taskId);
       localStorage.setItem("alex-development-task-id", data.taskId);
-      setResult({ ...data, status: data.status === "accepted" || data.status === "starting" ? "running" : data.status, durable: data.durable === true });
+      setResult({ ...data, status: data.status === "accepted" || data.status === "starting" ? "running" : data.status, durable: data.durable === true || data.status === "starting" });
     } catch (error) {
       setResult({ status: "failed", error: error instanceof Error ? error.message : "Erro de ligação." });
     } finally {
