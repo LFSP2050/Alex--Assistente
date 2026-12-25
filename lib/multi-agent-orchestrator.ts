@@ -112,7 +112,7 @@ export async function executeMultiAgentPlan<T>(
       : step.capability === "todoist.read"
         ? step.input?.limit === 30 && (Object.keys(step.input).length === 1 ||
           (Object.keys(step.input).length === 2 && typeof step.input.dueDate === "string" &&
-           /^\\d{4}-\\d{2}-\\d{2}$/.test(step.input.dueDate)))
+           /^\d{4}-\d{2}-\d{2}$/.test(step.input.dueDate)))
         : JSON.stringify(step.input) === JSON.stringify(expected?.input);
     if (!expected || step.id !== "step-" + (index + 1) || !validInput ||
         (step.capability !== "calendar.read" && step.capability !== "todoist.read" &&
