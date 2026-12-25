@@ -13,7 +13,7 @@ type WorkflowInstance = {
   status(): Promise<{ status: string; error?: { name?: string; message?: string } }>;
 };
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string } }): Promise<WorkflowInstance>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId?: string } }): Promise<WorkflowInstance>;
   get(id: string): Promise<WorkflowInstance>;
 };
 type Env = {
@@ -32,6 +32,11 @@ async function ownerContext(request: NextRequest) {
   const secret = getEnv().AUTH_SECRET;
   if (!secret || new TextEncoder().encode(secret).byteLength < 32) throw new Error("A cifragem de tarefas não está configurada.");
   return { ownerKey: await deriveDevelopmentOwnerKey(secret, session.sub), secret };
+}
+
+async function approvalWorkflowId(taskId: string, callId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(taskId + ":" + callId));
+  return taskId + "-a-" + [...new Uint8Array(digest)].slice(0, 16).map(v => v.toString(16).padStart(2, "0")).join("");
 }
 
 function getEnv(): Env {
@@ -86,7 +91,10 @@ export async function POST(request: NextRequest) {
       // A create() rejection can be ambiguous: the instance may have been accepted
       // before the response was lost. Never mark D1 failed without checking Cloudflare.
       try {
-        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+        const workflowId = current.state.approvedCallId
+          ? await approvalWorkflowId(taskId, current.state.approvedCallId)
+          : taskId;
+        const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
         const workflow = await instance.status();
         if (workflow.status === "errored" || workflow.status === "terminated") {
           const current = await store.load(taskId, owner.ownerKey);
