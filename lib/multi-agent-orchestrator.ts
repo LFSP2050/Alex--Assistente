@@ -113,7 +113,7 @@ export async function executeMultiAgentPlan<T>(
   const registry: GoalCapability[] = plan.steps.map(step => ({
     id: step.capability,
     agent: step.agent,
-    access: "read",
+    access: "read" as const,
     idempotent: true,
     maxAttempts: 1,
   })).filter((item, index, all) => all.findIndex(candidate => candidate.id === item.id) === index);
