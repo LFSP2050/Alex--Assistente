@@ -4,8 +4,8 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft } from "@/lib/chat-actions";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" } };
-type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -53,18 +53,31 @@ export default function JarvisPage() {
         const signature = [status, data.step ?? 0, data.result || "", data.pendingApproval?.tool || ""].join("|");
         if (signature !== lastDevUpdate.current) {
           lastDevUpdate.current = signature;
-          if (status === "completed" || status === "failed" || status === "needs_approval") {
-            if (!restoredDevTask.current) {
+          if (status === "needs_approval") {
+          const summary = "A tarefa está à espera da tua aprovação para executar: " +
+            (data.pendingApproval?.tool || "uma operação protegida") + ". " +
+            (data.pendingApproval?.reason || "O ALEX não executará esta operação sem autorização explícita.");
+          if (data.pendingApproval?.callId) {
+            setMessages(current => [...current, {
+              role: "assistant",
+              agent: "ALEX · Aprovação",
+              content: summary,
+              pendingDevApproval: { taskId: devTaskId, callId: data.pendingApproval.callId, tool: data.pendingApproval.tool || "operação protegida", status: "pending" }
+            }]);
+          } else if (!restoredDevTask.current) {
+            setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
+          }
+          window.localStorage.setItem("alex-development-task-id", devTaskId);
+          setDevTaskId("");
+        } else if (status === "completed" || status === "failed") {
+          if (!restoredDevTask.current) {
             const summary = status === "completed"
               ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
-              : status === "needs_approval"
-                ? "A tarefa está à espera de aprovação.\n" + (data.pendingApproval?.reason || "")
-                : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
+              : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
             setMessages(current => [...current, { role: "assistant", agent: "ALEX · Desenvolvimento", content: summary }]);
-            }
-            window.localStorage.removeItem("alex-development-task-id");
-            setDevTaskId("");
           }
+          window.localStorage.removeItem("alex-development-task-id");
+          setDevTaskId("");
         }
         if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
       } catch (cause) {
@@ -209,6 +222,35 @@ export default function JarvisPage() {
     } finally { setBusy(false); }
   }
 
+  async function approveDevelopmentOperation(index: number) {
+    const pending = messages[index]?.pendingDevApproval;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/development-agent/workflow/approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: pending.taskId, callId: pending.callId }),
+        cache: "no-store"
+      });
+      const data = await response.json();
+      if (!response.ok && data.reconciliationRequired !== true) throw new Error(data.error || "Não foi possível aprovar a operação.");
+      const message = data.reconciliationRequired === true
+        ? "A aprovação foi registada. O ALEX está a confirmar o arranque da execução durável sem repetir a operação."
+        : "Aprovação registada. O ALEX retomou a tarefa no servidor.";
+      setMessages(current => current.map((item, i) => i === index
+        ? { ...item, content: message, pendingDevApproval: { ...pending, status: "done" } }
+        : item));
+      restoredDevTask.current = false;
+      lastDevUpdate.current = "";
+      setDevTaskId(pending.taskId);
+      setDevStatus(data.status || "accepted");
+      localStorage.setItem("alex-development-task-id", pending.taskId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível aprovar a operação.");
+    } finally { setBusy(false); }
+  }
+
   async function send(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const text=input.trim();
@@ -335,7 +377,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
