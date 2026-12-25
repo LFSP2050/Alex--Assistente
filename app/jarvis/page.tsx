@@ -107,7 +107,6 @@ export default function JarvisPage() {
             return updated;
           });
           setDevTaskId("");
-          setDevTaskId("");
         }
         }
         if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
