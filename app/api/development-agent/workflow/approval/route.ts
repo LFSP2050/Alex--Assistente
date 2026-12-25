@@ -59,12 +59,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.taskId + ":" + pending.callId));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.taskId + ":" + body.callId));
     const workflowId = body.taskId + "-a-" + [...new Uint8Array(digest)].slice(0, 16).map(v => v.toString(16).padStart(2, "0")).join("");
     try {
       await env.ALEX_DEVELOPMENT_WORKFLOW.create({
         id: workflowId,
-        params: { taskId: body.taskId, ownerKey, approvedCallId: pending.callId },
+        params: { taskId: body.taskId, ownerKey, approvedCallId: body.callId },
       });
     } catch {
       try {
