@@ -16,6 +16,7 @@ import {
 export type AlexDevelopmentWorkflowParams = {
   taskId: string;
   ownerKey: string;
+  approvedCallId?: string;
 };
 
 type Env = {
@@ -30,10 +31,10 @@ type Env = {
 function validatePayload(value: unknown): value is AlexDevelopmentWorkflowParams {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const item = value as Record<string, unknown>;
-  return Object.keys(item).sort().join(",") === "ownerKey,taskId" &&
+  return (Object.keys(item).sort().join(",") === "ownerKey,taskId" || Object.keys(item).sort().join(",") === "approvedCallId,ownerKey,taskId") &&
     typeof item.taskId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(item.taskId) &&
     typeof item.ownerKey === "string" && /^[a-f0-9]{64}$/.test(item.ownerKey) &&
-    true;
+    (item.approvedCallId === undefined || (typeof item.approvedCallId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(item.approvedCallId)));
 }
 
 /**
@@ -58,6 +59,18 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       model: "@cf/zai-org/glm-4.7-flash",
     });
     const store = createD1DevelopmentTaskStore(this.env.ALEX_DB, this.env.AUTH_SECRET);
+    const approvedState = payload.approvedCallId
+      ? await store.load(payload.taskId, payload.ownerKey)
+      : null;
+    const pending = approvedState?.state.pendingApproval;
+    if (payload.approvedCallId && (
+      approvedState?.state.status !== "needs_approval" ||
+      approvedState.state.approvedCallId !== payload.approvedCallId ||
+      !pending || pending.callId !== payload.approvedCallId
+    )) {
+      throw new Error("Persisted approval does not match the pending protected operation.");
+    }
+
     const tools = createDevelopmentRepoTools({
       readFile: readEvolutionFile,
       listFiles: listEvolutionFiles,
@@ -75,6 +88,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       tools,
       store,
       maxSteps: 8,
+      ...(pending && payload.approvedCallId ? { approvedToolCall: { callId: pending.callId, tool: pending.tool, input: pending.input } } : {}),
       durableStep: {
         do: <T>(name: string, callback: () => Promise<T>) => step.do(name, callback),
       },
