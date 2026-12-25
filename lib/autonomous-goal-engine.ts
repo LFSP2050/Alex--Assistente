@@ -95,7 +95,7 @@ export function validateGoalPlan(
   const indegree = new Map<string, number>();
   const dependents = new Map<string, string[]>();
   for (const step of plan.steps) {
-    const uniqueDeps = new Set(step.dependsOn);
+    const uniqueDeps = new Set<string>(step.dependsOn as readonly string[]);
     if (uniqueDeps.size !== step.dependsOn.length || uniqueDeps.has(step.id)) {
       return { ok: false, error: "Duplicate or self dependency." };
     }
