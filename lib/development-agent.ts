@@ -27,7 +27,7 @@ export type DevelopmentTaskState = {
   step: number;
   messages: DevelopmentMessage[];
   result?: string;
-  pendingApproval?: { tool: string; input: Record<string, unknown>; reason: string };
+  pendingApproval?: { callId: string; tool: string; input: Record<string, unknown>; reason: string };
   updatedAt: string;
 };
 export type DevelopmentTaskStore = {
@@ -84,6 +84,7 @@ export async function runDevelopmentAgent(args: {
   onEvent?: (event: DevelopmentEvent) => void;
   maxSteps?: number;
   durableStep?: { do<T>(name: string, callback: () => Promise<T>): Promise<T> };
+  approvedToolCall?: { callId: string; tool: string; input: Record<string, unknown> };
 }): Promise<DevelopmentTaskState> {
   if (!args.ownerId?.trim() || args.ownerId.length > 512 || !TASK_ID.test(args.taskId) ||
       typeof args.prompt !== "string" || !args.prompt.trim() || args.prompt.length > 8_000) {
@@ -101,6 +102,7 @@ export async function runDevelopmentAgent(args: {
     }
     byName.set(tool.name, tool);
   }
+  const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
   const existing = await args.store.load(args.taskId, args.ownerId);
   let state: DevelopmentTaskState;
   let version = 0;
@@ -108,10 +110,41 @@ export async function runDevelopmentAgent(args: {
     state = existing.state;
     version = existing.version;
     if (state.schemaVersion !== 1 || state.taskId !== args.taskId || state.ownerId !== args.ownerId ||
-        !["running", "completed", "failed"].includes(state.status) || !Array.isArray(state.messages)) {
+        !["running", "completed", "failed", "needs_approval"].includes(state.status) || !Array.isArray(state.messages)) {
       throw new Error("Development task cannot be resumed in its current state.");
     }
-    if (state.status !== "running") {
+    if (state.status === "needs_approval") {
+      const pending = state.pendingApproval;
+      const approved = args.approvedToolCall;
+      const tool = pending ? byName.get(pending.tool) : undefined;
+      const pendingValidation = pending && tool ? tool.validate(pending.input) : null;
+      if (!pending || !approved || !tool || tool.access !== "protected" || !pendingValidation?.ok ||
+          approved.callId !== pending.callId || approved.tool !== pending.tool ||
+          JSON.stringify(approved.input) !== JSON.stringify(pending.input) ||
+          JSON.stringify(pendingValidation.value) !== JSON.stringify(pending.input)) {
+        throw new Error("Protected tool approval is missing or does not match the pending operation.");
+      }
+      state = { ...state, status: "running", pendingApproval: undefined, result: undefined };
+      if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
+        throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
+      }
+      version++;
+      const invokeApprovedTool = () => tool.execute(pending.input, { ownerId: args.ownerId, taskId: args.taskId, signal: signal });
+      const output = args.durableStep
+        ? await args.durableStep.do("development-approved-tool-" + pending.callId, invokeApprovedTool)
+        : await invokeApprovedTool();
+      state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: pending.callId, name: pending.tool, content: safeJson(output) }] };
+      state.updatedAt = new Date().toISOString();
+      if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
+        throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
+      }
+      version++;
+      state = { ...state, messages: [...state.messages, { role: "user", content: "A operação protegida foi aprovada e executada. Continua a tarefa: " + args.prompt }] };
+      if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
+        throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
+      }
+      version++;
+    } else if (state.status !== "running") {
       state = {
         ...state,
         status: "running",
@@ -142,7 +175,6 @@ export async function runDevelopmentAgent(args: {
     version++;
     state = next;
   };
-  const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
   const toolSpecs = [...byName.values()].map(tool => ({
     name: tool.name, description: tool.description,
     inputSchema: tool.inputSchema
@@ -182,7 +214,7 @@ export async function runDevelopmentAgent(args: {
         }
         if (tool.access === "protected") {
           const approvalReason = "This capability is protected and cannot run autonomously.";
-          state = { ...state, status: "needs_approval", pendingApproval: { tool: call.name, input: validation.value, reason: approvalReason } };
+          state = { ...state, status: "needs_approval", pendingApproval: { callId: call.id, tool: call.name, input: validation.value, reason: approvalReason } };
           await persist(state);
           args.onEvent?.({ type: "approval.required", taskId: args.taskId, tool: call.name, reason: approvalReason });
           return state;

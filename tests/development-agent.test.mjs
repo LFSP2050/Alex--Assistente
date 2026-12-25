@@ -137,3 +137,61 @@ test("opaque workflow owner keys are stable, secret-bound and do not reveal the 
   assert.notEqual(first, otherSecret);
   await assert.rejects(deriveDevelopmentOwnerKey("short", "google-subject-123"));
 });
+
+
+test("executes a protected tool only after an exact owner approval on resume", async () => {
+  const store = memoryStore();
+  let executions = 0;
+  const protectedTool = {
+    name: "account.send",
+    access: "protected",
+    description: "Send an external action.",
+    inputSchema: { type: "object", additionalProperties: false },
+    validate: input => ({ ok: true, value: input }),
+    execute: async input => { executions++; return { sent: true, input }; }
+  };
+  const initial = await runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_task_123456789", prompt: "Send this",
+    store, tools: [protectedTool],
+    model: async () => ({ content: "Approval required.", toolCalls: [{ id: "send1", name: "account.send", input: { recipient: "test" } }] })
+  });
+  assert.equal(initial.status, "needs_approval");
+  assert.equal(initial.pendingApproval.callId, "send1");
+  assert.equal(executions, 0);
+
+  await assert.rejects(runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_task_123456789", prompt: "Continue",
+    store, tools: [protectedTool],
+    approvedToolCall: { callId: "send1", tool: "account.send", input: { recipient: "other" } },
+    model: async () => ({ content: "Completed." })
+  }), /does not match the pending operation/);
+  assert.equal(executions, 0);
+
+  const resumed = await runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_task_123456789", prompt: "Continue",
+    store, tools: [protectedTool],
+    approvedToolCall: { callId: "send1", tool: "account.send", input: { recipient: "test" } },
+    model: async () => ({ content: "Completed after approval." })
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(executions, 1);
+  assert.equal(resumed.messages.filter(message => message.role === "tool" && message.name === "account.send").length, 1);
+});
+
+test("does not resume a protected task without explicit approval", async () => {
+  const store = memoryStore();
+  const tool = {
+    name: "account.send", access: "protected", description: "Send.",
+    inputSchema: { type: "object" }, validate: input => ({ ok: true, value: input }),
+    execute: async () => { throw new Error("must not execute"); }
+  };
+  await runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_required_123456", prompt: "Send",
+    store, tools: [tool],
+    model: async () => ({ content: "", toolCalls: [{ id: "c1", name: "account.send", input: {} }] })
+  });
+  await assert.rejects(runDevelopmentAgent({
+    ownerId: "owner", taskId: "approval_required_123456", prompt: "Continue",
+    store, tools: [tool], model: async () => ({ content: "No." })
+  }), /approval is missing/);
+});
