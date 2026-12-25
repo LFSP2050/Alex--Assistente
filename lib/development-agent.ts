@@ -103,7 +103,9 @@ export async function runDevelopmentAgent(args: {
     }
     byName.set(tool.name, tool);
   }
-  const signal = args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000);
+  // HTTP executions have one bounded request lifetime; Workflow executions get a fresh timeout per checkpointed operation.
+  const signal = args.durableStep ? null : (args.signal ? AbortSignal.any([args.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000));
+  const operationSignal = () => args.durableStep ? AbortSignal.timeout(120_000) : signal!;
   const existing = await args.store.load(args.taskId, args.ownerId);
   let state: DevelopmentTaskState;
   let version = 0;
@@ -130,7 +132,7 @@ export async function runDevelopmentAgent(args: {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
       }
       version++;
-      const invokeApprovedTool = () => tool.execute(pending.input, { ownerId: args.ownerId, taskId: args.taskId, signal: signal });
+      const invokeApprovedTool = () => tool.execute(pending.input, { ownerId: args.ownerId, taskId: args.taskId, signal: operationSignal() });
       const output = args.durableStep
         ? await args.durableStep.do("development-approved-tool-" + pending.callId, invokeApprovedTool)
         : await invokeApprovedTool();
@@ -182,7 +184,7 @@ export async function runDevelopmentAgent(args: {
   }));
   try {
     for (let step = state.step; step < maxSteps; step++) {
-      if (signal.aborted) throw new Error("Development task timed out or was cancelled.");
+      if (signal?.aborted) throw new Error("Development task timed out or was cancelled.");
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });
       const invokeModel = () => args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal });
       const response = args.durableStep
