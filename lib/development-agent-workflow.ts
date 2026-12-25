@@ -64,7 +64,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       : null;
     const pending = approvedState?.state.pendingApproval;
     if (payload.approvedCallId && (
-      approvedState?.state.status !== "needs_approval" ||
+      (approvedState?.state.status !== "needs_approval" && approvedState?.state.status !== "running") ||
       approvedState.state.approvedCallId !== payload.approvedCallId ||
       !pending || pending.callId !== payload.approvedCallId
     )) {
