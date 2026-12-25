@@ -50,3 +50,20 @@ test("reports empty or non-object JSON responses safely", async () => {
   const array = new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
   await assert.rejects(readDevelopmentAgentResponse(array), /Resposta JSON inválida.*HTTP 200/);
 });
+
+test("preserves an ambiguous Workflow start so the client can reconcile by task ID", async () => {
+  const response = new Response(JSON.stringify({
+    taskId: "0123456789abcdef0123456789abcdef",
+    status: "starting",
+    durable: false,
+    reconciliationRequired: true,
+    error: "O arranque ainda não pôde ser confirmado."
+  }), {
+    status: 503,
+    headers: { "content-type": "application/json" }
+  });
+  const result = await readDevelopmentAgentResponse(response);
+  assert.equal(result.status, "starting");
+  assert.equal(result.reconciliationRequired, true);
+  assert.equal(result.taskId, "0123456789abcdef0123456789abcdef");
+});
