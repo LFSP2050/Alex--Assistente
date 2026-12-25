@@ -46,7 +46,7 @@ test("retries idempotent failures but never repeats a non-idempotent write", asy
   assert.equal(retryResult.status, "completed");
   assert.equal(reads, 2);
 
-  const writePlan = { ...plan, steps: [plan.steps[1]] };
+  const writePlan = { ...plan, steps: [{ ...plan.steps[1], dependsOn: [] }] };
   const writeResult = await executeGoalPlan(writePlan, registry, {
     execute: async () => { writes++; throw new Error("ambiguous response"); },
     verify: async () => ({ ok: true }),
