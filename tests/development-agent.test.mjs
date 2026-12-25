@@ -240,3 +240,67 @@ test("durable workflow gives each model and tool checkpoint its own timeout sign
   assert.ok(signals.every(signal => signal instanceof AbortSignal));
   assert.equal(new Set(signals).size, 3);
 });
+
+
+test("replays a completed durable tool checkpoint without repeating its external side effect", async () => {
+  const store = memoryStore();
+  const checkpointResults = new Map();
+  let modelCalls = 0;
+  let externalExecutions = 0;
+  let simulateLostDelivery = true;
+
+  const durableStep = {
+    async do(name, callback) {
+      if (checkpointResults.has(name)) return structuredClone(checkpointResults.get(name));
+      const result = await callback();
+      checkpointResults.set(name, structuredClone(result));
+      // Simulate the Workflow process losing the response after the checkpoint
+      // has durably recorded a successful external tool result, before D1 CAS.
+      if (name === "development-tool-1-read1" && simulateLostDelivery) {
+        simulateLostDelivery = false;
+        throw new Error("simulated interruption after durable checkpoint");
+      }
+      return result;
+    }
+  };
+
+  const args = {
+    ownerId: "opaque-owner-key",
+    taskId: "checkpoint_replay_task_123",
+    prompt: "Inspect safely",
+    store,
+    tools: [{
+      name: "repo.read",
+      access: "read",
+      description: "Read a file.",
+      inputSchema: { type: "object", additionalProperties: false },
+      validate: input => ({ ok: true, value: input }),
+      execute: async () => {
+        externalExecutions++;
+        return { revision: "abc123", files: 2 };
+      }
+    }],
+    model: async () => {
+      modelCalls++;
+      return modelCalls === 1
+        ? { content: "Reading.", toolCalls: [{ id: "read1", name: "repo.read", input: {} }] }
+        : { content: "Finished after recovery." };
+    },
+    durableStep
+  };
+
+  await assert.rejects(runDevelopmentAgent(args), /simulated interruption/);
+  const interrupted = await store.load(args.taskId, args.ownerId);
+  assert.equal(interrupted.state.status, "failed");
+  assert.equal(externalExecutions, 1);
+
+  const resumed = await runDevelopmentAgent(args);
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.result, "Finished after recovery.");
+  assert.equal(externalExecutions, 1, "the checkpoint replay must not repeat the external side effect");
+  assert.equal(resumed.messages.filter(message => message.role === "tool" && message.name === "repo.read").length, 1);
+  assert.deepEqual([...checkpointResults.keys()], [
+    "development-model-1",
+    "development-tool-1-read1"
+  ]);
+});
