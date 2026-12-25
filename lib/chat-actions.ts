@@ -75,8 +75,8 @@ export type MetricoolChatDraft = {
  */
 export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | null {
   if (typeof value !== "string" || value.length > 8_000) return null;
-  const normalized = value.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
-  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao)\\s+(?:uma\\s+)?(?:publicacao\\s+)?(?:no\\s+)?metricool\\s*:\\s*(.+)$/i);
+  const normalized = value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao)\s+(?:uma\s+)?(?:publicacao\s+)?(?:no\s+)?metricool\s*:\s*(.+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(";").map(part => part.trim());
@@ -85,7 +85,7 @@ export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | nul
 
   const fields = new Map<string, string>();
   for (const part of parts) {
-    const field = part.match(/^(data|redes|media|marca)\\s*:\\s*(.*)$/i);
+    const field = part.match(/^(data|redes|media|marca)\s*:\s*(.*)$/i);
     if (!field) return null;
     const key = field[1].toLowerCase();
     if (fields.has(key) || !field[2].trim()) return null;
@@ -103,7 +103,7 @@ export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | nul
 
   const media = (fields.get("media") || "").split(",").map(value => value.trim()).filter(Boolean);
   const brandId = fields.get("marca") || "8979655";
-  if (!/^\\d+$/.test(brandId) || media.length > 10 ||
+  if (!/^\d+$/.test(brandId) || media.length > 10 ||
       !media.every(url => isAllowedMetricoolMediaUrl(url) && isMetricoolMediaCompatible(url, providers)) ||
       (providers.some(provider => provider === "instagram" || provider === "tiktok") && media.length === 0)) return null;
 
