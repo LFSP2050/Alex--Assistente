@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
-import { parseTodoistChatDraft } from "@/lib/chat-actions";
+import { parseTodoistChatDraft, parseTodoistCompleteDraft } from "@/lib/chat-actions";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4" }; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" } };
 type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -186,12 +186,14 @@ export default function JarvisPage() {
       const response = await fetch("/api/actions/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "todoist.create", payload: pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ action: pending.action, payload: pending.payload, confirmationToken: pending.token }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
-      const result = "Tarefa criada no Todoist: " + String(data.task?.content || pending.payload.content) +
-        (data.task?.due?.date || pending.payload.dueString ? "\nPrazo: " + String(data.task?.due?.date || pending.payload.dueString) : "") + ".";
+      const result = pending.action === "todoist.complete"
+        ? "Tarefa concluída no Todoist: " + pending.payload.content + "."
+        : "Tarefa criada no Todoist: " + String(data.task?.content || pending.payload.content) +
+          (data.task?.due?.date || pending.payload.dueString ? "\nPrazo: " + String(data.task?.due?.date || pending.payload.dueString) : "") + ".";
       setMessages(current => current.map((message, i) => i === index
         ? { ...message, content: result, pendingTodoist: { ...pending, status: "done" } }
         : message));
@@ -208,8 +210,21 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
+      const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
-      if (todoistDraft) {
+      if (todoistCompleteDraft) {
+        const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
+        const listData = await listResponse.json();
+        if (!listResponse.ok) throw new Error(listData.error || "Não foi possível consultar as tarefas Todoist.");
+        const tasks = Array.isArray(listData.tasks) ? listData.tasks : [];
+        const matches = tasks.filter((task: any) => String(task.content || "").trim().toLocaleLowerCase("pt-PT") === todoistCompleteDraft.content.toLocaleLowerCase("pt-PT"));
+        if (matches.length !== 1) throw new Error(matches.length ? "Existem várias tarefas com esse título. Indica um título mais específico." : "Não encontrei uma tarefa com esse título exato no Todoist.");
+        const payload = { taskId: String(matches[0].id), content: String(matches[0].content) };
+        const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "todoist.complete", payload }), cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação.");
+        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a conclusão desta tarefa?") + "\n\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { token: String(data.confirmationToken), action: "todoist.complete", payload, status: "pending" } }]);
+      } else if (todoistDraft) {
         const response = await fetch("/api/actions/prepare", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -223,7 +238,7 @@ export default function JarvisPage() {
           role: "assistant",
           agent: "Todoist · Confirmação",
           content: proposal + "\n\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
-          pendingTodoist: { token: String(data.confirmationToken), payload: todoistDraft, status: "pending" },
+          pendingTodoist: { token: String(data.confirmationToken), action: "todoist.create", payload: todoistDraft, status: "pending" },
         }]);
       } else {
       const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
@@ -313,7 +328,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>Confirmar criação no Todoist</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
