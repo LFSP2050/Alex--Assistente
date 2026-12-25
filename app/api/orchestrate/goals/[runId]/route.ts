@@ -33,9 +33,7 @@ export async function GET(
     const events = await listGoalEngineEvents(session.sub, runId, limit);
     return NextResponse.json({
       runId,
-      status: events.length ? events.at(-1)?.event.type === "step.failed" ? "failed" :
-        events.at(-1)?.event.type === "approval.required" ? "needs_approval" :
-        events.at(-1)?.event.type === "step.verified" ? "progressing" : "running" : "not_found",
+      status: events.length ? "recorded" : "not_found",
       count: events.length,
       events,
     }, { headers: { "Cache-Control": "no-store" } });
