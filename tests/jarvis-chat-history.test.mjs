@@ -31,3 +31,21 @@ test("bounds restored history and validates message roles", () => {
   assert.equal(restored.every(item => item.role === "user"), true);
 });
 
+
+
+test("does not persist Metricool confirmation tokens or post payloads", () => {
+  const serialized = serializeJarvisChatHistory([{
+    role: "assistant",
+    content: "Confirma o agendamento Metricool.",
+    pendingMetricool: {
+      token: "secret-metricool-token",
+      payload: { text: "private campaign", providers: ["instagram"], media: ["https://cdn.example.com/photo.jpg"] },
+      status: "pending"
+    }
+  }]);
+  assert.equal(serialized.includes("secret-metricool-token"), false);
+  assert.equal(serialized.includes("private campaign"), false);
+  const restored = restoreJarvisChatHistory(serialized);
+  assert.equal(restored.length, 1);
+  assert.match(restored[0].content, /confirmação expirou/);
+});
