@@ -63,12 +63,12 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       ? await store.load(payload.taskId, payload.ownerKey)
       : null;
     const pending = approvedState?.state.pendingApproval;
-    if (payload.approvedCallId && (
-      (approvedState?.state.status !== "needs_approval" && approvedState?.state.status !== "running") ||
-      approvedState.state.approvedCallId !== payload.approvedCallId ||
-      !pending || pending.callId !== payload.approvedCallId
-    )) {
-      throw new Error("Persisted approval does not match the pending protected operation.");
+    if (payload.approvedCallId) {
+      if (!approvedState || (approvedState.state.status !== "needs_approval" && approvedState.state.status !== "running") ||
+          approvedState.state.approvedCallId !== payload.approvedCallId ||
+          !pending || pending.callId !== payload.approvedCallId) {
+        throw new Error("Persisted approval does not match the pending protected operation.");
+      }
     }
 
     const tools = createDevelopmentRepoTools({
