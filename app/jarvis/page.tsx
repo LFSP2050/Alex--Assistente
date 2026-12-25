@@ -284,7 +284,13 @@ export default function JarvisPage() {
     try{
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
-      if (todoistCompleteDraft) {
+      const calendarEventDraft = parseCalendarEventCommand(text);
+      if (calendarEventDraft) {
+        const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "calendar.create", payload: calendarEventDraft }), cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação do evento.");
+        setMessages([...next, { role: "assistant", agent: "Google Calendar · Confirmação", content: String(data.summary || "Confirma a criação deste evento?") + "\\n\\nO evento ainda não foi criado. Confirma abaixo para executar.", pendingCalendar: { token: String(data.confirmationToken), action: "calendar.create", payload: calendarEventDraft, status: "pending" } }]);
+      } else if (todoistCompleteDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
         const listData = await listResponse.json();
         if (!listResponse.ok) throw new Error(listData.error || "Não foi possível consultar as tarefas Todoist.");
@@ -401,7 +407,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
