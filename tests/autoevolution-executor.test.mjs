@@ -13,7 +13,7 @@ test("rejects traversal, absolute paths and non-source roots", () => {
   }
 });
 test("rejects protected security, workflow, dependency and migration paths", () => {
-  for (const path of ["lib/autoevolution-policy.ts", "lib/api-security.ts", "app/api/development-agent/route.ts", ".github/workflows/evil.yml", "migrations/0003.sql", "package.json", "wrangler.jsonc"]) {
+  for (const path of ["lib/autoevolution-policy.ts", "lib/api-security.ts", "app/api/development-agent/route.ts", "app/api/development-agent/workflow/route.ts", "app/api/development-agent/workflow/approval/route.ts", ".github/workflows/evil.yml", "migrations/0003.sql", "package.json", "wrangler.jsonc"]) {
     const rootPath = path.startsWith(".") || path.startsWith("migrations") || path === "package.json" || path === "wrangler.jsonc" ? path : path;
     assert.equal(validateEvolutionPatch([{ path: rootPath, operation: "update", content: "x" }]).valid, false, path);
   }
