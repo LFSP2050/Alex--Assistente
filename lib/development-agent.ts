@@ -214,7 +214,13 @@ export async function runDevelopmentAgent(args: {
       if (assistantIndex >= 0) {
         const assistant = state.messages[assistantIndex];
         if (assistant.role === "assistant" && assistant.toolCalls) {
+          const recoveryCallIds = new Set<string>();
           for (const call of assistant.toolCalls) {
+            if (!call || typeof call.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(call.id) ||
+                typeof call.name !== "string" || !TOOL_NAME.test(call.name) || recoveryCallIds.has(call.id)) {
+              throw new Error("Persisted model tool call is invalid during durable recovery.");
+            }
+            recoveryCallIds.add(call.id);
             const alreadyRecorded = state.messages.slice(assistantIndex + 1).some(
               message => message.role === "tool" && message.toolCallId === call.id
             );
