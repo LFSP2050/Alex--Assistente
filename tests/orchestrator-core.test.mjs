@@ -132,7 +132,7 @@ test("JARVIS prepares Todoist writes in chat and only executes after explicit co
   assert.match(page, /fetch\("\/api\/orchestrate"/);
   assert.match(page, /fetch\("\/api\/actions\/prepare"/);
   assert.match(page, /pending\.status !== "pending"/);
-  assert.match(page, /fetch\("\/api\/todoist\/tasks"/);
+  assert.match(page, /fetch\("\/api\/actions\/execute"/);
   assert.match(page, /Confirmar criação no Todoist/);
 });
 
