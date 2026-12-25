@@ -24,3 +24,13 @@ export function parseTodoistChatDraft(value: string): TodoistChatDraft | null {
   }
   return { content, ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
 }
+
+
+export function parseTodoistCompleteDraft(value: string): { content: string } | null {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^(?:conclui|termina|marca\s+como\s+conclu[ií]da)\s+(?:a\s+)?tarefa(?:\s+no\s+todoist)?\s*:\s*(.+)$/i);
+  if (!match) return null;
+  const content = match[1].trim();
+  if (!content || content.length > 500) return null;
+  return { content };
+}
