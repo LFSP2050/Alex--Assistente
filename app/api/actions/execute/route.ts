@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
+import { consumeActionConfirmation } from "@/lib/action-confirmation";
+
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest) {
+  const originError = requireSameOrigin(request);
+  if (originError) return originError;
+  const limited = await enforceDistributedRateLimit(request, "confirmed-action-execute", 5, 60_000);
+  if (limited) return limited;
+
+  const google = await getGoogleSessionOrPersistent(request);
+  if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
+  const session = await getTodoistSessionOrPersistent(request);
+  if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) {
+    return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
+  }
+
+  try {
+    const body = await readBoundedJson(request, 8_192) as Record<string, unknown>;
+    if (body.action !== "todoist.create" || !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+      return NextResponse.json({ error: "Ação confirmada desconhecida ou inválida." }, { status: 400 });
+    }
+    const input = body.payload as Record<string, unknown>;
+    const content = typeof input.content === "string" ? input.content.trim().slice(0, 500) : "";
+    const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
+    const dueString = typeof input.dueString === "string" ? input.dueString.trim().slice(0, 200) : "";
+    const priority = ["p1", "p2", "p3", "p4"].includes(String(input.priority)) ? String(input.priority) : "";
+    if (!content || Object.keys(input).some(key => !["content", "projectId", "dueString", "priority"].includes(key))) {
+      return NextResponse.json({ error: "Os dados da tarefa são inválidos." }, { status: 400 });
+    }
+    const payload = {
+      content,
+      ...(projectId ? { projectId } : {}),
+      ...(dueString ? { dueString } : {}),
+      ...(priority ? { priority } : {}),
+    };
+    let confirmed = false;
+    try {
+      confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.create", payload, session.owner_email.toLowerCase());
+    } catch {
+      return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 });
+    }
+    if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
+
+    const todoistPayload: Record<string, unknown> = { content };
+    if (projectId) todoistPayload.project_id = projectId;
+    if (dueString) todoistPayload.due_string = dueString;
+    const priorities: Record<string, number> = { p1: 4, p2: 3, p3: 2, p4: 1 };
+    if (priority) todoistPayload.priority = priorities[priority];
+    const result = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(todoistPayload) });
+    const response = NextResponse.json({ ok: true, task: result.data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    if (result.session.refresh_token !== session.refresh_token) setTodoistSessionCookie(response, result.session);
+    return response;
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível executar a ação confirmada." }, { status: 502 });
+  }
+}
