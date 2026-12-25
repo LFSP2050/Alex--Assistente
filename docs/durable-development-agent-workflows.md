@@ -90,3 +90,31 @@ Design each `step.do()` callback as a small unit that stays below the Free plan'
 - The extracted registry preserves the current permissions: three read-only tools and one isolated Draft PR writer. It still calls the existing GitHub App adapter, which currently reads credentials from `process.env`; Workflow-safe environment injection remains outstanding.
 - GitHub Actions run `51041442478` for commit `1dbee150c5462c2ab0800994f317fc51ff4f521c` completed successfully. Next.js build, application/D1 contract tests, Worker build, local D1 migrations and local Worker/D1 smoke tests passed. Live dispatcher/OAuth checks were skipped for this push event.
 - No Workflow class, binding, durable task endpoint or owner-key change has been implemented. The current HTTP runner remains the only execution path.
+
+
+## Estado revisto após a implementação do Workflow durável (2026-12-25)
+
+A secção histórica acima descreve o estado em 2026-12-22 e já não representa o código atual. O estado atual é:
+
+- Existe uma classe Cloudflare Workflow exportada pelo Worker, com D1 cifrada e owner-scoped como fonte de verdade.
+- A criação autenticada de tarefas está em `POST /api/development-agent/workflow`; a consulta autenticada está em `GET` na mesma rota.
+- Cada chamada ao modelo e cada execução de ferramenta tem um checkpoint `step.do()` individual.
+- A lista de ferramentas do agente de desenvolvimento está separada da rota Next.js e usa credenciais GitHub App passadas pelo ambiente do Workflow.
+- A aprovação explícita de uma ferramenta protegida está em `POST /api/development-agent/workflow/approval`. O cliente envia apenas os IDs da tarefa e da chamada; os parâmetros são recuperados do estado D1 cifrado.
+- A aprovação usa CAS e um ID determinístico de Workflow para permitir reconciliação de pedidos repetidos.
+- A aprovação está ligada à conversa JARVIS, com botão explícito no próprio chat.
+- A PR #142 foi integrada na branch isolada `cloudflare/metricool-port` em 2026-12-25 (merge commit `c52a72f30810b0b595a21d3bbfa9314eb89125e8`). Os checks da PR passaram: validação Cloudflare, build/testes isolados e preview mobile. O deployment foi explicitamente ignorado.
+- Uma correção posterior mantém o botão de aprovação disponível se o arranque do Workflow tiver resposta ambígua, permitindo repetir a chamada de criação com o mesmo ID determinístico sem repetir a operação protegida.
+
+### Limitações ainda por validar
+
+- A CI do merge commit está a decorrer; a aprovação da PR não substitui os checks do commit de integração.
+- Ainda não foi feito um teste real num ambiente de staging Cloudflare que prove continuação após fechar o browser, recuperação após falha do Workflow e não duplicação de efeitos externos.
+- O agente de desenvolvimento só dispõe de ferramentas GitHub de leitura e criação/atualização de Draft PR isolada. Não pode fazer merge nem deploy.
+- O orquestrador do chat continua a classificar a maioria das operações como read-only; existem ações confirmáveis em endpoints específicos, mas nem todas estão ligadas ao mesmo fluxo de conversa.
+- A integração Home Assistant depende de URL HTTPS e token configurados no Worker. Sem esses dados não há controlo real da casa.
+- A validação local/CI não prova que OAuth, Metricool, Todoist, Google Calendar ou Home Assistant estejam ligados na conta real do proprietário.
+
+### Critério de conclusão
+
+Não considerar o ALEX pronto para substituir o ChatGPT até: (1) todos os checks do commit integrado passarem; (2) staging comprovar a durabilidade e idempotência; (3) as ações suportadas no chat único serem cobertas por testes de ponta a ponta; (4) cada integração real ser verificada com as respetivas credenciais; e (5) existir um caminho seguro de recuperação/monitorização. Produção permanece sem deployment.
