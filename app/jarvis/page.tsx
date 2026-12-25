@@ -2,10 +2,9 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
-import { parseTodoistChatDraft, parseTodoistCompleteDraft } from "@/lib/chat-actions";
-import { parseCalendarEventCommand } from "@/lib/orchestrator-core";
+import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft } from "@/lib/chat-actions";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" }; pendingCalendar?: { token: string; action: "calendar.create"; payload: { summary: string; start: string; end: string }; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -231,20 +230,24 @@ export default function JarvisPage() {
     if (!pending || pending.status !== "pending" || busy) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/actions/execute", {
+      const response = await fetch("/api/calendar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "calendar.create", payload: pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        cache: "no-store"
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento.");
-      const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) + ".";
-      setMessages(current => current.map((message, i) => i === index ? { ...message, content: result, pendingCalendar: { ...pending, status: "done" } } : message));
+      if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento no Google Calendar.");
+      const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) +
+        ".\nInício: " + pending.payload.start + "\nFim: " + pending.payload.end;
+      setMessages(current => current.map((message, i) => i === index
+        ? { ...message, content: result, pendingCalendar: { ...pending, status: "done" } }
+        : message));
       speak(result);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Erro ao criar evento."); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao criar evento.");
+    } finally { setBusy(false); }
   }
-
   async function approveDevelopmentOperation(index: number) {
     const pending = messages[index]?.pendingDevApproval;
     if (!pending || pending.status !== "pending" || busy) return;
@@ -282,14 +285,23 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
+      const calendarDraft = parseCalendarCreateDraft(text);
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
-      const calendarEventDraft = parseCalendarEventCommand(text);
-      if (calendarEventDraft) {
-        const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "calendar.create", payload: calendarEventDraft }), cache: "no-store" });
+      if (calendarDraft) {
+        const response = await fetch("/api/actions/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "calendar.create", payload: calendarDraft }),
+          cache: "no-store"
+        });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação do evento.");
-        setMessages([...next, { role: "assistant", agent: "Google Calendar · Confirmação", content: String(data.summary || "Confirma a criação deste evento?") + "\\n\\nO evento ainda não foi criado. Confirma abaixo para executar.", pendingCalendar: { token: String(data.confirmationToken), action: "calendar.create", payload: calendarEventDraft, status: "pending" } }]);
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a criação do evento.");
+        setMessages([...next, {
+          role: "assistant", agent: "Google Calendar · Confirmação",
+          content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
+          pendingCalendar: { token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
+        }]);
       } else if (todoistCompleteDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
         const listData = await listResponse.json();
@@ -407,7 +419,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
