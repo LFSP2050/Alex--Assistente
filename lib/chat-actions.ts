@@ -1,3 +1,4 @@
+/** Isolated Cloudflare rollout: explicit Todoist chat writes require a one-use confirmation. */
 export type TodoistChatDraft = {
   content: string;
   dueString?: string;
