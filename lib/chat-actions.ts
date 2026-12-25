@@ -78,8 +78,7 @@ export type MetricoolChatDraft = {
  */
 export function parseMetricoolPostDraft(value: string, now = Date.now()): MetricoolChatDraft | null {
   if (typeof value !== "string" || value.length > 8_000) return null;
-  const normalized = value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao|prepara|cria)\s+(?:uma\s+)?(?:publicacao\s+)?(?:no\s+)?metricool\s*:\s*(.+)$/i);
+  const match = value.trim().match(/^(?:agenda|agendar|prepara|cria)\s+(?:uma\s+)?(?:publica[cç][aã]o\s+)?(?:no\s+)?metricool\s*:\s*(.+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(";").map(part => part.trim());
