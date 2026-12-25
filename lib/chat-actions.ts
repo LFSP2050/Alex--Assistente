@@ -63,9 +63,12 @@ export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | n
 export type MetricoolChatDraft = {
   text: string;
   dateTime: string;
-  providers: Array<"facebook" | "instagram" | "tiktok" | "linkedin" | "twitter" | "threads" | "bluesky">;
+  providers: Array<"facebook" | "instagram" | "tiktok" | "youtube" | "linkedin" | "twitter" | "threads" | "bluesky">;
   media: string[];
   brandId: string;
+  youtubeTitle?: string;
+  youtubeType?: "video" | "short";
+  youtubeMadeForKids?: boolean;
 };
 
 /**
@@ -73,10 +76,10 @@ export type MetricoolChatDraft = {
  * unsupported networks, invalid Lisbon wall-clock times and incompatible media
  * stay in normal chat and never create a post.
  */
-export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | null {
+export function parseMetricoolPostDraft(value: string, now = Date.now()): MetricoolChatDraft | null {
   if (typeof value !== "string" || value.length > 8_000) return null;
-  const normalized = value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao)\s+(?:uma\s+)?(?:publicacao\s+)?(?:no\s+)?metricool\s*:\s*(.+)$/i);
+  const normalized = value.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+  const match = normalized.match(/^(?:agenda|agendar|agenda publicacao|prepara|cria)\\s+(?:uma\\s+)?(?:publicacao\\s+)?(?:no\\s+)?metricool\\s*:\\s*(.+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(";").map(part => part.trim());
@@ -85,27 +88,46 @@ export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | nul
 
   const fields = new Map<string, string>();
   for (const part of parts) {
-    const field = part.match(/^(data|redes|media|marca)\s*:\s*(.*)$/i);
+    const field = part.match(/^([^:]+):\\s*(.+)$/);
     if (!field) return null;
-    const key = field[1].toLowerCase();
+    const key = field[1].trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
     if (fields.has(key) || !field[2].trim()) return null;
     fields.set(key, field[2].trim());
   }
 
-  const dateTime = fields.get("data") || "";
+  const dateTime = fields.get("data") || fields.get("data/hora") || "";
   const timestamp = parseMetricoolLocalDateTime(dateTime);
-  if (!Number.isFinite(timestamp) || timestamp <= Date.now()) return null;
+  if (!Number.isFinite(timestamp) || timestamp <= now) return null;
 
-  const allowed = new Set(["facebook", "instagram", "tiktok", "linkedin", "twitter", "threads", "bluesky"]);
+  const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "threads", "bluesky"]);
   const providers = (fields.get("redes") || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
   if (providers.length < 1 || providers.length > 5 || new Set(providers).size !== providers.length ||
       !providers.every(provider => allowed.has(provider))) return null;
 
   const media = (fields.get("media") || "").split(",").map(value => value.trim()).filter(Boolean);
-  const brandId = fields.get("marca") || "8979655";
-  if (!/^\d+$/.test(brandId) || media.length > 10 ||
+  const brandId = fields.get("marca") || "";
+  const youtubeTitle = fields.get("titulo youtube") || "";
+  const youtubeType = fields.get("tipo youtube") || "video";
+  const audience = fields.get("publico infantil");
+  const youtubeMadeForKids = audience === "sim" || audience === "yes" || audience === "true"
+    ? true
+    : audience === "nao" || audience === "no" || audience === "false"
+      ? false
+      : undefined;
+  const allowedFields = new Set(["data", "data/hora", "redes", "media", "marca", "titulo youtube", "tipo youtube", "publico infantil"]);
+  if ([...fields.keys()].some(key => !allowedFields.has(key)) ||
+      !/^\\d+$/.test(brandId) || !fields.has("marca") || media.length > 10 ||
       !media.every(url => isAllowedMetricoolMediaUrl(url) && isMetricoolMediaCompatible(url, providers)) ||
-      (providers.some(provider => provider === "instagram" || provider === "tiktok") && media.length === 0)) return null;
+      (providers.some(provider => ["instagram", "tiktok", "youtube"].includes(provider)) && media.length === 0)) return null;
+
+  if (providers.includes("youtube")) {
+    if (!youtubeTitle || youtubeTitle.length > 100 || youtubeMadeForKids === undefined ||
+        !["video", "short"].includes(youtubeType) ||
+        !media.some(url => /\\.(mp4|mov)(\\?|#|$)/i.test(url))) return null;
+  } else if (youtubeTitle || fields.has("tipo youtube") || fields.has("publico infantil")) {
+    return null;
+  }
+  if (providers.includes("bluesky") && postText.length > 300) return null;
 
   return {
     text: postText,
@@ -113,5 +135,10 @@ export function parseMetricoolPostDraft(value: string): MetricoolChatDraft | nul
     providers: providers as MetricoolChatDraft["providers"],
     media,
     brandId,
+    ...(providers.includes("youtube") ? {
+      youtubeTitle,
+      youtubeType: youtubeType as "video" | "short",
+      youtubeMadeForKids,
+    } : {}),
   };
 }
