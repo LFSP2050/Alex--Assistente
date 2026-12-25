@@ -301,6 +301,7 @@ test("replays a completed durable tool checkpoint without repeating its external
   assert.equal(resumed.messages.filter(message => message.role === "tool" && message.name === "repo.read").length, 1);
   assert.deepEqual([...checkpointResults.keys()], [
     "development-model-1",
-    "development-tool-1-read1"
+    "development-tool-1-read1",
+    "development-model-2"
   ]);
 });
