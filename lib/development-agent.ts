@@ -205,7 +205,8 @@ export async function runDevelopmentAgent(args: {
       // returns its checkpointed result without repeating the external operation.
       let assistantIndex = -1;
       for (let index = state.messages.length - 1; index >= 0; index--) {
-        if (state.messages[index].role === "assistant" && state.messages[index].toolCalls?.length) {
+        const message = state.messages[index];
+        if (message.role === "assistant" && message.toolCalls?.length) {
           assistantIndex = index;
           break;
         }
