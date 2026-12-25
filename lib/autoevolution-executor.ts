@@ -8,7 +8,7 @@ const ALLOWED_ROOTS = ["app/", "lib/", "tests/", "docs/"];
 const PROTECTED = [
   /^\.github\//i, /^migrations\//i, /^\.wrangler\//i,
   /(^|\/)(?:auth|security|api-security|autoevolution-policy|autoevolution-executor)(?:\.|\/)/i,
-  /^app\/api\/development-agent\/route\.tsx?$/i,
+  /^app\/api\/development-agent(?:\/|$)/i,
   /(^|\/)(?:package\.json|package-lock\.json|wrangler\.jsonc|next\.config\.[^/]+|tsconfig\.json)$/i,
   /(^|\/)(?:\.env|\.dev\.vars)(?:\.|$)/i,
 ];
