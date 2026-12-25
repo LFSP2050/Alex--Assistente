@@ -148,14 +148,20 @@ export async function runDevelopmentAgent(args: {
       }
       version++;
     } else if (state.status !== "running") {
-      state = {
-        ...state,
-        status: "running",
-        step: 0,
-        result: undefined,
-        pendingApproval: undefined,
-        messages: [...state.messages, { role: "user", content: "Continua a tarefa anterior. Resultado/estado anterior: " + boundedText(state.result, 1200) + "\nNovo pedido: " + args.prompt }]
-      };
+      // A durable Workflow retry must resume the persisted checkpoint position.
+      // Resetting to step 0 replays already-persisted assistant tool calls and
+      // can duplicate tool-call messages in the model conversation.
+      const durableRecovery = Boolean(args.durableStep && state.status === "failed");
+      state = durableRecovery
+        ? { ...state, status: "running", result: undefined }
+        : {
+          ...state,
+          status: "running",
+          step: 0,
+          result: undefined,
+          pendingApproval: undefined,
+          messages: [...state.messages, { role: "user", content: "Continua a tarefa anterior. Resultado/estado anterior: " + boundedText(state.result, 1200) + "\nNovo pedido: " + args.prompt }]
+        };
       if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
       }
@@ -183,6 +189,69 @@ export async function runDevelopmentAgent(args: {
     inputSchema: tool.inputSchema
   }));
   try {
+    if (args.durableStep && existing && state.status !== "completed") {
+      // If the final model response was saved but the completion status was not,
+      // finish from that durable response instead of asking the model again.
+      const lastMessage = state.messages[state.messages.length - 1];
+      if (lastMessage?.role === "assistant" && !lastMessage.toolCalls?.length) {
+        state = { ...state, status: "completed", result: lastMessage.content };
+        await persist(state);
+        args.onEvent?.({ type: "task.completed", taskId: args.taskId });
+        return state;
+      }
+
+      // A tool checkpoint can succeed while its result has not yet reached D1.
+      // Replay only tool calls without a persisted tool response; Workflow step.do
+      // returns its checkpointed result without repeating the external operation.
+      let assistantIndex = -1;
+      for (let index = state.messages.length - 1; index >= 0; index--) {
+        const message = state.messages[index];
+        if (message.role === "assistant" && message.toolCalls?.length) {
+          assistantIndex = index;
+          break;
+        }
+      }
+      if (assistantIndex >= 0) {
+        const assistant = state.messages[assistantIndex];
+        if (assistant.role === "assistant" && assistant.toolCalls) {
+          const recoveryCallIds = new Set<string>();
+          for (const call of assistant.toolCalls) {
+            if (!call || typeof call.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(call.id) ||
+                typeof call.name !== "string" || !TOOL_NAME.test(call.name) || recoveryCallIds.has(call.id)) {
+              throw new Error("Persisted model tool call is invalid during durable recovery.");
+            }
+            recoveryCallIds.add(call.id);
+            const alreadyRecorded = state.messages.slice(assistantIndex + 1).some(
+              message => message.role === "tool" && message.toolCallId === call.id
+            );
+            if (alreadyRecorded) continue;
+            const tool = byName.get(call.name);
+            if (!tool) throw new Error("Model requested an unregistered tool during durable recovery: " + call.name);
+            const validation = tool.validate(call.input);
+            if (!validation.ok) {
+              state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: call.id, name: call.name, content: "Rejected input: " + validation.reason }] };
+              await persist(state);
+              continue;
+            }
+            if (tool.access === "protected") {
+              const approvalReason = "This capability is protected and cannot run autonomously.";
+              state = { ...state, status: "needs_approval", pendingApproval: { callId: call.id, tool: call.name, input: validation.value, reason: approvalReason } };
+              await persist(state);
+              args.onEvent?.({ type: "approval.required", taskId: args.taskId, tool: call.name, reason: approvalReason });
+              return state;
+            }
+            args.onEvent?.({ type: "tool.started", taskId: args.taskId, tool: call.name });
+            const checkpointName = "development-tool-" + String(state.step) + "-" + call.id;
+            const invokeTool = () => tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal: operationSignal() });
+            const output = await args.durableStep.do(checkpointName, invokeTool);
+            state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: call.id, name: call.name, content: safeJson(output) }] };
+            await persist(state);
+            args.onEvent?.({ type: "tool.completed", taskId: args.taskId, tool: call.name });
+          }
+        }
+      }
+    }
+
     for (let step = state.step; step < maxSteps; step++) {
       if (signal?.aborted) throw new Error("Development task timed out or was cancelled.");
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1DevelopmentTaskStore } from "../lib/development-task-store.ts";
+import { runDevelopmentAgent } from "../lib/development-agent.ts";
 
 function fakeD1() {
   const rows = new Map();
@@ -67,4 +68,73 @@ test("rejects short encryption secrets and invalid task identity", async () => {
   assert.throws(() => createD1DevelopmentTaskStore(fakeD1(), "short"), /pelo menos 32 bytes/);
   const store = createD1DevelopmentTaskStore(fakeD1(), secret);
   await assert.rejects(store.load("bad", state.ownerId), /Identidade da tarefa inválida/);
+});
+
+
+test("recovers a checkpointed tool result from encrypted D1 state after a simulated Workflow restart", async () => {
+  const db = fakeD1();
+  let store = createD1DevelopmentTaskStore(db, secret);
+  const checkpointResults = new Map();
+  let modelCalls = 0;
+  let externalExecutions = 0;
+  let simulateLostDelivery = true;
+  const taskId = "durable_d1_checkpoint_123";
+  const ownerId = "opaque-owner-key-for-d1";
+  const args = {
+    ownerId,
+    taskId,
+    prompt: "Inspect safely",
+    store,
+    tools: [{
+      name: "repo.read",
+      access: "read",
+      description: "Read a file.",
+      inputSchema: { type: "object", additionalProperties: false },
+      validate: input => ({ ok: true, value: input }),
+      execute: async () => {
+        externalExecutions++;
+        return { revision: "abc123", files: 2 };
+      }
+    }],
+    model: async () => {
+      modelCalls++;
+      return modelCalls === 1
+        ? { content: "Reading.", toolCalls: [{ id: "read1", name: "repo.read", input: {} }] }
+        : { content: "Finished after recovery." };
+    },
+    durableStep: {
+      async do(name, callback) {
+        if (checkpointResults.has(name)) return structuredClone(checkpointResults.get(name));
+        const result = await callback();
+        checkpointResults.set(name, structuredClone(result));
+        if (name === "development-tool-1-read1" && simulateLostDelivery) {
+          simulateLostDelivery = false;
+          throw new Error("simulated interruption after durable checkpoint");
+        }
+        return result;
+      }
+    }
+  };
+
+  await assert.rejects(runDevelopmentAgent(args), /simulated interruption/);
+  const interrupted = await store.load(taskId, ownerId);
+  assert.equal(interrupted.state.status, "failed");
+  assert.equal(interrupted.state.step, 1);
+  assert.equal(externalExecutions, 1);
+
+  // A new store instance represents a fresh Workflow isolate reading the same D1.
+  store = createD1DevelopmentTaskStore(db, secret);
+  args.store = store;
+  const resumed = await runDevelopmentAgent(args);
+
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.result, "Finished after recovery.");
+  assert.equal(externalExecutions, 1, "the external tool side effect must not repeat");
+  assert.equal(resumed.messages.filter(message => message.role === "tool" && message.name === "repo.read").length, 1);
+  assert.equal(
+    resumed.messages.filter(message => message.role === "assistant" && message.toolCalls?.some(call => call.id === "read1")).length,
+    1,
+    "the persisted assistant tool-call message must not be duplicated"
+  );
+  assert.equal(modelCalls, 2);
 });
