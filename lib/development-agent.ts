@@ -28,6 +28,7 @@ export type DevelopmentTaskState = {
   messages: DevelopmentMessage[];
   result?: string;
   pendingApproval?: { callId: string; tool: string; input: Record<string, unknown>; reason: string };
+  approvedCallId?: string;
   updatedAt: string;
 };
 export type DevelopmentTaskStore = {
@@ -118,7 +119,7 @@ export async function runDevelopmentAgent(args: {
       const approved = args.approvedToolCall;
       const tool = pending ? byName.get(pending.tool) : undefined;
       const pendingValidation = pending && tool ? tool.validate(pending.input) : null;
-      if (!pending || !approved || !tool || tool.access !== "protected" || !pendingValidation?.ok ||
+      if (!pending || !approved || state.approvedCallId !== pending.callId || !tool || tool.access !== "protected" || !pendingValidation?.ok ||
           approved.callId !== pending.callId || approved.tool !== pending.tool ||
           JSON.stringify(approved.input) !== JSON.stringify(pending.input) ||
           JSON.stringify(pendingValidation.value) !== JSON.stringify(pending.input)) {
@@ -133,7 +134,7 @@ export async function runDevelopmentAgent(args: {
       const output = args.durableStep
         ? await args.durableStep.do("development-approved-tool-" + pending.callId, invokeApprovedTool)
         : await invokeApprovedTool();
-      state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: pending.callId, name: pending.tool, content: safeJson(output) }] };
+      state = { ...state, approvedCallId: undefined, messages: [...state.messages, { role: "tool", toolCallId: pending.callId, name: pending.tool, content: safeJson(output) }] };
       state.updatedAt = new Date().toISOString();
       if (!await args.store.compareAndSwap(args.taskId, args.ownerId, version, state)) {
         throw new Error("Development task changed concurrently; refusing to overwrite newer state.");
