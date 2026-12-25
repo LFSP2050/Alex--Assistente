@@ -167,6 +167,12 @@ test("executes a protected tool only after an exact owner approval on resume", a
   }), /does not match the pending operation/);
   assert.equal(executions, 0);
 
+  const pendingState = await store.load("approval_task_123456789", "owner");
+  assert.ok(pendingState);
+  assert.equal(await store.compareAndSwap("approval_task_123456789", "owner", pendingState.version, {
+    ...pendingState.state, approvedCallId: "send1"
+  }), true);
+
   const resumed = await runDevelopmentAgent({
     ownerId: "owner", taskId: "approval_task_123456789", prompt: "Continue",
     store, tools: [protectedTool],
