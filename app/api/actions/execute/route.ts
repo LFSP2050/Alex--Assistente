@@ -23,10 +23,29 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await readBoundedJson(request, 8_192) as Record<string, unknown>;
-    if (body.action !== "todoist.create" || !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+    if (!["todoist.create", "todoist.complete"].includes(String(body.action)) || !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
       return NextResponse.json({ error: "Ação confirmada desconhecida ou inválida." }, { status: 400 });
     }
     const input = body.payload as Record<string, unknown>;
+    if (body.action === "todoist.complete") {
+      const taskId = typeof input.taskId === "string" ? input.taskId.trim().slice(0, 128) : "";
+      const content = typeof input.content === "string" ? input.content.trim().slice(0, 500) : "";
+      const payload = { taskId, content };
+      if (!taskId || !content || Object.keys(input).some(key => !["taskId", "content"].includes(key))) {
+        return NextResponse.json({ error: "Os dados da tarefa são inválidos." }, { status: 400 });
+      }
+      let confirmed = false;
+      try {
+        confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.complete", payload, session.owner_email.toLowerCase());
+      } catch {
+        return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 });
+      }
+      if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
+      const result = await todoistRequest(session, "/tasks/" + encodeURIComponent(taskId) + "/close", { method: "POST" });
+      const response = NextResponse.json({ ok: true, taskId, content }, { headers: { "Cache-Control": "no-store" } });
+      if (result.session.refresh_token !== session.refresh_token) setTodoistSessionCookie(response, result.session);
+      return response;
+    }
     const content = typeof input.content === "string" ? input.content.trim().slice(0, 500) : "";
     const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
     const dueString = typeof input.dueString === "string" ? input.dueString.trim().slice(0, 200) : "";
