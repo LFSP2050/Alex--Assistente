@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
     if (!current) return NextResponse.json({ error: "Tarefa não encontrada ou expirada para esta sessão." }, { status: 404 });
 
     // Reconcile D1 with the authoritative Workflow instance when D1 is still running.
-    if (current.state.status === "running" && env.ALEX_DEVELOPMENT_WORKFLOW) {
+    if ((current.state.status === "running" || (current.state.status === "needs_approval" && Boolean(current.state.approvedCallId))) && env.ALEX_DEVELOPMENT_WORKFLOW) {
       try {
         const workflowId = current.state.approvedCallId
           ? await approvalWorkflowId(taskId, current.state.approvedCallId)
@@ -180,12 +180,13 @@ export async function GET(request: NextRequest) {
       }
     }
     const state = current.state;
+    const visibleStatus = state.status === "needs_approval" && state.approvedCallId ? "running" : state.status;
     return NextResponse.json({
       taskId: state.taskId,
-      status: state.status,
+      status: visibleStatus,
       step: state.step,
       result: state.result || null,
-      pendingApproval: state.pendingApproval || null,
+      pendingApproval: visibleStatus === "needs_approval" ? state.pendingApproval || null : null,
       messages: state.messages.slice(-12),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
