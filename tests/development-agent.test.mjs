@@ -209,3 +209,34 @@ test("does not resume a protected task without explicit approval", async () => {
     store, tools: [tool], model: async () => ({ content: "No." })
   }), /approval is missing/);
 });
+
+test("durable workflow gives each model and tool checkpoint its own timeout signal", async () => {
+  const signals = [];
+  let modelCalls = 0;
+  const state = await runDevelopmentAgent({
+    ownerId: "owner",
+    taskId: "per_step_signal_task_12345",
+    prompt: "Inspect",
+    store: memoryStore(),
+    tools: [{
+      name: "repo.read",
+      access: "read",
+      description: "Read a file.",
+      inputSchema: { type: "object", additionalProperties: false },
+      validate: input => ({ ok: true, value: input }),
+      execute: async (_input, context) => { signals.push(context.signal); return { ok: true }; }
+    }],
+    model: async ({ signal }) => {
+      signals.push(signal);
+      modelCalls++;
+      return modelCalls === 1
+        ? { content: "Reading.", toolCalls: [{ id: "read1", name: "repo.read", input: {} }] }
+        : { content: "Complete." };
+    },
+    durableStep: { do: async (_name, callback) => callback() }
+  });
+  assert.equal(state.status, "completed");
+  assert.equal(signals.length, 3);
+  assert.ok(signals.every(signal => signal instanceof AbortSignal));
+  assert.equal(new Set(signals).size, 3);
+});
