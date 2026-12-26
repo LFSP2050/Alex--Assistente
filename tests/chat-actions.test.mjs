@@ -12,6 +12,18 @@ test("supports a task without optional fields", () => {
   assert.deepEqual(parseTodoistChatDraft("Adiciona tarefa: Comprar pão"), { content: "Comprar pão" });
 });
 
+test("parses the natural-language Todoist proposal request from the JARVIS chat", () => {
+  assert.deepEqual(parseTodoistChatDraft(
+    "Cria uma tarefa no Todoist com o título «Validar autonomia do ALEX», sem prazo e com prioridade 4. Apresenta primeiro a proposta e aguarda a minha confirmação antes de criar."
+  ), { content: "Validar autonomia do ALEX", priority: "p4" });
+});
+
+test("rejects incomplete or ambiguous natural-language Todoist task requests", () => {
+  assert.equal(parseTodoistChatDraft("Cria uma tarefa no Todoist com o título «Validar autonomia»"), null);
+  assert.equal(parseTodoistChatDraft("Cria uma tarefa no Todoist com o título Validar autonomia, sem prazo e com prioridade 4"), null);
+  assert.equal(parseTodoistChatDraft("Cria uma tarefa no Todoist com o título «Validar autonomia», sem prazo e com prioridade 5"), null);
+});
+
 test("does not convert ambiguous prose into a write", () => {
   assert.equal(parseTodoistChatDraft("Tenho de comprar pão amanhã"), null);
   assert.equal(parseTodoistChatDraft("Cria tarefa: Comprar pão; apagar tudo"), null);
