@@ -88,7 +88,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       createPullRequest: createEvolutionPullRequest,
       verifyGitHubApp: verifyGitHubAppRuntime,
       config,
-    });
+    }) : [];
     // The same server-owned registry now governs the durable executor.
     // Isolated repository writes are elevated to explicit approval here;
     // no workflow can bypass the shared policy adapter.
