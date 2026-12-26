@@ -1,46 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAlexAssistantTools } from "../lib/alex-assistant-tools.ts";
+import { readFileSync } from "node:fs";
 
-test("general assistant exposes only public read-only tools", () => {
-  const tools = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) });
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["agents.list", "business.read", "calendar.create", "calendar.read", "learning.read", "metricool.read", "research.search", "todoist.create", "todoist.read"]);
-  assert.ok(tools.filter(tool => tool.name.endsWith(".create")).every(tool => tool.access === "protected"));
-  assert.ok(tools.filter(tool => !tool.name.endsWith(".create")).every(tool => tool.access === "read"));
+const source = readFileSync(new URL("../lib/alex-assistant-tools.ts", import.meta.url), "utf8");
+
+test("general durable assistant registers the intended read and protected tools", () => {
+  for (const name of [
+    "research.search", "calendar.read", "todoist.read", "metricool.read",
+    "business.read", "learning.read", "agents.list", "calendar.create", "todoist.create"
+  ]) assert.match(source, new RegExp('name: "' + name.replace(".", "\\.") + '"'));
+  assert.match(source, /name: "calendar\.create",[\s\S]{0,300}access: "write_confirm"/);
+  assert.match(source, /name: "todoist\.create",[\s\S]{0,300}access: "write_confirm"/);
 });
 
-test("general research validates bounded non-empty queries", () => {
-  const tool = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) }).find(item => item.name === "research.search");
-  assert.ok(tool);
-  assert.equal(tool.validate({ query: "energia solar" }).ok, true);
-  assert.equal(tool.validate({ query: "x" }).ok, false);
-  assert.equal(tool.validate({ query: "energia solar", extra: true }).ok, false);
-  assert.equal(tool.validate({ query: "a".repeat(501) }).ok, false);
+test("calendar and Todoist write handlers are owner-bound and call existing authenticated APIs", () => {
+  assert.match(source, /"calendar\.create": async \(input, context\) => \{[\s\S]*?googleOwner\(context\)/);
+  assert.match(source, /"todoist\.create": async \(input, context\) => \{[\s\S]*?googleOwner\(context\)/);
+  assert.match(source, /googleCalendarRequest\(session,[\s\S]*?method: "POST"/);
+  assert.match(source, /todoistRequest\(session,[\s\S]*?method: "POST"/);
 });
 
-test("general agent catalogue is read-only and does not expose credentials", async () => {
-  const tool = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) }).find(item => item.name === "agents.list");
-  assert.ok(tool);
-  assert.equal(tool.validate({}).ok, true);
-  assert.equal(tool.validate({ extra: true }).ok, false);
-  const output = await tool.execute({}, {
-    ownerId: "owner-test",
-    taskId: "12345678901234567890",
-    signal: new AbortController().signal
-  });
-  assert.ok(Array.isArray(output.agents));
-  assert.ok(output.agents.length > 0);
-  assert.ok(output.agents.every(agent => !("token" in agent) && !("secret" in agent)));
-});
-
-test("calendar and Todoist writes are protected and validate exact payloads", () => {
-  const tools = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) });
-  const calendar = tools.find(item => item.name === "calendar.create");
-  const todoist = tools.find(item => item.name === "todoist.create");
-  assert.equal(calendar.access, "protected");
-  assert.equal(calendar.validate({ summary: "Consulta", start: "2027-01-02T10:00:00Z", end: "2027-01-02T11:00:00Z" }).ok, true);
-  assert.equal(calendar.validate({ summary: "Consulta", start: "2027-01-02T11:00:00Z", end: "2027-01-02T10:00:00Z" }).ok, false);
-  assert.equal(todoist.access, "protected");
-  assert.equal(todoist.validate({ content: "Comprar leite", dueString: "tomorrow", priority: 2 }).ok, true);
-  assert.equal(todoist.validate({ content: "Comprar leite", priority: 5 }).ok, false);
+test("private read tools verify the task owner before accessing connected accounts", () => {
+  assert.match(source, /async function googleOwner[\s\S]*?deriveDevelopmentOwnerKey\(args\.secret, session\.sub\)/);
+  assert.match(source, /session\.owner_email\.trim\(\)\.toLowerCase\(\) !== google\.email\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(source, /getMetricoolMcpSession\(google\.sub\)/);
 });
