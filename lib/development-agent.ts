@@ -23,6 +23,7 @@ export type DevelopmentTaskState = {
   schemaVersion: 1;
   taskId: string;
   ownerId: string;
+  workflowMode?: "development" | "assistant";
   status: "running" | "completed" | "needs_approval" | "failed";
   step: number;
   messages: DevelopmentMessage[];
