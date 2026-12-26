@@ -1,3 +1,5 @@
+import { createAutonomousToolRegistry } from "./autonomous-tool-registry.ts";
+
 /** Allows a bounded ISO due-date filter for read-only Todoist queries. */
 export type CapabilityId =
   | "model.chat"
@@ -107,6 +109,52 @@ export function validateCapabilityInput(
   }
 
   return { ok: true, manifest, value: Object.freeze({ ...input }) };
+}
+
+
+const CAPABILITY_SCHEMAS: Record<CapabilityId, Record<string, unknown>> = {
+  "model.chat": { type: "object", additionalProperties: false, properties: { message: { type: "string", minLength: 1, maxLength: 2000 } }, required: ["message"] },
+  "research.search": { type: "object", additionalProperties: false, properties: { query: { type: "string", minLength: 3, maxLength: 500 } }, required: ["query"] },
+  "calendar.read": { type: "object", additionalProperties: false, properties: { windowDays: { type: "integer", minimum: 1, maximum: 7 } } },
+  "todoist.read": { type: "object", additionalProperties: false, properties: { limit: { type: "integer", minimum: 1, maximum: 50 }, dueDate: { type: "string", pattern: "^\\\\d{4}-\\\\d{2}-\\\\d{2}$" } } },
+  "metricool.read": { type: "object", additionalProperties: false, properties: { windowDays: { type: "integer", minimum: 1, maximum: 93 } } },
+  "business.read": { type: "object", additionalProperties: false, properties: {} },
+  "learning.read": { type: "object", additionalProperties: false, properties: {} },
+  "agents.list": { type: "object", additionalProperties: false, properties: {} },
+  "system.status": { type: "object", additionalProperties: false, properties: {} },
+  "help.show": { type: "object", additionalProperties: false, properties: {} },
+  "home.read": { type: "object", additionalProperties: false, properties: {} },
+  "browser.read": { type: "object", additionalProperties: false, properties: { url: { type: "string", format: "uri", maxLength: 2048 }, followText: { type: "string", minLength: 1, maxLength: 120 } }, required: ["url"] },
+};
+
+/** Shared policy registry used to validate every centrally dispatched capability. */
+export const ALEX_CAPABILITY_REGISTRY = createAutonomousToolRegistry(
+  (Object.keys(READ_ONLY_CAPABILITIES) as CapabilityId[]).map(id => ({
+    name: id,
+    domain: id.split(".")[0].replace(/[^a-z0-9-]/g, "-"),
+    description: "Read-only capability for " + id + ".",
+    access: "read" as const,
+    inputSchema: CAPABILITY_SCHEMAS[id],
+    validate(input: unknown) {
+      const result = validateCapabilityInput(id, input);
+      return result.ok
+        ? { ok: true as const, value: { ...result.value } }
+        : { ok: false as const, reason: result.error };
+    },
+  }))
+);
+
+export function validateRegisteredCapabilityInput(
+  capabilityId: string,
+  input: unknown,
+): { ok: true; manifest: CapabilityManifest; value: CapabilityInput } | { ok: false; error: string } {
+  const decision = ALEX_CAPABILITY_REGISTRY.decide(capabilityId, input);
+  if (decision.status !== "ready") {
+    return { ok: false, error: decision.status === "invalid" ? decision.reason : "Capability is not registered or not executable." };
+  }
+  const manifest = READ_ONLY_CAPABILITIES[decision.tool.name as CapabilityId];
+  if (!manifest) return { ok: false, error: "Capability manifest is missing." };
+  return { ok: true, manifest, value: decision.input };
 }
 
 /**
