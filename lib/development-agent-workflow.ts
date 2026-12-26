@@ -4,6 +4,8 @@ import { createD1DevelopmentTaskStore } from "./development-task-store.ts";
 import { createCloudflareDevelopmentModel } from "./development-agent-cloudflare.ts";
 import { runDevelopmentAgent } from "./development-agent.ts";
 import { createDevelopmentRepoTools } from "./development-agent-tools.ts";
+import { createAutonomousExecutionTools } from "./autonomous-agent-adapter.ts";
+import type { AutonomousToolDefinition } from "./autonomous-tool-registry.ts";
 import {
   createEvolutionPullRequest,
   getEvolutionPullRequestValidation,
@@ -71,7 +73,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       }
     }
 
-    const tools = createDevelopmentRepoTools({
+    const repoTools = createDevelopmentRepoTools({
       readFile: readEvolutionFile,
       listFiles: listEvolutionFiles,
       getPullRequestValidation: getEvolutionPullRequestValidation,
@@ -79,6 +81,23 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       verifyGitHubApp: verifyGitHubAppRuntime,
       config,
     });
+    // The same server-owned registry now governs the durable executor.
+    // Isolated repository writes are elevated to explicit approval here;
+    // no workflow can bypass the shared policy adapter.
+    const definitions: AutonomousToolDefinition[] = repoTools.map(tool => ({
+      name: tool.name,
+      domain: "development",
+      description: tool.description,
+      access: tool.access === "read" ? "read" : "write_confirm",
+      inputSchema: tool.inputSchema,
+      validate: tool.validate,
+    }));
+    const handlers = Object.fromEntries(repoTools.map(tool => [
+      tool.name,
+      (input: Record<string, unknown>, context: { ownerId: string; taskId: string; signal: AbortSignal }) =>
+        tool.execute(input, context),
+    ]));
+    const tools = createAutonomousExecutionTools(definitions, handlers);
 
     return runDevelopmentAgent({
       ownerId: payload.ownerKey,
