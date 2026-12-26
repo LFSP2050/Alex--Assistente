@@ -7,7 +7,7 @@ import { ALEX_AGENTS } from "@/lib/agents";
 import { callSelectedModel, chooseModel } from "@/lib/model-router";
 import { searchPublicWeb } from "@/lib/free-web-search";
 import { createExecutionPlan, type OrchestratorIntent } from "@/lib/orchestrator-core";
-import { dispatchReadOnlyCapability, validateCapabilityInput } from "@/lib/jarvis-runtime";
+import { dispatchReadOnlyCapability, validateRegisteredCapabilityInput } from "@/lib/jarvis-runtime";
 import { persistGoalEngineEvent } from "@/lib/goal-engine-event-store.ts";
 import { appendJarvisRunEvent, reserveJarvisRun } from "@/lib/jarvis-run-blob";
 import { executeTrackedReadOnlyRun } from "@/lib/jarvis-run-store";
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                   : {}),
               }
               : {};
-    const capabilityValidation = validateCapabilityInput(plan.capability, capabilityInput);
+    const capabilityValidation = validateRegisteredCapabilityInput(plan.capability, capabilityInput);
     if (!capabilityValidation.ok) {
       return NextResponse.json({ error: capabilityValidation.error }, { status: 400 });
     }
