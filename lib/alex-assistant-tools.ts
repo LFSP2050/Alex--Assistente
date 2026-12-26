@@ -106,6 +106,27 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       }
     },
     {
+      name: "todoist.complete", domain: "tasks",
+      description: "Prepara a conclusão de uma tarefa Todoist identificada pelo ID e título. Só executa depois de aprovação explícita do proprietário.",
+      access: "write_confirm",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          taskId: { type: "string", minLength: 1, maxLength: 128 },
+          content: { type: "string", minLength: 1, maxLength: 500 }
+        },
+        required: ["taskId", "content"]
+      },
+      validate(input) {
+        if (!record(input) || Object.keys(input).sort().join(",") !== "content,taskId" ||
+            typeof input.taskId !== "string" || !input.taskId.trim() || input.taskId.length > 128 ||
+            typeof input.content !== "string" || !input.content.trim() || input.content.length > 500) {
+          return { ok: false, reason: "Indica o ID e o título exatos da tarefa Todoist." };
+        }
+        return { ok: true, value: { taskId: input.taskId.trim(), content: input.content.trim() } };
+      }
+    },
+    {
       name: "metricool.read", domain: "social",
       description: "Consulta as marcas e redes ligadas ao Metricool. Não publica nem altera conteúdos.",
       access: "read",
@@ -206,6 +227,18 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
         body: JSON.stringify(payload)
       });
       return { created: true, id: data?.id || null, content: String(data?.content || payload.content), due: data?.due?.date || null };
+    },
+    "todoist.complete": async (input, context) => {
+      const google = await googleOwner(context);
+      const session = await getPersistentTodoistSession();
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) {
+        throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
+      }
+      const taskId = String(input.taskId);
+      const task = await todoistRequest(session, "/tasks/" + encodeURIComponent(taskId) + "/close", {
+        method: "POST", signal: context.signal
+      });
+      return { completed: true, taskId, content: String(input.content), providerStatus: task.data ?? "closed" };
     },
     "metricool.read": async (_input, context) => {
       const google = await googleOwner(context);
