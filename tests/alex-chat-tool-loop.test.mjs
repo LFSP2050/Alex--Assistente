@@ -45,12 +45,13 @@ test("ALEX chat rejects unknown tool calls", async () => {
 test("ALEX chat never executes invalid tool arguments", async () => {
   let executed = false;
   const invalidTool = { ...tool, async execute() { executed = true; return {}; } };
-  await assert.rejects(() => runAlexChatToolLoop({
+  const result = await runAlexChatToolLoop({
     system: "ALEX", messages: [{ role: "user", content: "pesquisa" }], tools: [invalidTool], signal,
     model: async ({ messages }) => messages.some(message => message.role === "tool")
       ? { content: "A consulta era inválida." }
       : { content: "", toolCalls: [{ id: "call_3", name: "research.search", input: { query: "x" } }] }
-  }), /final/);
+  });
+  assert.equal(result.reply, "A consulta era inválida.");
   assert.equal(executed, false);
 });
 
