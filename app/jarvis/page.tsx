@@ -400,18 +400,17 @@ export default function JarvisPage() {
       } else {
       const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
       const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
-      const previousDevelopmentRequest = [...messages].reverse().find((message) =>
-        message.role === "user" && developmentPattern.test(message.content)
-      );
+      const previousUserRequest = [...messages].reverse().find((message) => message.role === "user");
+      const previousDevelopmentRequest = previousUserRequest && developmentPattern.test(previousUserRequest.content)
+        ? previousUserRequest : undefined;
       const explicitDevelopmentIntent = developmentPattern.test(text);
       const contextualDevelopmentIntent = !explicitDevelopmentIntent
         && continuationPattern.test(text)
         && Boolean(previousDevelopmentRequest);
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
       const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga a fundo|investigação aprofundada|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe)\b/i;
-      const previousAssistantRequest = [...messages].reverse().find((message) =>
-        message.role === "user" && assistantTaskPattern.test(message.content)
-      );
+      const previousAssistantRequest = previousUserRequest && assistantTaskPattern.test(previousUserRequest.content)
+        ? previousUserRequest : undefined;
       const explicitAssistantTask = assistantTaskPattern.test(text);
       const contextualAssistantTask = !developmentIntent && !explicitAssistantTask
         && continuationPattern.test(text) && Boolean(previousAssistantRequest);
