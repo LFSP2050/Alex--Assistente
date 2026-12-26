@@ -188,6 +188,7 @@ export async function GET(request: NextRequest) {
     const visibleStatus = state.status === "needs_approval" && state.approvedCallId ? "running" : state.status;
     return NextResponse.json({
       taskId: state.taskId,
+      workflowMode: state.workflowMode || "development",
       status: visibleStatus,
       step: state.step,
       result: state.result || null,
