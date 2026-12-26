@@ -4,6 +4,8 @@ import { enforceRateLimit } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
+// OAuth callback is shared by the Cloudflare Worker and supported Vercel environments.
+
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "google-oauth-callback", 10, 60_000); if (limited) return limited;
   const url = new URL(request.url);
@@ -20,7 +22,7 @@ export async function GET(request: NextRequest) {
   if (!code || !state || !saved || state !== saved.state) return fail("Não foi possível validar a autorização Google. Tenta novamente.");
   const clientId = googleClientId();
   const clientSecret = googleClientSecret();
-  if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas na Vercel.");
+  if (!clientId || !clientSecret) return fail("As credenciais Google não estão configuradas nesta instalação do ALEX.");
   if (!allowedOwnerEmail()) return fail("A conta autorizada do ALEX não está configurada.");
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",

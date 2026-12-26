@@ -17,6 +17,8 @@ on:
       - security/csp-report-only-hardening
       - feature/metricool-integration
       - feature/metricool-mcp-oauth
+      - cloudflare/metricool-port
+      - cloudflare/business-manager
   pull_request:
     branches:
       - main
@@ -48,9 +50,7 @@ jobs:
       - name: Ensure dependency lockfile
         shell: bash
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Audit dependency vulnerabilities

@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { put } from "@vercel/blob";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 export type ConfirmableAction =
   | "calendar.create"
@@ -8,7 +9,9 @@ export type ConfirmableAction =
   | "task.create"
   | "task.complete"
   | "todoist.create"
-  | "metricool.post.create";
+  | "todoist.complete"
+  | "metricool.post.create"
+  | "home.service";
 
 type ConfirmationClaims = {
   v: 1;
@@ -112,6 +115,14 @@ export async function consumeActionConfirmation(
   payload: unknown,
   owner: string,
 ): Promise<boolean> {
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    return consumeActionConfirmationWithStore(token, action, payload, owner, async (path, value) => {
+      const created = await d1.createOnly(path, value);
+      if (!created) throw new Error("Action confirmation has already been consumed.");
+    });
+  }
+
   return consumeActionConfirmationWithStore(token, action, payload, owner, async (path, value) => {
     await put(path, value, {
       access: "private",

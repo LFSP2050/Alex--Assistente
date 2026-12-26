@@ -7,6 +7,7 @@ import {
   isMetricoolMediaCompatible,
   normalizeMetricoolNetworks,
   normalizeMetricoolProfiles,
+  selectMetricoolProfile,
   parseMetricoolLocalDateTime,
 } from "../lib/metricool.ts";
 
@@ -17,6 +18,21 @@ test("Metricool brand discovery normalizes brands and connected networks", () =>
   assert.deepEqual(normalizeMetricoolNetworks({
     networksData: { facebookData: "123", instagramData: "", linkedinData: null, threadsData: false },
   }), ["Facebook"]);
+});
+
+test("Metricool status and command APIs share the same primary brand selection", async () => {
+  const brands = normalizeMetricoolProfiles({ brands: [
+    { id: 111, label: "Primeira marca" },
+    { id: 8979655, label: "Marca antiga preferida" },
+  ] });
+  assert.equal(selectMetricoolProfile(brands), brands[0]);
+  assert.equal(selectMetricoolProfile([]), null);
+
+  const status = await readFile(new URL("../app/api/metricool/status/route.ts", import.meta.url), "utf8");
+  const commands = await readFile(new URL("../app/api/commands/route.ts", import.meta.url), "utf8");
+  assert.match(status, /selectMetricoolProfile\(brands\)/);
+  assert.match(commands, /selectMetricoolProfile\(brands\)/);
+  assert.doesNotMatch(status, /8979655/);
 });
 
 test("Metricool local publication times reject invalid, skipped and ambiguous Lisbon times", () => {
@@ -56,6 +72,7 @@ test("Metricool MCP uses OAuth, PKCE, private encrypted storage and official end
   assert.match(client, /https:\/\/ai\.metricool\.com\/mcp/);
   assert.match(client, /code_challenge_method: "S256"/);
   assert.match(client, /scope: "mcp:read mcp:write"/);
+  assert.doesNotMatch(client, /scope: "mcp:read",/);
   assert.match(client, /registration_endpoint/);
   assert.match(client, /client_id_metadata_document_supported/);
   assert.match(client, /application_type: "web"/);

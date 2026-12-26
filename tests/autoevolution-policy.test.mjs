@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateEvolutionAction } from "../lib/autoevolution-policy.ts";
+const safe = { authenticatedOwner: true, isolatedBranch: true, testsPassed: true, securityReviewPassed: true, previewSmokeTestsPassed: true, explicitApproval: false, budgetLimitCents: 0, estimatedCostCents: 0 };
+test("allows low-risk inspection and proposal", () => { assert.equal(evaluateEvolutionAction("inspect", safe).allowed, true); assert.equal(evaluateEvolutionAction("propose", safe).allowed, true); });
+test("fails closed without owner authentication", () => { const r = evaluateEvolutionAction("edit_isolated_branch", { ...safe, authenticatedOwner: false }); assert.equal(r.allowed, false); assert.equal(r.requiresOwnerApproval, true); });
+test("rejects unknown runtime actions", () => { const r = evaluateEvolutionAction("execute_arbitrary_code", safe); assert.equal(r.allowed, false); assert.equal(r.requiresOwnerApproval, true); });
+test("rejects missing or malformed safety flags", () => { assert.equal(evaluateEvolutionAction("inspect", { ...safe, isolatedBranch: undefined }).allowed, false); assert.equal(evaluateEvolutionAction("inspect", null).allowed, false); });
+test("requires an isolated branch for code edits", () => { assert.equal(evaluateEvolutionAction("edit_isolated_branch", { ...safe, isolatedBranch: false }).allowed, false); });
+test("requires tests, security review and smoke tests before preview", () => { assert.equal(evaluateEvolutionAction("deploy_preview", { ...safe, testsPassed: false }).allowed, false); assert.equal(evaluateEvolutionAction("deploy_preview", { ...safe, securityReviewPassed: false }).allowed, false); assert.equal(evaluateEvolutionAction("deploy_preview", { ...safe, previewSmokeTestsPassed: false }).allowed, false); });
+test("always blocks production, secrets, permissions, spending and external side effects", () => { for (const a of ["deploy_production", "change_secret", "change_permissions", "spend_money", "publish_external", "delete_user_data"]) { const r = evaluateEvolutionAction(a, { ...safe, explicitApproval: true }); assert.equal(r.allowed, false, a); assert.equal(r.requiresOwnerApproval, true, a); } });
+test("cost ceiling cannot be bypassed by approval", () => { assert.equal(evaluateEvolutionAction("spend_money", { ...safe, explicitApproval: true, budgetLimitCents: 0, estimatedCostCents: 1 }).allowed, false); });
+test("rejects invalid cost estimates", () => { assert.equal(evaluateEvolutionAction("inspect", { ...safe, estimatedCostCents: -1 }).allowed, false); });

@@ -2,8 +2,11 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
+import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
+import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
@@ -12,31 +15,125 @@ type SpeechRecognitionLike = {
 
 export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [chatRestored, setChatRestored] = useState(false);
+  const [devTaskId,setDevTaskId]=useState("");
+  const [devStatus,setDevStatus]=useState("");
+  const lastDevUpdate = useRef("");
+  const restoredDevTask = useRef(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [error, setError] = useState("");
-  const [voiceNotice, setVoiceNotice] = useState("Voz natural · Português (Portugal) · ativação manual");
-  const [portugueseVoice, setPortugueseVoice] = useState<SpeechSynthesisVoice | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState("Voz do iPhone · Joaquim (melhorada) · Português (Portugal)");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingIdempotency = useRef<{ message: string; key: string } | null>(null);
 
   useEffect(() => {
-    const loadVoice = () => {
-      const voices = window.speechSynthesis?.getVoices() || [];
-      const preferred = voices.find((voice) => voice.lang.toLowerCase() === "pt-pt")
-        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt"));
-      setPortugueseVoice(preferred || null);
+    setMessages(restoreJarvisChatHistory(window.localStorage.getItem("alex-jarvis-chat-v1")));
+    setChatRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!chatRestored) return;
+    try {
+      window.localStorage.setItem("alex-jarvis-chat-v1", serializeJarvisChatHistory(messages));
+    } catch {
+      // Chat remains usable if browser storage is unavailable or full.
+    }
+  }, [messages, chatRestored]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("taskId") || localStorage.getItem("alex-development-task-id") || "";
+    if (id && /^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      restoredDevTask.current = true;
+      setDevTaskId(id);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!devTaskId) return;
+    let active = true;
+    let timer: number;
+    const refresh = async () => {
+      try {
+        const response = await fetch(`/api/development-agent/workflow?taskId=${encodeURIComponent(devTaskId)}`, { cache: "no-store" });
+        const data: DevResult = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível acompanhar a tarefa.");
+        if (!active) return;
+        const status = data.status || "unknown";
+        setDevStatus(status);
+        const signature = [status, data.step ?? 0, data.result || "", data.pendingApproval?.tool || ""].join("|");
+        if (signature !== lastDevUpdate.current) {
+          lastDevUpdate.current = signature;
+          if (status === "needs_approval") {
+          const summary = "A tarefa está à espera da tua aprovação para executar: " +
+            (data.pendingApproval?.tool || "uma operação protegida") + ". " +
+            (data.pendingApproval?.reason || "O ALEX não executará esta operação sem autorização explícita.");
+          const pendingCallId = data.pendingApproval?.callId;
+          if (pendingCallId) {
+            const pendingTool = data.pendingApproval?.tool || "operação protegida";
+            setMessages(current => [...current, {
+              role: "assistant",
+              agent: "ALEX · Aprovação",
+              content: summary,
+              pendingDevApproval: { taskId: devTaskId, callId: pendingCallId, tool: pendingTool, status: "pending" }
+            }]);
+          } else if (!restoredDevTask.current) {
+            setMessages(current => [...current, { role: "assistant", agent: data.workflowMode === "assistant" ? "ALEX · Execução" : "ALEX · Desenvolvimento", content: summary }]);
+          }
+          window.localStorage.setItem("alex-development-task-id", devTaskId);
+          setDevTaskId("");
+        } else if (status === "completed" || status === "failed") {
+          const summary = status === "completed"
+            ? "Tarefa concluída.\n" + (data.result || "Sem texto final.")
+            : "A tarefa falhou.\n" + (data.result || data.error || "Sem detalhe adicional.");
+          // A restored page has no in-memory copy of the server result, so always
+          // surface the terminal outcome when the durable task is recovered.
+          setMessages(current => {
+            const updated = [...current, { role: "assistant" as const, agent: "ALEX · Desenvolvimento", content: summary }];
+            // Persist the terminal result before clearing the durable task pointer.
+            // If Safari closes between these operations, the result remains recoverable.
+            try {
+              window.localStorage.setItem("alex-jarvis-chat-v1", serializeJarvisChatHistory(updated));
+            } catch {
+              // Keep the task pointer if the transcript cannot be persisted.
+              return updated;
+            }
+            window.localStorage.removeItem("alex-development-task-id");
+            return updated;
+          });
+          setDevTaskId("");
+        }
+        }
+        if (status === "completed" || status === "failed" || status === "needs_approval") window.clearInterval(timer);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Falha ao consultar o progresso.");
+        window.clearInterval(timer);
+      }
     };
-    loadVoice();
-    window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoice);
+    timer = window.setInterval(() => { void refresh(); }, 2500);
+    void refresh();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [devTaskId]);
+
+  useEffect(() => {
+    const updateVoiceNotice = () => {
+      const voices = window.speechSynthesis?.getVoices() || [];
+      const portugueseAvailable = voices.some((voice) => voice.lang.toLowerCase() === "pt-pt");
+      setVoiceNotice(portugueseAvailable
+        ? "A usar a voz predefinida do iPhone · seleciona Joaquim (melhorada) nas definições de Vozes."
+        : "A usar a voz predefinida do iPhone. Confirma que Joaquim (melhorada) está instalado em Português (Portugal).");
+    };
+    updateVoiceNotice();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", updateVoiceNotice);
     return () => {
       recognition.current?.stop();
       window.speechSynthesis?.cancel();
-      window.speechSynthesis?.removeEventListener?.("voiceschanged", loadVoice);
+      window.speechSynthesis?.removeEventListener?.("voiceschanged", updateVoiceNotice);
     };
   }, []);
 
@@ -87,7 +184,8 @@ export default function JarvisPage() {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "pt-PT";
-    if (portugueseVoice) utterance.voice = portugueseVoice;
+    // Deliberately leave utterance.voice unset: iOS/Safari must use the
+    // system-selected voice (Joaquim · melhorada), not a browser substitute.
     utterance.rate = 1;
     utterance.pitch = 1;
     utterance.onstart = () => setSpeaking(true);
@@ -128,29 +226,240 @@ export default function JarvisPage() {
     } finally { setBusy(false); }
   }
 
-  async function send(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-    const next = [...messages, { role: "user" as const, content: text }];
-    const pending = pendingIdempotency.current;
-    const idempotencyKey = pending?.message === text ? pending.key : crypto.randomUUID();
-    pendingIdempotency.current = { message: text, key: idempotencyKey };
-    setMessages(next); setInput(""); setBusy(true); setError("");
+  async function confirmMetricoolPost(index: number) {
+    const pending = messages[index]?.pendingMetricool;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
     try {
-      const response = await fetch("/api/orchestrate", {
-        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({ message: text, messages: next }),
+      const response = await fetch("/api/metricool/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        cache: "no-store"
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível contactar o ALEX.");
-      pendingIdempotency.current = null;
-      const reply = String(data.reply || "Não recebi uma resposta válida.");
-      setMessages([...next, { role: "assistant", content: reply, agent: typeof data.agent === "string" ? data.agent : "ALEX" }]);
-      speak(reply);
+      if (!response.ok) throw new Error(data.error || "Não foi possível agendar a publicação no Metricool.");
+      const result = "Publicação agendada no Metricool.\nData: " + pending.payload.dateTime.replace("T", " às ") +
+        "\nRedes: " + pending.payload.providers.join(", ");
+      setMessages(current => current.map((message, i) => i === index
+        ? { ...message, content: result, pendingMetricool: { ...pending, status: "done" } }
+        : message));
+      speak(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Erro de ligação.");
+      setError(cause instanceof Error ? cause.message : "Erro ao agendar a publicação.");
     } finally { setBusy(false); }
+  }
+
+  async function confirmTodoistTask(index: number) {
+    const item = messages[index];
+    const pending = item?.pendingTodoist;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/actions/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: pending.action, payload: pending.payload, confirmationToken: pending.token }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
+      const result = pending.action === "todoist.complete"
+        ? "Tarefa concluída no Todoist: " + pending.payload.content + "."
+        : "Tarefa criada no Todoist: " + String(data.task?.content || pending.payload.content) +
+          (data.task?.due?.date || pending.payload.dueString ? "\nPrazo: " + String(data.task?.due?.date || pending.payload.dueString) : "") + ".";
+      setMessages(current => current.map((message, i) => i === index
+        ? { ...message, content: result, pendingTodoist: { ...pending, status: "done" } }
+        : message));
+      speak(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao criar tarefa.");
+    } finally { setBusy(false); }
+  }
+
+  async function confirmCalendarEvent(index: number) {
+    const pending = messages[index]?.pendingCalendar;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        cache: "no-store"
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento no Google Calendar.");
+      const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) +
+        ".\nInício: " + pending.payload.start + "\nFim: " + pending.payload.end;
+      setMessages(current => current.map((message, i) => i === index
+        ? { ...message, content: result, pendingCalendar: { ...pending, status: "done" } }
+        : message));
+      speak(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao criar evento.");
+    } finally { setBusy(false); }
+  }
+  async function approveDevelopmentOperation(index: number) {
+    const pending = messages[index]?.pendingDevApproval;
+    if (!pending || pending.status !== "pending" || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/development-agent/workflow/approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: pending.taskId, callId: pending.callId }),
+        cache: "no-store"
+      });
+      const data = await response.json();
+      if (!response.ok && data.reconciliationRequired !== true) throw new Error(data.error || "Não foi possível aprovar a operação.");
+      const message = data.reconciliationRequired === true
+        ? "A aprovação foi registada. O ALEX está a confirmar o arranque da execução durável sem repetir a operação."
+        : "Aprovação registada. O ALEX retomou a tarefa no servidor.";
+      const approvalStatus = data.reconciliationRequired === true ? "pending" : "done";
+      setMessages(current => current.map((item, i) => i === index
+        ? { ...item, content: message, pendingDevApproval: { ...pending, status: approvalStatus } }
+        : item));
+      restoredDevTask.current = false;
+      lastDevUpdate.current = "";
+      setDevTaskId(pending.taskId);
+      setDevStatus(data.status || "accepted");
+      localStorage.setItem("alex-development-task-id", pending.taskId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível aprovar a operação.");
+    } finally { setBusy(false); }
+  }
+
+  async function send(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const text=input.trim();
+    if(!text||busy)return;
+    const next=[...messages,{role:"user" as const,content:text}];
+    setMessages(next);setInput("");setBusy(true);setError("");
+    try{
+      const calendarDraft = parseCalendarCreateDraft(text);
+      const todoistCompleteDraft = parseTodoistCompleteDraft(text);
+      const todoistDraft = parseTodoistChatDraft(text);
+      const metricoolDraft = parseMetricoolPostDraft(text);
+      if (calendarDraft) {
+        const response = await fetch("/api/actions/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "calendar.create", payload: calendarDraft }),
+          cache: "no-store"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a criação do evento.");
+        setMessages([...next, {
+          role: "assistant", agent: "Google Calendar · Confirmação",
+          content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
+          pendingCalendar: { token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
+        }]);
+      } else if (todoistCompleteDraft) {
+        const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
+        const listData = await listResponse.json();
+        if (!listResponse.ok) throw new Error(listData.error || "Não foi possível consultar as tarefas Todoist.");
+        const tasks = Array.isArray(listData.tasks) ? listData.tasks : [];
+        const matches = tasks.filter((task: any) => String(task.content || "").trim().toLocaleLowerCase("pt-PT") === todoistCompleteDraft.content.toLocaleLowerCase("pt-PT"));
+        if (matches.length !== 1) throw new Error(matches.length ? "Existem várias tarefas com esse título. Indica um título mais específico." : "Não encontrei uma tarefa com esse título exato no Todoist.");
+        const payload = { taskId: String(matches[0].id), content: String(matches[0].content) };
+        const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "todoist.complete", payload }), cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação.");
+        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a conclusão desta tarefa?") + "\n\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { token: String(data.confirmationToken), action: "todoist.complete", payload, status: "pending" } }]);
+      } else if (todoistDraft) {
+        const response = await fetch("/api/actions/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "todoist.create", payload: todoistDraft }),
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação.");
+        const proposal = String(data.summary || "Confirma a criação desta tarefa no Todoist?");
+        setMessages([...next, {
+          role: "assistant",
+          agent: "Todoist · Confirmação",
+          content: proposal + "\n\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
+          pendingTodoist: { token: String(data.confirmationToken), action: "todoist.create", payload: todoistDraft, status: "pending" },
+        }]);
+      } else if (metricoolDraft) {
+        const response = await fetch("/api/actions/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "metricool.post.create", payload: metricoolDraft }),
+          cache: "no-store"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar o agendamento Metricool.");
+        setMessages([...next, {
+          role: "assistant",
+          agent: "Metricool · Confirmação",
+          content: String(data.summary || "Confirma o agendamento desta publicação?") + "\n\nA publicação ainda não foi agendada. Confirma abaixo para executar.",
+          pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
+        }]);
+      } else {
+      const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
+      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
+      const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
+      let lastDurableAssistantIndex = -1;
+      let lastDurableAssistantAgent = "";
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index];
+        if (message.role === "assistant" && (message.agent === "ALEX · Desenvolvimento" || message.agent === "ALEX · Execução")) {
+          lastDurableAssistantIndex = index;
+          lastDurableAssistantAgent = message.agent || "";
+          break;
+        }
+      }
+      const previousDurableTaskRequest = lastDurableAssistantIndex > latestUserIndex
+        ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
+        : undefined;
+      const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find((message) => message.role === "user");
+      const previousDevelopmentRequest = previousUserRequest && (previousDurableTaskRequest
+        ? lastDurableAssistantAgent === "ALEX · Desenvolvimento"
+        : developmentPattern.test(previousUserRequest.content)) ? previousUserRequest : undefined;
+      const explicitDevelopmentIntent = developmentPattern.test(text);
+      const contextualDevelopmentIntent = !explicitDevelopmentIntent
+        && continuationPattern.test(text)
+        && Boolean(previousDevelopmentRequest);
+      const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
+      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara(?:r)? (?:um )?plano(?: detalhado)?|plano de ação completo|organiza(?:r)?(?: as tarefas| o meu dia| a minha agenda| um projeto)?|planeia(?:r)?|planifica(?:r)?|faz(?:er)? um plano|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa(?:r)? todas as etapas)\b/i;
+      const previousAssistantRequest = previousUserRequest && (previousDurableTaskRequest
+        ? lastDurableAssistantAgent === "ALEX · Execução"
+        : assistantTaskPattern.test(previousUserRequest.content)) ? previousUserRequest : undefined;
+      const explicitAssistantTask = assistantTaskPattern.test(text);
+      const contextualAssistantTask = !developmentIntent && !explicitAssistantTask
+        && continuationPattern.test(text) && Boolean(previousAssistantRequest);
+      const durableAssistantIntent = !developmentIntent && (explicitAssistantTask || contextualAssistantTask);
+      if(developmentIntent || durableAssistantIntent){
+        const prompt = contextualDevelopmentIntent && previousDevelopmentRequest
+          ? "Continuação da tarefa de desenvolvimento anterior. Pedido anterior: " + previousDevelopmentRequest.content.slice(0, 3000) + "\nPedido atual: " + text
+          : contextualAssistantTask && previousAssistantRequest
+            ? "Continuação da tarefa geral anterior. Pedido anterior: " + previousAssistantRequest.content.slice(0, 3000) + "\nPedido atual: " + text
+            : text;
+        const mode = developmentIntent ? "development" : "assistant";
+        const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode}),cache:"no-store"});
+        const data:DevResult=await response.json();
+        if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
+        restoredDevTask.current = false;
+        setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
+        localStorage.setItem("alex-development-task-id",data.taskId);
+        if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:developmentIntent?"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa.":"Identifiquei uma tarefa que beneficia de execução em várias etapas. Foi aceite pelo motor durável e continuará no servidor, nesta conversa."}]);}
+        else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
+        else throw new Error(data.error||"A execução não foi iniciada.");
+      }else{
+        const pending=pendingIdempotency.current;
+        const idempotencyKey=pending?.message===text?pending.key:crypto.randomUUID();
+        pendingIdempotency.current={message:text,key:idempotencyKey};
+        const response=await fetch("/api/orchestrate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({message:text,messages:next})});
+        const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
+        pendingIdempotency.current=null;
+        const reply=String(data.reply||"Não recebi uma resposta válida.");
+        setMessages([...next,{role:"assistant",content:reply,agent:typeof data.agent==="string"?data.agent:"ALEX"}]);speak(reply);
+      }
+      }
+    }catch(cause){setError(cause instanceof Error?cause.message:"Erro de ligação.");}
+    finally{setBusy(false);}
   }
 
   return (
@@ -171,10 +480,10 @@ export default function JarvisPage() {
         </aside>
         <section className="jarvis-main" id="console">
           <div className="jarvis-heading">
-            <div><div className="jarvis-kicker">INTERFACE DE COMANDO E CONTROLO</div><h1>À tua disposição.</h1><p>Voz natural e texto · Português (Portugal)</p></div>
+            <div><div className="jarvis-kicker">CENTRO DE COMANDO</div><h1>ALEX</h1><p>Uma conversa para tudo · Português (Portugal)</p></div>
             <a className="back-link" href="/">Painel clássico ↗</a>
           </div>
-          <section className="reactor-panel">
+          <section className="reactor-panel compact-reactor">
             <div className="reactor-grid" />
             <div className={"reactor-core " + (listening ? "is-listening " : "") + (speaking ? "is-speaking" : "")}>
               <div className="reactor-ring ring-one" /><div className="reactor-ring ring-two" />
@@ -189,6 +498,7 @@ export default function JarvisPage() {
             <button type="button" className={voiceEnabled ? "control-button secondary active-toggle" : "control-button secondary"} onClick={() => { setVoiceEnabled(!voiceEnabled); if (voiceEnabled) window.speechSynthesis?.cancel(); }}>
               <span>◖</span> Voz {voiceEnabled ? "ativa" : "desativada"}
             </button>
+            <button type="button" className="control-button secondary" onClick={() => speak("Olá. Sou o ALEX. Esta é a voz Joaquim melhorada, selecionada nas definições do iPhone.")} disabled={!voiceEnabled}>Testar voz Joaquim</button>
             <button type="button" className="control-button secondary" onClick={() => { setMessages([]); setError(""); window.speechSynthesis?.cancel(); }}>
               <span>↺</span> Limpar conversa
             </button>
@@ -198,20 +508,21 @@ export default function JarvisPage() {
           </div>
           <p className="jarvis-voice-notice" role="status">{voiceNotice}</p>
           <section className="jarvis-chat">
-            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL SEGURO</div><h2>Conversa com ALEX</h2></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
+            <div className="chat-heading"><div><div className="jarvis-kicker">CANAL ÚNICO</div><h2>Conversa com ALEX</h2><p>O ALEX identifica o pedido e seleciona automaticamente os agentes e motores necessários.</p></div><span>SESSÃO PROTEGIDA PELO SERVIDOR</span></div>
+            {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
-              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Carrega no botão de voz ou escreve uma mensagem para começar.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p></article>
+              {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingMetricool?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmMetricoolPost(index)} disabled={busy}>Confirmar agendamento Metricool</button>}{message.pendingMetricool?.status === "done" && <small className="jarvis-action-done">PUBLICAÇÃO AGENDADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
             {error && <p className="jarvis-error" role="alert">{error}</p>}
             <form className="jarvis-composer" onSubmit={send}>
-              <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve ou dita uma mensagem para o ALEX…" aria-label="Mensagem para o ALEX" />
+              <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder="Escreve ou dita o que precisas. O ALEX trata do encaminhamento…" aria-label="Mensagem para o ALEX" />
               <button type="submit" disabled={busy || !input.trim()}>ENVIAR ↗</button>
             </form>
           </section>
-          <div className="jarvis-notice"><strong>Voz com custos controlados.</strong> O áudio é captado pelo navegador quando a função está disponível; no Safari do iPhone, se o reconhecimento direto não estiver disponível, utiliza o microfone de ditado do teclado. As respostas são lidas pela voz do dispositivo. O texto segue pela sessão autenticada e pelas proteções já existentes do ALEX. Não é ativado nenhum serviço de voz pago.</div>
+          <div className="jarvis-notice"><strong>Voz nativa do iPhone.</strong> O ALEX respeita a voz predefinida do sistema. Para ouvir Joaquim (melhorada), mantém essa voz selecionada em Definições → Acessibilidade → Ler e falar → Vozes → Português (Portugal). O Safari não deve substituir essa escolha por outra voz da lista do navegador. Sem serviços pagos ou mensalidades.</div>
         </section>
       </div>
     </main>

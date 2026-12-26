@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession } from "@/lib/google-auth";
-import { getTodoistSession } from "@/lib/todoist-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
+import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
 import { isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
 
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "metricool.post.create",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create", "home.service",
 ]);
 
 function text(value: unknown, max: number) {
@@ -28,16 +28,18 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
   }
   if (action === "calendar.update") {
     const eventId = text(input.eventId, 512);
+    const calendarId = text(input.calendarId, 512) || "primary";
     const summary = text(input.summary, 200);
     const start = input.start === undefined ? "" : date(input.start);
     const end = input.end === undefined ? "" : date(input.end);
     if (!eventId || (input.start !== undefined && !start) || (input.end !== undefined && !end) ||
       (!summary && !start && !end) || (start && end && Date.parse(end) <= Date.parse(start))) return null;
-    return { eventId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) };
+    return { eventId, calendarId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) };
   }
   if (action === "calendar.delete") {
     const eventId = text(input.eventId, 512);
-    return eventId ? { eventId } : null;
+    const calendarId = text(input.calendarId, 512) || "primary";
+    return eventId ? { eventId, calendarId } : null;
   }
   if (action === "task.create") {
     const title = text(input.title, 200);
@@ -54,14 +56,14 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     const postText = text(input.text, 5_000);
     const dateTime = typeof input.dateTime === "string" && Number.isFinite(parseMetricoolLocalDateTime(input.dateTime)) ? input.dateTime : "";
     const allowed = new Set(["facebook", "instagram", "tiktok", "youtube", "linkedin", "twitter", "threads", "bluesky"]);
-    const brandId = typeof input.brandId === "string" && /^\d+$/.test(input.brandId) ? input.brandId : "8979655";
+    const brandId = typeof input.brandId === "string" && /^\d+$/.test(input.brandId) ? input.brandId : "";
     const providers = Array.isArray(input.providers) ? input.providers : [];
     const media = Array.isArray(input.media) ? input.media : [];
     const youtubeTitle = text(input.youtubeTitle, 100);
     const youtubeType = input.youtubeType === "short" ? "short" : "video";
     const youtubeMadeForKids = input.youtubeMadeForKids === true;
-    if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || providers.length < 1 || providers.length > 5 ||
-      (providers.includes("youtube") && typeof input.youtubeMadeForKids !== "boolean") ||
+    if (!postText || !dateTime || parseMetricoolLocalDateTime(dateTime) <= Date.now() || !brandId || providers.length < 1 || providers.length > 5 ||
+      (providers.includes("youtube") && (typeof input.youtubeMadeForKids !== "boolean" || (input.youtubeType !== undefined && !["video", "short"].includes(String(input.youtubeType))))) ||
       !providers.every(value => typeof value === "string" && allowed.has(value)) || new Set(providers).size !== providers.length ||
       media.length > 10 || !media.every(value => typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value) && isMetricoolMediaCompatible(value, providers as string[])) ||
       (providers.includes("youtube") && (!youtubeTitle || !media.some(value => typeof value === "string" && /\.(mp4|mov)(\?|#|$)/i.test(value))))) return null;
@@ -75,6 +77,29 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!content) return null;
     return { content, ...(projectId ? { projectId } : {}), ...(dueString ? { dueString } : {}), ...(priority ? { priority } : {}) };
   }
+  if (action === "todoist.complete") {
+    const taskId = text(input.taskId, 128);
+    const content = text(input.content, 500);
+    if (!taskId || !content) return null;
+    return { taskId, content };
+  }
+  if (action === "home.service") {
+    const services: Record<string, string[]> = {
+      light: ["turn_on", "turn_off", "toggle"],
+      switch: ["turn_on", "turn_off", "toggle"],
+      cover: ["open_cover", "close_cover", "stop_cover"],
+      climate: ["turn_off"],
+      scene: ["turn_on"],
+      script: ["turn_on"],
+    };
+    const domain = text(input.domain, 40);
+    const service = text(input.service, 40);
+    const entityIds = Array.isArray(input.entityIds) ? input.entityIds : [];
+    if (!Object.prototype.hasOwnProperty.call(services, domain) || !services[domain].includes(service) ||
+        entityIds.length < 1 || entityIds.length > 20 ||
+        !entityIds.every(id => typeof id === "string" && id.length <= 200 && id.startsWith(domain + "."))) return null;
+    return { domain, service, entityIds };
+  }
   return null;
 }
 
@@ -86,7 +111,9 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.create": return "Confirmas a criação desta tarefa ALEX no Google Calendar?\n\n" + payload.title + "\nCategoria: " + payload.category + "\nData: " + payload.due;
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
+    case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
+    case "home.service": return "Confirmas o controlo do dispositivo Home Assistant?\n\n" + payload.domain + "." + payload.service + "\nEntidades: " + (payload.entityIds as string[]).join(", ") + "\n\nEsta ação altera dispositivos da tua casa.";
   }
 }
 
@@ -106,11 +133,13 @@ export async function POST(request: NextRequest) {
 
     let owner = "";
     if (action.startsWith("todoist.")) {
-      const session = getTodoistSession(request);
-      if (!session) return NextResponse.json({ error: "Liga primeiro o Todoist ao ALEX." }, { status: 401 });
+      const google = await getGoogleSessionOrPersistent(request);
+      if (!google) return NextResponse.json({ error: "Inicia sessão na conta proprietária do ALEX." }, { status: 401 });
+      const session = await getTodoistSessionOrPersistent(request);
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
       owner = session.owner_email.toLowerCase();
     } else {
-      const session = getGoogleSession(request);
+      const session = await getGoogleSessionOrPersistent(request);
       if (!session) return NextResponse.json({ error: "Liga primeiro o Google Calendar ao ALEX." }, { status: 401 });
       owner = session.sub;
     }

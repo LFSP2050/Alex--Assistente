@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   try {
     const persistent = await savePersistentGoogleSession(session);
     if (!persistent) {
-      return NextResponse.json({ error: "A persistência da ligação só está disponível nos ambientes Vercel Preview e Production.", persistent: false }, { status: 503 });
+      return NextResponse.json({ error: "O armazenamento persistente seguro não está disponível nesta instalação do ALEX.", persistent: false }, { status: 503 });
     }
     return NextResponse.json({ ok: true, persistent: true });
   } catch {
