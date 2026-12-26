@@ -24,6 +24,15 @@ test("rejects incomplete or ambiguous natural-language Todoist task requests", (
   assert.equal(parseTodoistChatDraft("Cria uma tarefa no Todoist com o título «Validar autonomia», sem prazo e com prioridade 5"), null);
 });
 
+test("maps every natural-language Todoist priority to the corresponding API level", () => {
+  for (const level of [1, 2, 3, 4]) {
+    const draft = parseTodoistChatDraft(
+      `Cria uma tarefa no Todoist com o título «Teste prioridade ${level}», sem prazo e com prioridade ${level}.`
+    );
+    assert.deepEqual(draft, { content: `Teste prioridade ${level}`, priority: `p${level}` });
+  }
+});
+
 test("does not convert ambiguous prose into a write", () => {
   assert.equal(parseTodoistChatDraft("Tenho de comprar pão amanhã"), null);
   assert.equal(parseTodoistChatDraft("Cria tarefa: Comprar pão; apagar tudo"), null);
