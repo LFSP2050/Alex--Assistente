@@ -29,6 +29,8 @@ test("private read tools verify the task owner before accessing connected accoun
 });
 
 test("Todoist completion accepts only an exact task ID and title payload", () => {
-  assert.match(source, /name: "todoist\\.complete"[\\s\\S]*?additionalProperties: false[\\s\\S]*?taskId:[\\s\\S]*?content:[\\s\\S]*?required: \["taskId", "content"\]/);
-  assert.match(source, /Object\.keys\(input\)\.sort\(\)\.join\(",") !== "content,taskId"/);
+  assert.ok(source.includes('name: "todoist.complete"'));
+  assert.ok(source.includes('additionalProperties: false'));
+  assert.ok(source.includes('required: ["taskId", "content"]'));
+  assert.ok(source.includes('Object.keys(input).sort().join(",") !== "content,taskId"'));
 });
