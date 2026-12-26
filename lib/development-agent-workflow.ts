@@ -1,5 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { D1Database } from "./d1-private-store.ts";
+import { configureD1PrivateStore } from "./d1-runtime.ts";
 import { createD1DevelopmentTaskStore } from "./development-task-store.ts";
 import { createCloudflareDevelopmentModel } from "./development-agent-cloudflare.ts";
 import { runDevelopmentAgent } from "./development-agent.ts";
@@ -55,6 +56,9 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       throw new Error("ALEX development workflow bindings are incomplete.");
     }
 
+    // Workflow isolates do not pass through the Next.js request entrypoint;
+    // register their D1 binding explicitly before using persistent auth/data helpers.
+    configureD1PrivateStore(this.env.ALEX_DB);
     const mode = payload.mode || "development";
     if (mode === "development" && (!this.env.ALEX_GITHUB_APP_ID || !this.env.ALEX_GITHUB_APP_INSTALLATION_ID || !this.env.ALEX_GITHUB_APP_PRIVATE_KEY)) {
       throw new Error("GitHub App bindings are required for development tasks.");
