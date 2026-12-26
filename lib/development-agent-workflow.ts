@@ -124,8 +124,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
         "Não inventes execuções, ligações, factos nem resultados. Distingue claramente o que foi verificado do que não foi.",
         "Só tens ferramentas públicas de leitura. Não afirmes que alteraste calendário, tarefas, redes sociais, dispositivos ou dados privados.",
         "Se precisares de uma ação não disponível, explica a limitação e prepara o passo seguinte sem o executar."
-      ].join("\
-") } : {}),
+      ].join("\n") } : {}),
       ...(pending && payload.approvedCallId ? { approvedToolCall: { callId: pending.callId, tool: pending.tool, input: pending.input } } : {}),
       durableStep: {
         do: <T>(name: string, callback: () => Promise<T>) => step.do(name, callback),
