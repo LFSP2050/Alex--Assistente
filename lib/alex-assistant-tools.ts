@@ -59,6 +59,53 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       }
     },
     {
+      name: "calendar.create", domain: "calendar",
+      description: "Prepara a criação de um evento no Google Calendar. Só executa depois de aprovação explícita do proprietário.",
+      access: "write_confirm",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          summary: { type: "string", minLength: 1, maxLength: 160 },
+          start: { type: "string", minLength: 20, maxLength: 40 },
+          end: { type: "string", minLength: 20, maxLength: 40 }
+        },
+        required: ["summary", "start", "end"]
+      },
+      validate(input) {
+        if (!record(input) || Object.keys(input).sort().join(",") !== "end,start,summary" ||
+            typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 160 ||
+            typeof input.start !== "string" || typeof input.end !== "string" ||
+            !Number.isFinite(Date.parse(input.start)) || !Number.isFinite(Date.parse(input.end)) ||
+            Date.parse(input.end) <= Date.parse(input.start)) return { ok: false, reason: "Indica título e início/fim válidos, com fim posterior ao início." };
+        return { ok: true, value: { summary: input.summary.trim(), start: input.start, end: input.end } };
+      }
+    },
+    {
+      name: "todoist.create", domain: "tasks",
+      description: "Prepara a criação de uma tarefa Todoist. Só executa depois de aprovação explícita do proprietário.",
+      access: "write_confirm",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          content: { type: "string", minLength: 1, maxLength: 500 },
+          dueString: { type: "string", maxLength: 100 },
+          priority: { type: "integer", minimum: 1, maximum: 4 }
+        },
+        required: ["content"]
+      },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["content", "dueString", "priority"].includes(key)) ||
+            typeof input.content !== "string" || !input.content.trim() || input.content.length > 500 ||
+            (input.dueString !== undefined && (typeof input.dueString !== "string" || input.dueString.length > 100)) ||
+            (input.priority !== undefined && (!Number.isInteger(input.priority) || Number(input.priority) < 1 || Number(input.priority) > 4))) return { ok: false, reason: "Os dados da tarefa Todoist são inválidos." };
+        return { ok: true, value: {
+          content: input.content.trim(),
+          ...(typeof input.dueString === "string" && input.dueString.trim() ? { dueString: input.dueString.trim() } : {}),
+          ...(input.priority !== undefined ? { priority: Number(input.priority) } : {})
+        } };
+      }
+    },
+    {
       name: "metricool.read", domain: "social",
       description: "Consulta as marcas e redes ligadas ao Metricool. Não publica nem altera conteúdos.",
       access: "read",
@@ -132,6 +179,33 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
         due: task.due?.datetime || task.due?.date || null,
         priority: Number.isInteger(task.priority) ? task.priority : null
       })) };
+    },
+    "calendar.create": async (input, context) => {
+      const session = await googleOwner(context);
+      const event = {
+        summary: String(input.summary),
+        start: { dateTime: String(input.start) },
+        end: { dateTime: String(input.end) }
+      };
+      const { data } = await googleCalendarRequest(session, "/calendars/primary/events", {
+        method: "POST", body: JSON.stringify(event), signal: context.signal
+      });
+      return { created: true, id: data?.id || null, summary: event.summary, start: event.start.dateTime, end: event.end.dateTime };
+    },
+    "todoist.create": async (input, context) => {
+      const google = await googleOwner(context);
+      const session = await getPersistentTodoistSession();
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
+      const payload = {
+        content: String(input.content),
+        ...(typeof input.dueString === "string" ? { due_string: input.dueString } : {}),
+        ...(Number.isInteger(input.priority) ? { priority: Number(input.priority) } : {})
+      };
+      const { data } = await todoistRequest(session, "/tasks", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      return { created: true, id: data?.id || null, content: String(data?.content || payload.content), due: data?.due?.date || null };
     },
     "metricool.read": async (_input, context) => {
       const google = await googleOwner(context);
