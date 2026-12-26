@@ -11,6 +11,7 @@ test("general durable assistant registers the intended read and protected tools"
   ]) assert.match(source, new RegExp('name: "' + name.replace(".", "\\.") + '"'));
   assert.match(source, /name: "calendar\.create",[\s\S]{0,300}access: "write_confirm"/);
   assert.match(source, /name: "todoist\.create",[\s\S]{0,300}access: "write_confirm"/);
+  assert.match(source, /name: "todoist\\.complete",[\\s\\S]{0,300}access: "write_confirm"/);
 });
 
 test("calendar and Todoist write handlers are owner-bound and call existing authenticated APIs", () => {
@@ -18,6 +19,7 @@ test("calendar and Todoist write handlers are owner-bound and call existing auth
   assert.match(source, /"todoist\.create": async \(input, context\) => \{[\s\S]*?googleOwner\(context\)/);
   assert.match(source, /googleCalendarRequest\(session,[\s\S]*?method: "POST"/);
   assert.match(source, /todoistRequest\(session,[\s\S]*?method: "POST"/);
+  assert.match(source, /"todoist\\.complete": async \\(input, context\\) => \\{[\\s\\S]*?googleOwner\\(context\\)[\\s\\S]*?encodeURIComponent\\(taskId\\)[\\s\\S]*?method: "POST"/);
 });
 
 test("private read tools verify the task owner before accessing connected accounts", () => {
