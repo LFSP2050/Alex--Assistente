@@ -288,7 +288,7 @@ export async function runDevelopmentAgent(args: {
           continue;
         }
         if (tool.access === "protected") {
-          const approvalReason = "This capability is protected and cannot run autonomously.";
+          const approvalReason = "Esta operação requer aprovação explícita. Detalhes: " + JSON.stringify(validation.value).slice(0, 700);
           state = { ...state, status: "needs_approval", pendingApproval: { callId: call.id, tool: call.name, input: validation.value, reason: approvalReason } };
           await persist(state);
           args.onEvent?.({ type: "approval.required", taskId: args.taskId, tool: call.name, reason: approvalReason });
