@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 type WorkflowInstance = { status(): Promise<{ status: string }> };
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId: string } }): Promise<WorkflowInstance>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId: string; mode?: "development" | "assistant" } }): Promise<WorkflowInstance>;
   get(id: string): Promise<WorkflowInstance>;
 };
 type Env = { ALEX_DB?: D1Database; AUTH_SECRET?: string; ALEX_DEVELOPMENT_WORKFLOW?: WorkflowBinding };
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     try {
       await env.ALEX_DEVELOPMENT_WORKFLOW.create({
         id: workflowId,
-        params: { taskId: body.taskId, ownerKey, approvedCallId: body.callId },
+        params: { taskId: body.taskId, ownerKey, approvedCallId: body.callId, mode: state.workflowMode || "development" },
       });
     } catch {
       try {
