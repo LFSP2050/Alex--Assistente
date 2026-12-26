@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ALEX_CAPABILITY_REGISTRY,
   READ_ONLY_CAPABILITIES,
   dispatchReadOnlyCapability,
   validateCapabilityInput,
+  validateRegisteredCapabilityInput,
 } from "../lib/jarvis-runtime.ts";
 
 test("the capability registry contains only explicit read-only operations", () => {
@@ -13,6 +15,17 @@ test("the capability registry contains only explicit read-only operations", () =
   for (const manifest of Object.values(READ_ONLY_CAPABILITIES)) {
     assert.equal(manifest.access, "read_only");
   }
+});
+
+
+test("the shared autonomous tool registry is the central capability validation gate", () => {
+  assert.deepEqual(ALEX_CAPABILITY_REGISTRY.names(), Object.keys(READ_ONLY_CAPABILITIES).sort());
+  assert.equal(ALEX_CAPABILITY_REGISTRY.modelTools().length, Object.keys(READ_ONLY_CAPABILITIES).length);
+  assert.equal(ALEX_CAPABILITY_REGISTRY.decide("calendar.read", { windowDays: 7 }).status, "ready");
+  assert.equal(ALEX_CAPABILITY_REGISTRY.decide("calendar.read", { windowDays: 8 }).status, "invalid");
+  assert.equal(ALEX_CAPABILITY_REGISTRY.decide("calendar.create", {}).status, "unknown_tool");
+  assert.equal(validateRegisteredCapabilityInput("todoist.read", { limit: 30 }).ok, true);
+  assert.equal(validateRegisteredCapabilityInput("todoist.read", { limit: 30, unexpected: true }).ok, false);
 });
 
 test("input schemas reject unknown IDs, arbitrary URLs and unexpected fields", () => {
