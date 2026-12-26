@@ -422,7 +422,7 @@ export default function JarvisPage() {
         && continuationPattern.test(text)
         && Boolean(previousDevelopmentRequest);
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
-      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa todas as etapas)\b/i;
+      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara(?:r)? (?:um )?plano(?: detalhado)?|plano de ação completo|organiza(?:r)?(?: as tarefas| o meu dia| a minha agenda| um projeto)?|planeia(?:r)?|planifica(?:r)?|faz(?:er)? um plano|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa(?:r)? todas as etapas)\b/i;
       const previousAssistantRequest = previousUserRequest && (lastDurableAssistantAgent === "ALEX · Execução" || assistantTaskPattern.test(previousUserRequest.content))
         ? previousUserRequest : undefined;
       const explicitAssistantTask = assistantTaskPattern.test(text);
