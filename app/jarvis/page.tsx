@@ -400,7 +400,19 @@ export default function JarvisPage() {
       } else {
       const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
       const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
-      const previousUserRequest = [...messages].reverse().find((message) => message.role === "user");
+      const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
+      let lastDurableAssistantIndex = -1;
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index];
+        if (message.role === "assistant" && (message.agent === "ALEX · Desenvolvimento" || message.agent === "ALEX · Execução")) {
+          lastDurableAssistantIndex = index;
+          break;
+        }
+      }
+      const previousDurableTaskRequest = lastDurableAssistantIndex > latestUserIndex
+        ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
+        : undefined;
+      const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find((message) => message.role === "user");
       const previousDevelopmentRequest = previousUserRequest && developmentPattern.test(previousUserRequest.content)
         ? previousUserRequest : undefined;
       const explicitDevelopmentIntent = developmentPattern.test(text);
