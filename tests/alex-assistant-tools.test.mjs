@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { createAlexAssistantTools } from "../lib/alex-assistant-tools.ts";
 
 test("general assistant exposes only public read-only tools", () => {
-  const tools = createAlexAssistantTools();
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["agents.list", "research.search"]);
+  const tools = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) });
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["agents.list", "business.read", "calendar.read", "learning.read", "metricool.read", "research.search", "todoist.read"]);
   assert.ok(tools.every(tool => tool.access === "read"));
 });
 
 test("general research validates bounded non-empty queries", () => {
-  const tool = createAlexAssistantTools().find(item => item.name === "research.search");
+  const tool = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) }).find(item => item.name === "research.search");
   assert.ok(tool);
   assert.equal(tool.validate({ query: "energia solar" }).ok, true);
   assert.equal(tool.validate({ query: "x" }).ok, false);
@@ -18,7 +18,7 @@ test("general research validates bounded non-empty queries", () => {
 });
 
 test("general agent catalogue is read-only and does not expose credentials", async () => {
-  const tool = createAlexAssistantTools().find(item => item.name === "agents.list");
+  const tool = createAlexAssistantTools({ ownerKey: "owner-test", secret: "x".repeat(40) }).find(item => item.name === "agents.list");
   assert.ok(tool);
   assert.equal(tool.validate({}).ok, true);
   assert.equal(tool.validate({ extra: true }).ok, false);
