@@ -86,9 +86,11 @@ export async function runDevelopmentAgent(args: {
   maxSteps?: number;
   durableStep?: { do<T>(name: string, callback: () => Promise<T>): Promise<T> };
   approvedToolCall?: { callId: string; tool: string; input: Record<string, unknown> };
+  systemPrompt?: string;
 }): Promise<DevelopmentTaskState> {
   if (!args.ownerId?.trim() || args.ownerId.length > 512 || !TASK_ID.test(args.taskId) ||
-      typeof args.prompt !== "string" || !args.prompt.trim() || args.prompt.length > 8_000) {
+      typeof args.prompt !== "string" || !args.prompt.trim() || args.prompt.length > 8_000 ||
+      (args.systemPrompt !== undefined && (typeof args.systemPrompt !== "string" || !args.systemPrompt.trim() || args.systemPrompt.length > 8_000))) {
     throw new Error("Invalid development task identity or prompt.");
   }
   const maxSteps = args.maxSteps ?? MAX_STEPS;
@@ -255,7 +257,7 @@ export async function runDevelopmentAgent(args: {
     for (let step = state.step; step < maxSteps; step++) {
       if (signal?.aborted) throw new Error("Development task timed out or was cancelled.");
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });
-      const invokeModel = () => args.model({ system: systemPrompt(), messages: state.messages, tools: toolSpecs, signal: operationSignal() });
+      const invokeModel = () => args.model({ system: args.systemPrompt || systemPrompt(), messages: state.messages, tools: toolSpecs, signal: operationSignal() });
       const response = args.durableStep
         ? await args.durableStep.do("development-model-" + String(step + 1), invokeModel)
         : await invokeModel();
