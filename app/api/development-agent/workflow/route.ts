@@ -62,6 +62,10 @@ export async function POST(request: NextRequest) {
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica uma tarefa com até 8.000 caracteres." }, { status: 400 });
     }
+    const mode = body.mode === undefined ? "development" : body.mode;
+    if (mode !== "development" && mode !== "assistant") {
+      return NextResponse.json({ error: "Modo de execução inválido." }, { status: 400 });
+    }
     const env = getEnv();
     if (!env.ALEX_DB || !env.ALEX_DEVELOPMENT_WORKFLOW) {
       return NextResponse.json({ error: "O binding Cloudflare Workflow ou D1 não está configurado." }, { status: 503 });
