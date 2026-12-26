@@ -402,10 +402,12 @@ export default function JarvisPage() {
       const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
       const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
       let lastDurableAssistantIndex = -1;
+      let lastDurableAssistantAgent = "";
       for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index];
         if (message.role === "assistant" && (message.agent === "ALEX · Desenvolvimento" || message.agent === "ALEX · Execução")) {
           lastDurableAssistantIndex = index;
+          lastDurableAssistantAgent = message.agent || "";
           break;
         }
       }
@@ -413,7 +415,7 @@ export default function JarvisPage() {
         ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
         : undefined;
       const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find((message) => message.role === "user");
-      const previousDevelopmentRequest = previousUserRequest && developmentPattern.test(previousUserRequest.content)
+      const previousDevelopmentRequest = previousUserRequest && (lastDurableAssistantAgent === "ALEX · Desenvolvimento" || developmentPattern.test(previousUserRequest.content))
         ? previousUserRequest : undefined;
       const explicitDevelopmentIntent = developmentPattern.test(text);
       const contextualDevelopmentIntent = !explicitDevelopmentIntent
@@ -421,7 +423,7 @@ export default function JarvisPage() {
         && Boolean(previousDevelopmentRequest);
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
       const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa todas as etapas)\b/i;
-      const previousAssistantRequest = previousUserRequest && assistantTaskPattern.test(previousUserRequest.content)
+      const previousAssistantRequest = previousUserRequest && (lastDurableAssistantAgent === "ALEX · Execução" || assistantTaskPattern.test(previousUserRequest.content))
         ? previousUserRequest : undefined;
       const explicitAssistantTask = assistantTaskPattern.test(text);
       const contextualAssistantTask = !developmentIntent && !explicitAssistantTask
