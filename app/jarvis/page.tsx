@@ -408,17 +408,28 @@ export default function JarvisPage() {
         && continuationPattern.test(text)
         && Boolean(previousDevelopmentRequest);
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
-      if(developmentIntent){
+      const assistantTaskPattern = /\\b(pesquisa completa|pesquisa aprofundada|investiga a fundo|investigação aprofundada|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe)\\b/i;
+      const previousAssistantRequest = [...messages].reverse().find((message) =>
+        message.role === "user" && assistantTaskPattern.test(message.content)
+      );
+      const explicitAssistantTask = assistantTaskPattern.test(text);
+      const contextualAssistantTask = !developmentIntent && !explicitAssistantTask
+        && continuationPattern.test(text) && Boolean(previousAssistantRequest);
+      const durableAssistantIntent = !developmentIntent && (explicitAssistantTask || contextualAssistantTask);
+      if(developmentIntent || durableAssistantIntent){
         const prompt = contextualDevelopmentIntent && previousDevelopmentRequest
           ? "Continuação da tarefa de desenvolvimento anterior. Pedido anterior: " + previousDevelopmentRequest.content.slice(0, 3000) + "\nPedido atual: " + text
-          : text;
-        const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt}),cache:"no-store"});
+          : contextualAssistantTask && previousAssistantRequest
+            ? "Continuação da tarefa geral anterior. Pedido anterior: " + previousAssistantRequest.content.slice(0, 3000) + "\nPedido atual: " + text
+            : text;
+        const mode = developmentIntent ? "development" : "assistant";
+        const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode}),cache:"no-store"});
         const data:DevResult=await response.json();
         if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
         restoredDevTask.current = false;
         setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
         localStorage.setItem("alex-development-task-id",data.taskId);
-        if(response.ok){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa."}]);}
+        if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:developmentIntent?"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa.":"Identifiquei uma tarefa que beneficia de execução em várias etapas. Foi aceite pelo motor durável e continuará no servidor, nesta conversa."}]);}
         else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
         else throw new Error(data.error||"A execução não foi iniciada.");
       }else{
