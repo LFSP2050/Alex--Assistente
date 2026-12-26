@@ -37,3 +37,13 @@ A CI local/isolada tem de estar verde antes do deploy. A conclusão operacional 
 - A ligação Alexa continua dependente do secret privado de emparelhamento de oito dígitos e da validação de ponta a ponta com a consola Amazon/Echo. Não registar nem expor o secret no repositório.
 
 A conclusão operacional permanece pendente até haver evidência de autenticação OAuth real, integração Alexa testada e verificação do controlo de emergência.
+
+
+## Preparação de nova publicação isolada — 2026-12-26
+
+- O candidato atual na branch `cloudflare/metricool-port` é o commit `402d390ed95f363c3890c1ab8c07b5db71840735`.
+- Para este commit, os workflows `Validate ALEX` (run `51871513496`) e `Validate Cloudflare port` (run `51871513423`) terminaram com sucesso; a validação de D1 privada (run `51871517818`) também terminou com sucesso.
+- O workflow `Deploy ALEX to Cloudflare Free — Metricool port` (run `51871513485`) foi `skipped`, porque a mensagem do commit não continha `[deploy-isolated-metricool]`. O workflow exige esse marcador num push para esta branch, ou dispatch manual com `confirm_deploy=true`.
+- Esta revisão documental solicita uma nova execução do workflow isolado através do marcador no commit. A execução deve validar novamente as credenciais e o alvo antes de alterar o Worker; se algum pré-requisito falhar, o deployment deve parar sem contornar as verificações.
+- Âmbito mantido: apenas Worker Cloudflare Free e D1 EU; sem merge para `main`, sem alteração da Vercel Production, sem upgrade pago e sem publicação social.
+- A publicação só será considerada concluída após o workflow terminar com sucesso e os endpoints live serem confirmados. OAuth real, push no iPhone e execução autenticada de tarefas continuam a exigir validação separada.
