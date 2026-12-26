@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
       schemaVersion: 1,
       taskId,
       ownerId: owner.ownerKey,
+      workflowMode: mode,
       status: "running",
       step: 0,
       messages: [{ role: "user", content: body.prompt.trim() }],
