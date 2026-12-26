@@ -60,9 +60,9 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       throw new Error("GitHub App bindings are required for development tasks.");
     }
     const config: GitHubAppRuntimeConfig = {
-      ALEX_GITHUB_APP_ID: this.env.ALEX_GITHUB_APP_ID,
-      ALEX_GITHUB_APP_INSTALLATION_ID: this.env.ALEX_GITHUB_APP_INSTALLATION_ID,
-      ALEX_GITHUB_APP_PRIVATE_KEY: this.env.ALEX_GITHUB_APP_PRIVATE_KEY,
+      ALEX_GITHUB_APP_ID: this.env.ALEX_GITHUB_APP_ID!,
+      ALEX_GITHUB_APP_INSTALLATION_ID: this.env.ALEX_GITHUB_APP_INSTALLATION_ID!,
+      ALEX_GITHUB_APP_PRIVATE_KEY: this.env.ALEX_GITHUB_APP_PRIVATE_KEY!,
     };
     const model = createCloudflareDevelopmentModel({
       binding: this.env.AI,
