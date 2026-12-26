@@ -9,8 +9,23 @@ export type TodoistChatDraft = {
 
 /** Only parse an explicit, bounded Todoist task command; never infer a write from free-form chat. */
 export function parseTodoistChatDraft(value: string): TodoistChatDraft | null {
-  if (typeof value !== "string") return null;
-  const match = value.trim().match(/^(?:adiciona|cria|regista)\s+(?:uma\s+)?tarefa(?:\s+no\s+todoist)?\s*:\s*(.+)$/i);
+  if (typeof value !== "string" || value.length > 2_000) return null;
+  const input = value.trim();
+
+  // Natural-language form for an explicit, single Todoist task request.
+  // Quoted title + numeric Todoist priority are required; "sem prazo" means
+  // that no due date is sent. The confirmation UI remains the only write gate.
+  const natural = input.match(
+    /^cria(?:r)?\\s+(?:uma\\s+)?tarefa\\s+no\\s+todoist\\s+com\\s+o\\s+t[ií]tulo\\s+[«“"]([^»”"]{1,500})[»”"]\\s*,?\\s*(?:sem\\s+prazo\\s*,?\\s*)?(?:e\\s+)?com\\s+prioridade\\s+([1-4])(?:\\s*[.!]?)(?:\\s+apresenta\\s+primeiro\\s+a\\s+proposta\\s+e\\s+aguarda\\s+(?:a\\s+)?minha\\s+confirma[cç][aã]o\\s+antes\\s+de\\s+criar\\s*[.!]?)?$/i
+  );
+  if (natural) {
+    const content = natural[1].trim();
+    if (!content) return null;
+    return { content, priority: ("p" + natural[2]) as TodoistChatDraft["priority"] };
+  }
+
+  // Compact command syntax remains supported for deliberate, labelled fields.
+  const match = input.match(/^(?:adiciona|cria|regista)\\s+(?:uma\\s+)?tarefa(?:\\s+no\\s+todoist)?\\s*:\\s*(.+)$/i);
   if (!match) return null;
   const parts = match[1].split(";").map(part => part.trim());
   const content = parts.shift() || "";
@@ -18,8 +33,8 @@ export function parseTodoistChatDraft(value: string): TodoistChatDraft | null {
   let dueString = "";
   let priority: TodoistChatDraft["priority"];
   for (const part of parts) {
-    const due = part.match(/^prazo\s*:\s*(.{1,200})$/i);
-    const level = part.match(/^prioridade\s*:\s*(p[1-4])$/i);
+    const due = part.match(/^prazo\\s*:\\s*(.{1,200})$/i);
+    const level = part.match(/^prioridade\\s*:\\s*(p[1-4])$/i);
     if (due && !dueString) dueString = due[1].trim();
     else if (level && !priority) priority = level[1].toLowerCase() as TodoistChatDraft["priority"];
     else return null;
