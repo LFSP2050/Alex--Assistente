@@ -408,7 +408,7 @@ export default function JarvisPage() {
         && continuationPattern.test(text)
         && Boolean(previousDevelopmentRequest);
       const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
-      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga a fundo|investigação aprofundada|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe)\b/i;
+      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara um plano detalhado|plano de ação completo|organiza um projeto|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa todas as etapas)\b/i;
       const previousAssistantRequest = previousUserRequest && assistantTaskPattern.test(previousUserRequest.content)
         ? previousUserRequest : undefined;
       const explicitAssistantTask = assistantTaskPattern.test(text);
