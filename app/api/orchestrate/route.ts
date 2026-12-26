@@ -591,8 +591,8 @@ export async function POST(request: NextRequest): Promise<Response> {
           let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" | "cloudflare" };
           let fallbackUsed = false;
           try {
-            if (choice.provider === "cloudflare") {
-              const env = getCloudflareContext().env as unknown as { AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> } };
+            const env = getCloudflareContext().env as unknown as { AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> } };
+            if (env.AI && process.env.CLOUDFLARE_AI_ENABLED === "true") {
               const model = createCloudflareDevelopmentModel({ binding: env.AI, model: "@cf/zai-org/glm-4.7-flash" });
               const chat = await runAlexChatToolLoop({
                 model,
