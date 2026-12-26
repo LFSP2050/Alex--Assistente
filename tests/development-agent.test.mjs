@@ -1,3 +1,24 @@
+
+test("the durable execution loop accepts a validated domain-neutral assistant policy", async () => {
+  const policy = "És o ALEX, assistente geral. Usa apenas ferramentas registadas e respeita aprovações.";
+  let receivedSystem = "";
+  const state = await runDevelopmentAgent({
+    ownerId: "owner",
+    taskId: "general_agent_policy_123",
+    prompt: "Resume a minha agenda e tarefas.",
+    systemPrompt: policy,
+    store: memoryStore(),
+    tools: [],
+    model: async ({ system }) => { receivedSystem = system; return { content: "Concluído." }; }
+  });
+  assert.equal(receivedSystem, policy);
+  assert.equal(state.status, "completed");
+  await assert.rejects(runDevelopmentAgent({
+    ownerId: "owner", taskId: "invalid_agent_policy_123", prompt: "Executa",
+    systemPrompt: " ", store: memoryStore(), tools: [], model: async () => ({ content: "x" })
+  }), /Invalid development task identity or prompt/);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runDevelopmentAgent } from "../lib/development-agent.ts";
