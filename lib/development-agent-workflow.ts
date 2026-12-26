@@ -92,7 +92,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
     // The same server-owned registry now governs the durable executor.
     // Isolated repository writes are elevated to explicit approval here;
     // no workflow can bypass the shared policy adapter.
-    const tools = mode === "assistant" ? createAlexAssistantTools() : (() => {
+    const tools = mode === "assistant" ? createAlexAssistantTools({ ownerKey: payload.ownerKey, secret: this.env.AUTH_SECRET }) : (() => {
     const definitions: AutonomousToolDefinition[] = repoTools.map(tool => ({
       name: tool.name,
       domain: "development",
