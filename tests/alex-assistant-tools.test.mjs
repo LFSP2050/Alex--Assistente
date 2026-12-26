@@ -27,3 +27,8 @@ test("private read tools verify the task owner before accessing connected accoun
   assert.match(source, /session\.owner_email\.trim\(\)\.toLowerCase\(\) !== google\.email\.trim\(\)\.toLowerCase\(\)/);
   assert.match(source, /getMetricoolMcpSession\(google\.sub\)/);
 });
+
+test("Todoist completion accepts only an exact task ID and title payload", () => {
+  assert.match(source, /name: "todoist\\.complete"[\\s\\S]*?additionalProperties: false[\\s\\S]*?taskId:[\\s\\S]*?content:[\\s\\S]*?required: \["taskId", "content"\]/);
+  assert.match(source, /Object\.keys\(input\)\.sort\(\)\.join\(",") !== "content,taskId"/);
+});
