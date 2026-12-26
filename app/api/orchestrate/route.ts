@@ -706,7 +706,7 @@ export async function POST(request: NextRequest): Promise<Response> {
                     },
                     async execute() { return { agents: ALEX_AGENTS.map(({ name, implementation, connection }) => ({ name, implementation, connection })) }; }
                   }
-                ]]
+                ]
               });
               return NextResponse.json({
                 reply: chat.reply,
