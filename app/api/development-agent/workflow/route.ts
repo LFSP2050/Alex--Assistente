@@ -13,7 +13,7 @@ type WorkflowInstance = {
   status(): Promise<{ status: string; error?: { name?: string; message?: string } }>;
 };
 type WorkflowBinding = {
-  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId?: string } }): Promise<WorkflowInstance>;
+  create(args: { id: string; params: { taskId: string; ownerKey: string; approvedCallId?: string; mode?: "development" | "assistant" } }): Promise<WorkflowInstance>;
   get(id: string): Promise<WorkflowInstance>;
 };
 type Env = {
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = await readBoundedJson(request, 10_000) as { prompt?: unknown };
+    const body = await readBoundedJson(request, 10_000) as { prompt?: unknown; mode?: unknown };
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica uma tarefa com até 8.000 caracteres." }, { status: 400 });
     }
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     try {
       await env.ALEX_DEVELOPMENT_WORKFLOW.create({
         id: taskId,
-        params: { taskId, ownerKey: owner.ownerKey },
+        params: { taskId, ownerKey: owner.ownerKey, mode },
       });
     } catch (createError) {
       // A create() rejection can be ambiguous: the instance may have been accepted
