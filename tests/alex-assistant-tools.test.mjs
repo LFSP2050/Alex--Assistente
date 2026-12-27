@@ -34,3 +34,13 @@ test("Todoist completion accepts only an exact task ID and title payload", () =>
   assert.ok(source.includes('required: ["taskId", "content"]'));
   assert.ok(source.includes('Object.keys(input).sort().join(",") !== "content,taskId"'));
 });
+
+test("durable assistant exposes a strictly read-only public browser with no authenticated or paid fallback", () => {
+  assert.match(source, /name: "browser\\.read", domain: "research"/);
+  assert.match(source, /access: "read"/);
+  assert.match(source, /readPublicPage\\(undefined, String\\(input\\.url\\)/);
+  assert.match(source, /Direct fetch only: no paid Browser Run fallback/);
+  assert.match(source, /followText/);
+  assert.match(source, /browser-navigation\\.ts/);
+  assert.doesNotMatch(source, /browser\\.(?:click|submit|upload|download|login)/);
+});
