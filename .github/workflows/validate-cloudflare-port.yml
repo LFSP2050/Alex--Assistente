@@ -253,8 +253,12 @@ jobs:
           node <<'NODE'
           const fs = await import("node:fs");
           const page = fs.readFileSync("app/jarvis/page.tsx", "utf8");
-          if (!page.includes('fetch("/api/commands"') || !page.includes('fetch("/api/orchestrate"')) {
-            throw new Error("The JARVIS chat UI is not wired to both the protected command dispatcher and orchestrator.");
+          if (!page.includes('fetch("/api/development-agent/workflow"') ||
+              !page.includes('fetch("/api/development-agent/workflow/approval"')) {
+            throw new Error("The JARVIS chat UI must route conversational requests through the durable workflow and retain its explicit approval path.");
+          }
+          if (page.includes('fetch("/api/orchestrate"')) {
+            throw new Error("The JARVIS chat UI must not bypass the durable workflow for ordinary conversational requests.");
           }
           const protectedFetches = [...page.matchAll(/fetch\(\s*(["'`])([^"'\`]+)\1([\s\S]{0,250}?)\)/g)];
           for (const [, , path, options] of protectedFetches) {
