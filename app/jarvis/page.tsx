@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
@@ -15,7 +15,7 @@ type SpeechRecognitionLike = {
 };
 
 
-function renderJarvisInline(text: string): React.ReactNode[] {
+function renderJarvisInline(text: string): ReactNode[] {
   return text.split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\x60[^\x60]+\x60)/g).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
