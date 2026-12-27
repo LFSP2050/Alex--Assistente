@@ -52,6 +52,8 @@ test("bounds carried history and strips tool payloads", () => {
   const messages = buildDevelopmentTaskContext({ ...base, messages: manyMessages }, "owner-a", "assistant", "Nova tarefa.");
   assert.ok(messages.length <= 21);
   assert.equal(messages.at(-1).content, "Nova tarefa.");
+  assert.ok(messages.some(message => message.content === "Mensagem 29"));
+  assert.ok(!messages.some(message => message.content === "Mensagem 0"));
   assert.ok(messages.every(message => message.role !== "tool" && !("toolCalls" in message)));
   assert.ok(messages.every(message => message.content.length <= 4000));
 });
