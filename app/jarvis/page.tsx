@@ -411,7 +411,7 @@ export default function JarvisPage() {
           break;
         }
       }
-      const previousDurableTaskRequest = lastDurableAssistantIndex > latestUserIndex
+      const previousDurableTaskRequest = lastDurableAssistantIndex >= 0 && lastDurableAssistantIndex < latestUserIndex
         ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
         : undefined;
       const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find(message => message.role === "user");
