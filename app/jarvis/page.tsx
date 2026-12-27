@@ -122,7 +122,7 @@ export default function JarvisPage() {
           // A restored page has no in-memory copy of the server result, so always
           // surface the terminal outcome when the durable task is recovered.
           setMessages(current => {
-            const updated = [...current, { role: "assistant" as const, agent: "ALEX · Desenvolvimento", content: summary }];
+            const updated = [...current, { role: "assistant" as const, agent: data.workflowMode === "assistant" ? "ALEX · Execução" : "ALEX · Desenvolvimento", content: summary }];
             // Persist the terminal result before clearing the durable task pointer.
             // If Safari closes between these operations, the result remains recoverable.
             try {
