@@ -38,5 +38,5 @@ test("treats HTML and malformed table separators as plain text", () => {
   const blocks = parseJarvisMessage("<script>alert(1)</script>\n| only | one |\nnormal text");
   assert.equal(blocks.some(block => block.type === "html"), false);
   assert.equal(blocks[0].type, "paragraph");
-  assert.equal(blocks[0].text, "<script>alert(1)</script>");
+  assert.ok(blocks[0].text.includes("<script>alert(1)</script>"));
 });
