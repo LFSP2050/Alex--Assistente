@@ -88,3 +88,10 @@ test("JARVIS only carries the previous task when its execution mode matches the 
   assert.match(page, /lastTaskMode === mode/);
   assert.match(page, /localStorage\.setItem\("alex-last-task-mode", data\.workflowMode/);
 });
+
+
+test("JARVIS recognizes the completed task immediately before a new continuation request", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /lastDurableAssistantIndex > latestUserIndex/);
+});
