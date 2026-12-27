@@ -3,3 +3,5 @@ Autorização explícita renovada em 2026-12-27: publicar a versão validada da 
 Autorização renovada em 2026-12-27 para publicar a correção validada de reconciliação do Workflow, commit aa036a88960a478f9f8f7056d838ee2f8ee25637, exclusivamente no Worker isolado e D1 EU. main, merge e Vercel Production permanecem fora do âmbito.
 
 Gatilho de publicação: versão de correção aprovada e validada; publicar apenas no Cloudflare Worker isolado e D1 EU. Nunca tocar main ou Vercel Production.
+
+Autorização explícita renovada em 2026-12-27 para publicar as correções de encaminhamento de intenção JARVIS, commit e53ea9987faeaf99f4727876065315f01ae07c47, exclusivamente no Cloudflare Worker isolado e D1 EU, após validação bem-sucedida. Não alterar main, não fazer merge e não publicar na Vercel Production.
