@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
+import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
@@ -12,6 +13,33 @@ type SpeechRecognitionLike = {
   onresult: ((event: any) => void) | null; onerror: (() => void) | null;
   onend: (() => void) | null; start: () => void; stop: () => void;
 };
+
+
+function renderJarvisInline(text: string): React.ReactNode[] {
+  return text.split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\x60[^\x60]+\x60)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function JarvisMessageContent({ content }: { content: string }) {
+  const blocks = parseJarvisMessage(content);
+  return <div className="jarvis-markdown">{blocks.map((block, index) => {
+    if (block.type === "heading") {
+      const Heading = block.level <= 2 ? "h3" : "h4";
+      return <Heading key={index}>{renderJarvisInline(block.text)}</Heading>;
+    }
+    if (block.type === "divider") return <hr key={index} />;
+    if (block.type === "list") {
+      const List = block.ordered ? "ol" : "ul";
+      return <List key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderJarvisInline(item)}</li>)}</List>;
+    }
+    if (block.type === "table") return <div className="jarvis-table-wrap" key={index}><table><thead><tr>{(block.rows[0] || []).map((cell, cellIndex) => <th key={cellIndex}>{renderJarvisInline(cell)}</th>)}</tr></thead><tbody>{block.rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{renderJarvisInline(cell)}</td>)}</tr>)}</tbody></table></div>;
+    return <p key={index}>{renderJarvisInline(block.text)}</p>;
+  })}</div>;
+}
 
 export default function JarvisPage() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -490,7 +518,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : message.agent ? "ALEX · " + message.agent : "ALEX"}</small><p>{message.content}</p>{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingMetricool?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmMetricoolPost(index)} disabled={busy}>Confirmar agendamento Metricool</button>}{message.pendingMetricool?.status === "done" && <small className="jarvis-action-done">PUBLICAÇÃO AGENDADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : formatJarvisAgentLabel(message.agent)}</small><JarvisMessageContent content={message.content} />{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingMetricool?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmMetricoolPost(index)} disabled={busy}>Confirmar agendamento Metricool</button>}{message.pendingMetricool?.status === "done" && <small className="jarvis-action-done">PUBLICAÇÃO AGENDADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
