@@ -4,6 +4,7 @@ import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from 
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { createD1DevelopmentTaskStore, deriveDevelopmentOwnerKey } from "@/lib/development-task-store";
 import type { DevelopmentTaskState } from "@/lib/development-agent";
+import { buildDevelopmentTaskContext } from "@/lib/development-task-context";
 import type { D1Database } from "@/lib/d1-private-store";
 
 export const runtime = "nodejs";
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = await readBoundedJson(request, 10_000) as { prompt?: unknown; mode?: unknown };
+    const body = await readBoundedJson(request, 10_000) as { prompt?: unknown; mode?: unknown; previousTaskId?: unknown };
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8_000) {
       return NextResponse.json({ error: "Indica uma tarefa com até 8.000 caracteres." }, { status: 400 });
     }
@@ -73,6 +74,21 @@ export async function POST(request: NextRequest) {
 
     const taskId = crypto.randomUUID().replaceAll("-", "");
     const store = createD1DevelopmentTaskStore(env.ALEX_DB, owner.secret);
+    let messages: DevelopmentTaskState["messages"] = [{ role: "user", content: body.prompt.trim() }];
+    if (body.previousTaskId !== undefined) {
+      if (!validTaskId(body.previousTaskId)) {
+        return NextResponse.json({ error: "Identificador da tarefa anterior inválido." }, { status: 400 });
+      }
+      const previous = await store.load(body.previousTaskId, owner.ownerKey);
+      if (!previous) {
+        return NextResponse.json({ error: "A tarefa anterior não existe ou não pertence a esta sessão." }, { status: 404 });
+      }
+      const carried = buildDevelopmentTaskContext(previous.state, owner.ownerKey, mode, body.prompt.trim());
+      if (!carried) {
+        return NextResponse.json({ error: "Só é possível recuperar contexto de uma tarefa concluída do mesmo utilizador e modo, sem aprovações pendentes." }, { status: 409 });
+      }
+      messages = carried;
+    }
     const initial: DevelopmentTaskState = {
       schemaVersion: 1,
       taskId,
@@ -80,7 +96,7 @@ export async function POST(request: NextRequest) {
       workflowMode: mode,
       status: "running",
       step: 0,
-      messages: [{ role: "user", content: body.prompt.trim() }],
+      messages,
       updatedAt: new Date().toISOString(),
     };
     if (!await store.create(initial)) {
