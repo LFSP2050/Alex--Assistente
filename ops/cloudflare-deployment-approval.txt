@@ -1,1 +1,3 @@
 Autorização explícita renovada em 2026-12-27: publicar a versão validada da branch cloudflare/metricool-port no Cloudflare Workers, incluindo as migrações remotas da base D1 na jurisdição EU. Commit de aplicação validado: 9d5889b04940cc5f800a9f5dbd4084235789d292. Âmbito exclusivo: Worker isolado e D1 EU. Não alterar main, não fazer merge e não publicar na Vercel Production.
+
+Autorização renovada em 2026-12-27 para publicar a correção validada de reconciliação do Workflow, commit aa036a88960a478f9f8f7056d838ee2f8ee25637, exclusivamente no Worker isolado e D1 EU. main, merge e Vercel Production permanecem fora do âmbito.
