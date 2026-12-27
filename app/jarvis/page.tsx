@@ -398,8 +398,8 @@ export default function JarvisPage() {
           pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
         }]);
       } else {
-      const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
-      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
+      const developmentPattern = /\\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\\bpr\\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\\b/i;
+      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\\??|ja esta\\??|e agora\\??|sim|volta a tentar)\\s*[.!?]*$/i;
       const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
       let lastDurableAssistantIndex = -1;
       let lastDurableAssistantAgent = "";
@@ -414,49 +414,23 @@ export default function JarvisPage() {
       const previousDurableTaskRequest = lastDurableAssistantIndex > latestUserIndex
         ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
         : undefined;
-      const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find((message) => message.role === "user");
-      const previousDevelopmentRequest = previousUserRequest && (previousDurableTaskRequest
-        ? lastDurableAssistantAgent === "ALEX · Desenvolvimento"
-        : developmentPattern.test(previousUserRequest.content)) ? previousUserRequest : undefined;
-      const explicitDevelopmentIntent = developmentPattern.test(text);
-      const contextualDevelopmentIntent = !explicitDevelopmentIntent
-        && continuationPattern.test(text)
-        && Boolean(previousDevelopmentRequest);
-      const developmentIntent = explicitDevelopmentIntent || contextualDevelopmentIntent;
-      const assistantTaskPattern = /\b(pesquisa completa|pesquisa aprofundada|investiga(?:ção)?(?: a fundo|r)?|analisa e compara|análise detalhada|prepara(?:r)? (?:um )?plano(?: detalhado)?|plano de ação completo|organiza(?:r)?(?: as tarefas| o meu dia| a minha agenda| um projeto)?|planeia(?:r)?|planifica(?:r)?|faz(?:er)? um plano|faz um estudo|estudo de mercado|compara em detalhe|passo a passo|até estar pronto|até concluir|trata de tudo|faz tudo|continua até|executa(?:r)? todas as etapas)\b/i;
-      const previousAssistantRequest = previousUserRequest && (previousDurableTaskRequest
-        ? lastDurableAssistantAgent === "ALEX · Execução"
-        : assistantTaskPattern.test(previousUserRequest.content)) ? previousUserRequest : undefined;
-      const explicitAssistantTask = assistantTaskPattern.test(text);
-      const contextualAssistantTask = !developmentIntent && !explicitAssistantTask
-        && continuationPattern.test(text) && Boolean(previousAssistantRequest);
-      const durableAssistantIntent = !developmentIntent && (explicitAssistantTask || contextualAssistantTask);
-      if(developmentIntent || durableAssistantIntent){
-        const prompt = contextualDevelopmentIntent && previousDevelopmentRequest
-          ? "Continuação da tarefa de desenvolvimento anterior. Pedido anterior: " + previousDevelopmentRequest.content.slice(0, 3000) + "\nPedido atual: " + text
-          : contextualAssistantTask && previousAssistantRequest
-            ? "Continuação da tarefa geral anterior. Pedido anterior: " + previousAssistantRequest.content.slice(0, 3000) + "\nPedido atual: " + text
-            : text;
-        const mode = developmentIntent ? "development" : "assistant";
-        const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode}),cache:"no-store"});
-        const data:DevResult=await response.json();
-        if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
-        restoredDevTask.current = false;
-        setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
-        localStorage.setItem("alex-development-task-id",data.taskId);
-        if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:developmentIntent?"Identifiquei um pedido de desenvolvimento. A tarefa foi aceite pelo motor durável e continuará no servidor. Vou acompanhar o progresso nesta mesma conversa.":"Identifiquei uma tarefa que beneficia de execução em várias etapas. Foi aceite pelo motor durável e continuará no servidor, nesta conversa."}]);}
-        else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
-        else throw new Error(data.error||"A execução não foi iniciada.");
-      }else{
-        const pending=pendingIdempotency.current;
-        const idempotencyKey=pending?.message===text?pending.key:crypto.randomUUID();
-        pendingIdempotency.current={message:text,key:idempotencyKey};
-        const response=await fetch("/api/orchestrate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({message:text,messages:next})});
-        const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível contactar o ALEX.");
-        pendingIdempotency.current=null;
-        const reply=String(data.reply||"Não recebi uma resposta válida.");
-        setMessages([...next,{role:"assistant",content:reply,agent:typeof data.agent==="string"?data.agent:"ALEX"}]);speak(reply);
-      }
+      const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find(message => message.role === "user");
+      const contextualContinuation = continuationPattern.test(text) && Boolean(previousDurableTaskRequest);
+      const developmentIntent = developmentPattern.test(text)
+        || (contextualContinuation && lastDurableAssistantAgent === "ALEX · Desenvolvimento");
+      const prompt = contextualContinuation && previousUserRequest
+        ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\\nPedido atual: " + text
+        : text;
+      const mode = developmentIntent ? "development" : "assistant";
+      const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode}),cache:"no-store"});
+      const data:DevResult=await response.json();
+      if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
+      restoredDevTask.current = false;
+      setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
+      localStorage.setItem("alex-development-task-id",data.taskId);
+      if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:"Pedido aceite pelo motor durável. O ALEX vai executar e acompanhar as etapas nesta conversa."}]);}
+      else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
+      else throw new Error(data.error||"A execução não foi iniciada.");
       }
     }catch(cause){setError(cause instanceof Error?cause.message:"Erro de ligação.");}
     finally{setBusy(false);}
