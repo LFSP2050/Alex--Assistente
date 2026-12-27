@@ -48,12 +48,12 @@ test("rejects non-terminal tasks and invalid prompts", () => {
 });
 
 test("bounds carried history and strips tool payloads", () => {
-  const manyMessages = Array.from({ length: 30 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: "Mensagem " + index, toolCalls: [{ id: "secret", name: "account.send", input: { token: "never-copy" } }] }));
+  const manyMessages = Array.from({ length: 10 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: "Mensagem " + index + " " + "x".repeat(4_000), toolCalls: [{ id: "secret", name: "account.send", input: { token: "never-copy" } }] }));
   const messages = buildDevelopmentTaskContext({ ...base, messages: manyMessages }, "owner-a", "assistant", "Nova tarefa.");
   assert.ok(messages.length <= 21);
   assert.equal(messages.at(-1).content, "Nova tarefa.");
-  assert.ok(messages.some(message => message.content === "Mensagem 29"));
-  assert.ok(!messages.some(message => message.content === "Mensagem 0"));
+  assert.ok(messages.some(message => message.content.startsWith("Mensagem 9")));
+  assert.ok(!messages.some(message => message.content.startsWith("Mensagem 0")));
   assert.ok(messages.every(message => message.role !== "tool" && !("toolCalls" in message)));
   assert.ok(messages.every(message => message.content.length <= 4000));
 });
