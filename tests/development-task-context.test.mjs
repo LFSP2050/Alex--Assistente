@@ -79,3 +79,12 @@ test("JARVIS persists the last completed task and sends it as the next task's co
   assert.match(page, /alex-development-task-id/);
   assert.match(page, /alex-jarvis-chat-v1/);
 });
+
+
+test("JARVIS only carries the previous task when its execution mode matches the new request", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /alex-last-task-mode/);
+  assert.match(page, /lastTaskMode === mode/);
+  assert.match(page, /localStorage\.setItem\("alex-last-task-mode", data\.workflowMode/);
+});
