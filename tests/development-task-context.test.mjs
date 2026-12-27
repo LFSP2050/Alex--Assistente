@@ -57,3 +57,25 @@ test("bounds carried history and strips tool payloads", () => {
   assert.ok(messages.every(message => message.role !== "tool" && !("toolCalls" in message)));
   assert.ok(messages.every(message => message.content.length <= 4000));
 });
+
+
+test("durable workflow endpoint owner-scopes the previous task before carrying context", async () => {
+  const fs = await import("node:fs/promises");
+  const route = await fs.readFile(new URL("../app/api/development-agent/workflow/route.ts", import.meta.url), "utf8");
+  assert.match(route, /previousTaskId\?: unknown/);
+  assert.match(route, /validTaskId\(body\.previousTaskId\)/);
+  assert.match(route, /store\.load\(body\.previousTaskId, owner\.ownerKey\)/);
+  assert.match(route, /buildDevelopmentTaskContext\(previous\.state, owner\.ownerKey, mode, body\.prompt\.trim\(\)\)/);
+  assert.match(route, /status: 404/);
+  assert.match(route, /status: 409/);
+});
+
+test("JARVIS persists the last completed task and sends it as the next task's context pointer", async () => {
+  const fs = await import("node:fs/promises");
+  const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /localStorage\.setItem\("alex-last-task-id", devTaskId\)/);
+  assert.match(page, /localStorage\.getItem\("alex-last-task-id"\)/);
+  assert.match(page, /previousTaskId \? \{ previousTaskId \} : \{\}/);
+  assert.match(page, /alex-development-task-id/);
+  assert.match(page, /alex-jarvis-chat-v1/);
+});
