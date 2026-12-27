@@ -405,3 +405,21 @@
 .jarvis-action-confirm{display:inline-flex;align-items:center;justify-content:center;min-height:42px;margin:10px 0 4px;padding:10px 16px;border:1px solid rgba(106,226,194,.65);border-radius:10px;background:rgba(23,105,83,.28);color:#d8fff2;font:600 13px Manrope,system-ui,sans-serif;cursor:pointer}
 .jarvis-action-confirm:disabled{opacity:.55;cursor:not-allowed}
 .jarvis-action-done{display:block;margin-top:8px;color:#8ce2bf;font-size:10px;letter-spacing:.12em}
+
+
+/* Safe, readable Markdown subset in the single JARVIS conversation */
+.jarvis-markdown{display:flex;flex-direction:column;gap:9px;min-width:0;color:#e7edf6;line-height:1.6;overflow-wrap:anywhere}
+.jarvis-markdown>p{margin:0;white-space:pre-wrap}
+.jarvis-markdown h3,.jarvis-markdown h4{margin:7px 0 0;color:#f5f7fb;line-height:1.35}
+.jarvis-markdown h3{font-size:1.08em}
+.jarvis-markdown h4{font-size:1em}
+.jarvis-markdown ul,.jarvis-markdown ol{margin:0;padding-left:22px}
+.jarvis-markdown li{padding:2px 0}
+.jarvis-markdown hr{width:100%;border:0;border-top:1px solid rgba(160,180,205,.25);margin:5px 0}
+.jarvis-markdown strong{color:#fff;font-weight:800}
+.jarvis-markdown code{padding:2px 5px;border-radius:5px;background:rgba(8,13,22,.7);font-size:.92em}
+.jarvis-table-wrap{max-width:100%;overflow-x:auto;border:1px solid rgba(160,180,205,.2);border-radius:8px}
+.jarvis-markdown table{width:100%;border-collapse:collapse;font-size:.92em}
+.jarvis-markdown th,.jarvis-markdown td{padding:7px 9px;border-bottom:1px solid rgba(160,180,205,.18);text-align:left;vertical-align:top}
+.jarvis-markdown th{background:rgba(90,115,145,.2);color:#fff;font-weight:800}
+.jarvis-markdown tr:last-child td{border-bottom:0}
