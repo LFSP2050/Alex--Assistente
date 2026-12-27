@@ -129,7 +129,9 @@ test("parses only explicit Todoist task completion commands", () => {
 test("JARVIS prepares Todoist writes in chat and only executes after explicit confirmation", async () => {
   const fs = await import("node:fs/promises");
   const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /fetch\("\/api\/orchestrate"/);
+  assert.match(page, /fetch\("\/api\/development-agent\/workflow"/);
+  assert.match(page, /fetch\("\/api\/development-agent\/workflow\/approval"/);
+  assert.doesNotMatch(page, /fetch\("\/api\/orchestrate"/);
   assert.match(page, /fetch\("\/api\/actions\/prepare"/);
   assert.match(page, /pending\.status !== "pending"/);
   assert.match(page, /fetch\("\/api\/actions\/execute"/);
