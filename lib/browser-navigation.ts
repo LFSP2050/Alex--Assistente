@@ -1,4 +1,4 @@
-import { launch } from "@cloudflare/playwright";
+import type { launch } from "@cloudflare/playwright";
 import { isPublicHttpUrl } from "./public-url.ts";
 
 export type BrowserBinding = Parameters<typeof launch>[0];
@@ -165,6 +165,7 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
 
   if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
 
+  const { launch } = await import("@cloudflare/playwright");
   const browser = await launch(browserBinding, {
     guardrails: { allowedDomains: [initialUrl.hostname, `*.${initialUrl.hostname}`] },
   });
