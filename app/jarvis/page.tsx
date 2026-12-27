@@ -398,8 +398,8 @@ export default function JarvisPage() {
           pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
         }]);
       } else {
-      const developmentPattern = /\\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\\bpr\\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\\b/i;
-      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\\??|ja esta\\??|e agora\\??|sim|volta a tentar)\\s*[.!?]*$/i;
+      const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
+      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
       const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
       let lastDurableAssistantIndex = -1;
       let lastDurableAssistantAgent = "";
@@ -419,7 +419,7 @@ export default function JarvisPage() {
       const developmentIntent = developmentPattern.test(text)
         || (contextualContinuation && lastDurableAssistantAgent === "ALEX · Desenvolvimento");
       const prompt = contextualContinuation && previousUserRequest
-        ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\\nPedido atual: " + text
+        ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
       const mode = developmentIntent ? "development" : "assistant";
       const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode}),cache:"no-store"});
