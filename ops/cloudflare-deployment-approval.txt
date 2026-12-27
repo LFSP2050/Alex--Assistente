@@ -1,0 +1,1 @@
+Autorização explícita do proprietário para publicar a versão isolada cloudflare/metricool-port no Cloudflare Workers, incluindo migrações remotas da base D1 EU. Vercel Production e main permanecem fora do âmbito.
