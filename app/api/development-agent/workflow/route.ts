@@ -6,6 +6,7 @@ import { createD1DevelopmentTaskStore, deriveDevelopmentOwnerKey } from "@/lib/d
 import type { DevelopmentTaskState } from "@/lib/development-agent";
 import { buildDevelopmentTaskContext } from "@/lib/development-task-context";
 import type { D1Database } from "@/lib/d1-private-store";
+import { isFailedWorkflowStatus } from "@/lib/development-workflow-reconciliation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -183,14 +184,11 @@ export async function GET(request: NextRequest) {
           : taskId;
         const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
         const workflow = await instance.status();
-        if (workflow.status === "errored" || workflow.status === "terminated" || workflow.status === "complete") {
+        if (isFailedWorkflowStatus(workflow.status)) {
           const failed = {
             ...current.state,
             status: "failed" as const,
-            result: workflow.error?.message?.slice(0, 300) ||
-              (workflow.status === "complete"
-                ? "O Workflow terminou sem gravar um resultado final na tarefa."
-                : "O Workflow terminou sem concluir a tarefa."),
+            result: workflow.error?.message?.slice(0, 300) || "O Workflow terminou sem concluir a tarefa.",
             updatedAt: new Date().toISOString(),
           };
           await store.compareAndSwap(taskId, owner.ownerKey, current.version, failed);
