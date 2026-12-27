@@ -19,18 +19,19 @@ export function buildDevelopmentTaskContext(
       typeof prompt !== "string" || !prompt.trim() || prompt.length > 8_000 ||
       !Array.isArray(previous.messages)) return null;
 
-  const safe: DevelopmentMessage[] = [];
+  const recent: DevelopmentMessage[] = [];
   let total = 0;
-  for (const message of previous.messages) {
+  for (let index = previous.messages.length - 1; index >= 0 && recent.length < MAX_CONTEXT_MESSAGES; index--) {
+    const message = previous.messages[index];
     if (!message || (message.role !== "user" && message.role !== "assistant") ||
         typeof message.content !== "string") continue;
     const content = message.content.slice(0, MAX_CONTEXT_MESSAGE_CHARS);
     if (!content.trim()) continue;
-    if (total + content.length > MAX_CONTEXT_TOTAL_CHARS) break;
-    safe.push({ role: message.role, content });
+    if (total + content.length > MAX_CONTEXT_TOTAL_CHARS) continue;
+    recent.push({ role: message.role, content });
     total += content.length;
   }
-  const bounded = safe.slice(-MAX_CONTEXT_MESSAGES);
+  const bounded = recent.reverse();
   bounded.push({ role: "user", content: prompt.trim() });
   return bounded;
 }
