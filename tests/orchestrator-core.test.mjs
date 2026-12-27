@@ -129,7 +129,7 @@ test("parses only explicit Todoist task completion commands", () => {
 test("JARVIS continuation requests recover the previous durable task prompt", async () => {
   const fs = await import("node:fs/promises");
   const page = await fs.readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /lastDurableAssistantIndex >= 0 && lastDurableAssistantIndex < latestUserIndex/);
+  assert.match(page, /lastDurableAssistantIndex >= 0 && lastDurableAssistantIndex > latestUserIndex/);
   assert.match(page, /messages\.slice\(0, lastDurableAssistantIndex\)\.reverse\(\)\.find\(message => message\.role === "user"\)/);
   assert.match(page, /Continuação da tarefa anterior\. Pedido anterior:/);
 });
