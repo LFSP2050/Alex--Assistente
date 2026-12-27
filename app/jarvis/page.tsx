@@ -104,6 +104,7 @@ export default function JarvisPage() {
               return updated;
             }
             window.localStorage.setItem("alex-last-task-id", devTaskId);
+            window.localStorage.setItem("alex-last-task-mode", data.workflowMode || "assistant");
             window.localStorage.removeItem("alex-development-task-id");
             return updated;
           });
@@ -423,7 +424,8 @@ export default function JarvisPage() {
         ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
       const mode = developmentIntent ? "development" : "assistant";
-      const previousTaskId = localStorage.getItem("alex-last-task-id") || undefined;
+      const lastTaskMode = localStorage.getItem("alex-last-task-mode");
+      const previousTaskId = lastTaskMode === mode ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
       const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode,...(previousTaskId ? { previousTaskId } : {})}),cache:"no-store"});
       const data:DevResult=await response.json();
       if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
