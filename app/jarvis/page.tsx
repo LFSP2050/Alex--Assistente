@@ -5,6 +5,7 @@ import "./jarvis.css";
 import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
+import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
@@ -428,8 +429,7 @@ export default function JarvisPage() {
           pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
         }]);
       } else {
-      const developmentPattern = /\b(desenvolv|implement|program|codific|corrig|depur|debug|refator|pull request|\bpr\b|branch|commit|deploy|deployment|build|workflow|reposit[oó]rio|ficheiro|c[oó]digo|teste[s]? automat|erro[s]? no alex|altera[cç][aã]o no alex|nova funcionalidade)\b/i;
-      const continuationPattern = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i;
+
       const latestUserIndex = messages.map(message => message.role).lastIndexOf("user");
       let lastDurableAssistantIndex = -1;
       let lastDurableAssistantAgent = "";
@@ -445,9 +445,8 @@ export default function JarvisPage() {
         ? messages.slice(0, lastDurableAssistantIndex).reverse().find(message => message.role === "user")
         : undefined;
       const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find(message => message.role === "user");
-      const contextualContinuation = continuationPattern.test(text) && Boolean(previousDurableTaskRequest);
-      const developmentIntent = developmentPattern.test(text)
-        || (contextualContinuation && lastDurableAssistantAgent === "ALEX · Desenvolvimento");
+      const contextualContinuation = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i.test(text) && Boolean(previousDurableTaskRequest);
+      const developmentIntent = isJarvisDevelopmentIntent(text, contextualContinuation, lastDurableAssistantAgent);
       const prompt = contextualContinuation && previousUserRequest
         ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
