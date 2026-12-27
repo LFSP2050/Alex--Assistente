@@ -6,6 +6,7 @@ import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDr
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
 import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
+import { isExplicitJarvisApproval } from "@/lib/jarvis-approval-intent";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
@@ -367,6 +368,29 @@ export default function JarvisPage() {
     const next=[...messages,{role:"user" as const,content:text}];
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
+      if (isExplicitJarvisApproval(text)) {
+        const pendingTaskId = localStorage.getItem("alex-development-task-id") || "";
+        if (!/^[A-Za-z0-9_-]{16,64}$/.test(pendingTaskId)) {
+          setMessages([...next, { role: "assistant", agent: "ALEX · Aprovação", content: "Não existe um pedido de aprovação durável pendente nesta conversa. Não iniciei uma nova tarefa nem executei qualquer alteração." }]);
+          return;
+        }
+        const statusResponse = await fetch("/api/development-agent/workflow?taskId=" + encodeURIComponent(pendingTaskId), { cache: "no-store" });
+        const statusData: DevResult = await statusResponse.json();
+        if (!statusResponse.ok || statusData.status !== "needs_approval" || !statusData.pendingApproval?.callId) {
+          setMessages([...next, { role: "assistant", agent: "ALEX · Aprovação", content: "Não encontrei uma operação protegida pendente para aprovar. A confirmação não foi aplicada e não iniciei uma nova tarefa." }]);
+          return;
+        }
+        const approvalResponse = await fetch("/api/development-agent/workflow/approval", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ taskId: pendingTaskId, callId: statusData.pendingApproval.callId }), cache: "no-store"
+        });
+        const approvalData = await approvalResponse.json();
+        if (!approvalResponse.ok && approvalData.reconciliationRequired !== true) throw new Error(approvalData.error || "Não foi possível aprovar a operação pendente.");
+        setMessages([...next, { role: "assistant", agent: "ALEX · Aprovação", content: "Confirmação associada ao pedido protegido original. O ALEX está a retomar a mesma execução durável; não foi criada uma tarefa nova." }]);
+        restoredDevTask.current = false; lastDevUpdate.current = ""; setDevTaskId(pendingTaskId);
+        setDevStatus(approvalData.status || "accepted");
+        return;
+      }
       const calendarDraft = parseCalendarCreateDraft(text);
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
