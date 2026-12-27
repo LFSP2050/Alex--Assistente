@@ -428,7 +428,7 @@ export default function JarvisPage() {
       restoredDevTask.current = false;
       setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
       localStorage.setItem("alex-development-task-id",data.taskId);
-      if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:"Pedido aceite pelo motor durável. O ALEX vai executar e acompanhar as etapas nesta conversa."}]);}
+      if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:"Pedido aceite pelo motor durável. O ALEX vai executar e guardar o progresso nesta conversa; ações externas protegidas aguardam a tua aprovação."}]);}
       else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
       else throw new Error(data.error||"A execução não foi iniciada.");
       }
