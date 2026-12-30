@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
 import {
   isAllowedMetricoolMediaUrl,
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     const payload = { text, dateTime, providers: uniqueProviders, media: media as string[], brandId, ...(uniqueProviders.includes("youtube") ? { youtubeTitle, youtubeType, youtubeMadeForKids } : {}) };
     let confirmed = false;
     try {
-      confirmed = await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, google.sub);
+      confirmed = await (await consumeStoredActionProposal(body.proposalId, "metricool.post.create", payload, body.confirmationToken, google.sub)) && await consumeActionConfirmation(body.confirmationToken, "metricool.post.create", payload, google.sub);
     } catch {
       return NextResponse.json({ error: "O serviço de confirmação está indisponível. A publicação não foi agendada." }, { status: 503 });
     }
