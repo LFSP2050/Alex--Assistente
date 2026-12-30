@@ -93,7 +93,13 @@ test("every mutation route consumes the matching owner-bound confirmation before
       contract.path + " missing fail-closed confirmation check for " + contract.action);
     assert.ok(handler.slice(confirmation, write).includes('"'+contract.action+'"'),
       contract.path + " consumes the wrong confirmation action");
-    if (contract.path === "../app/api/actions/execute/route.ts") assert.ok(handler.slice(confirmation, write).includes("body.proposalId"), "confirmed chat write must claim durable proposal");
+    if (contract.path === "../app/api/actions/execute/route.ts") {
+      assert.ok(source.includes("consumeStoredActionProposal("), "chat gateway must claim durable proposal before token consumption");
+      assert.ok(handler.slice(confirmation, write).includes("body.proposalId"), "confirmed chat write must claim durable proposal");
+    } else {
+      const proposalClaim = handler.indexOf("consumeStoredActionProposal(");
+      assert.ok(proposalClaim >= 0 && proposalClaim < confirmation, contract.path + " must claim the durable proposal before consuming its token");
+    }
     assert.ok(handler.slice(confirmation, write).includes(contract.owner),
       contract.path + " does not bind confirmation to the authenticated owner");
   }
@@ -147,4 +153,18 @@ test("Metricool preparation and execution require an explicit brand and valid Yo
   assert.match(execute, /!body\.brandId/);
   assert.match(execute, /body\.youtubeType !== undefined/);
   assert.match(execute, /A marca selecionada não pertence à conta Metricool ligada/);
+});
+
+test("JARVIS restores owner-bound pending proposals after chat history loads", async () => {
+  const page = await read("../app/jarvis/page.tsx");
+  const pending = await read("../app/api/actions/pending/route.ts");
+  const store = await read("../lib/action-proposals.ts");
+  assert.match(page, /fetch\("\/api\/actions\/pending"/);
+  assert.match(page, /proposalId: item\.id/);
+  assert.match(page, /recovered\.filter\(message => !existing\.has/);
+  assert.match(pending, /getGoogleSessionOrPersistent/);
+  assert.match(pending, /requireSameOrigin/);
+  assert.match(pending, /Cache-Control.*no-store/);
+  assert.match(store, /createCipheriv\("aes-256-gcm"/);
+  assert.match(store, /compareAndSwap\(key, record\.version/);
 });
