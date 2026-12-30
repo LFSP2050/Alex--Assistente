@@ -371,6 +371,7 @@ export default function JarvisPage() {
       if (isExplicitJarvisApproval(text)) {
         // Resolve an explicit chat confirmation against the newest in-memory
         // protected action proposal before checking durable development tasks.
+        // Deployment remains isolated to the Cloudflare Metricool port.
         // "Aprovo" may refer to a Todoist, Calendar or Metricool action; a stale
         // development task ID must never hijack that confirmation.
         const pendingActionIndex = [...messages].map((message, index) => ({
