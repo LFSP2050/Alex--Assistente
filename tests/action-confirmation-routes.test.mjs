@@ -85,7 +85,7 @@ test("every mutation route consumes the matching owner-bound confirmation before
     const handlerStart = source.indexOf(contract.handler);
     assert.ok(handlerStart >= 0, contract.path + " missing " + contract.handler);
     const handler = source.slice(handlerStart);
-    const confirmation = handler.indexOf("consumeActionConfirmation(");
+    const confirmation = handler.indexOf(contract.path === "../app/api/actions/execute/route.ts" ? "consumeProposalAndToken(" : "consumeActionConfirmation(");
     const write = handler.indexOf(contract.write);
     assert.ok(confirmation >= 0, contract.path + " missing confirmation consumption for " + contract.action);
     assert.ok(write > confirmation, contract.path + " provider write occurs before confirmation for " + contract.action);
@@ -93,6 +93,7 @@ test("every mutation route consumes the matching owner-bound confirmation before
       contract.path + " missing fail-closed confirmation check for " + contract.action);
     assert.ok(handler.slice(confirmation, write).includes('"'+contract.action+'"'),
       contract.path + " consumes the wrong confirmation action");
+    if (contract.path === "../app/api/actions/execute/route.ts") assert.ok(handler.slice(confirmation, write).includes("body.proposalId"), "confirmed chat write must claim durable proposal");
     assert.ok(handler.slice(confirmation, write).includes(contract.owner),
       contract.path + " does not bind confirmation to the authenticated owner");
   }
