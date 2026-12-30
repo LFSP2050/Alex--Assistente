@@ -3,6 +3,7 @@ import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent } from "@/lib/todoist-auth";
 import { issueActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
+import { createActionProposal } from "@/lib/action-proposals";
 import { isMetricoolMediaCompatible, parseMetricoolLocalDateTime } from "@/lib/metricool";
 
 export const runtime = "nodejs";
@@ -147,9 +148,12 @@ export async function POST(request: NextRequest) {
     const payload = normalizePayload(action, body.payload as RecordValue);
     if (!payload) return NextResponse.json({ error: "Os dados da ação são inválidos ou incompletos." }, { status: 400 });
     const confirmationToken = issueActionConfirmation(action, payload, owner);
+    const summary = summaryFor(action, payload);
+    const proposal = await createActionProposal({ owner, action, payload, token: confirmationToken, summary });
     return NextResponse.json({
       confirmationToken,
-      summary: summaryFor(action, payload),
+      proposalId: proposal.id,
+      summary,
       expiresInSeconds: 300,
       policy: "explicit_confirmation_required",
     }, { headers: { "Cache-Control": "no-store" } });
