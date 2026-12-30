@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 
@@ -28,12 +29,8 @@ export async function POST(request: NextRequest) {
     const payload = { taskId, content };
     let confirmed = false;
     try {
-      confirmed = await consumeActionConfirmation(
-        body.confirmationToken,
-        "todoist.complete",
-        payload,
-        session.owner_email.toLowerCase(),
-      );
+      confirmed = await (await consumeStoredActionProposal(body.proposalId, "todoist.complete", payload, body.confirmationToken, session.owner_email.toLowerCase())) &&
+      await consumeActionConfirmation(body.confirmationToken, "todoist.complete", payload, session.owner_email.toLowerCase());
     } catch {
       return NextResponse.json({ error: "O serviço de confirmação está indisponível. A tarefa não foi alterada." }, { status: 503 });
     }
