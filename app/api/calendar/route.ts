@@ -3,6 +3,7 @@ import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, require
 import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import type { GoogleSession } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 
 export const runtime = "nodejs";
 
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
     }
     const payload = { summary, start, end };
     let confirmed = false;
-    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "calendar.create", payload, session.sub); }
+    try { confirmed = await (await consumeStoredActionProposal(body.proposalId, "calendar.create", payload, body.confirmationToken, session.sub)) && await consumeActionConfirmation(body.confirmationToken, "calendar.create", payload, session.sub); }
     catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const { data, session: valid } = await googleCalendarRequest(session, "/calendars/primary/events", {
