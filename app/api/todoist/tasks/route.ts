@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       ...(typeof body.priority === "string" && ["p1", "p2", "p3", "p4"].includes(body.priority) ? { priority: body.priority } : {}),
     };
     let confirmed = false;
-    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.create", confirmationPayload, session.owner_email.toLowerCase()); }
+    try { confirmed = await (await consumeStoredActionProposal(body.proposalId, "todoist.create", confirmationPayload, body.confirmationToken, session.owner_email.toLowerCase())) && await consumeActionConfirmation(body.confirmationToken, "todoist.create", confirmationPayload, session.owner_email.toLowerCase()); }
     catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const result = await todoistRequest(session, "/tasks", { method: "POST", body: JSON.stringify(payload) });
