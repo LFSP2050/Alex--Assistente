@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 
 export const runtime = "nodejs";
 
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     }
     const payload = { title, category, due };
     let confirmed = false;
-    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "task.create", payload, session.sub); }
+    try { confirmed = await (await consumeStoredActionProposal(body.proposalId, "task.create", payload, body.confirmationToken, session.sub)) && await consumeActionConfirmation(body.confirmationToken, "task.create", payload, session.sub); }
     catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const start = new Date(due);
