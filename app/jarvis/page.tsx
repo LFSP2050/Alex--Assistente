@@ -369,6 +369,27 @@ export default function JarvisPage() {
     setMessages(next);setInput("");setBusy(true);setError("");
     try{
       if (isExplicitJarvisApproval(text)) {
+        // Resolve an explicit chat confirmation against the newest in-memory
+        // protected action proposal before checking durable development tasks.
+        // "Aprovo" may refer to a Todoist, Calendar or Metricool action; a stale
+        // development task ID must never hijack that confirmation.
+        const pendingActionIndex = [...messages].map((message, index) => ({
+          index,
+          pending: message.pendingCalendar?.status === "pending" ||
+            message.pendingTodoist?.status === "pending" ||
+            message.pendingMetricool?.status === "pending"
+        })).reverse().find(item => item.pending)?.index;
+        if (pendingActionIndex !== undefined) {
+          const pendingAction = messages[pendingActionIndex];
+          if (pendingAction.pendingCalendar?.status === "pending") {
+            await confirmCalendarEvent(pendingActionIndex);
+          } else if (pendingAction.pendingTodoist?.status === "pending") {
+            await confirmTodoistTask(pendingActionIndex);
+          } else if (pendingAction.pendingMetricool?.status === "pending") {
+            await confirmMetricoolPost(pendingActionIndex);
+          }
+          return;
+        }
         const pendingTaskId = localStorage.getItem("alex-development-task-id") || "";
         if (!/^[A-Za-z0-9_-]{16,64}$/.test(pendingTaskId)) {
           setMessages([...next, { role: "assistant", agent: "ALEX · Aprovação", content: "Não existe um pedido de aprovação durável pendente nesta conversa. Não iniciei uma nova tarefa nem executei qualquer alteração." }]);
