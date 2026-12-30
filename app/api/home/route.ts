@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 
 export const runtime = "nodejs";
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Domínio, serviço ou entidades não permitidos." }, { status: 400 });
     }
     const payload = { domain, service, entityIds };
-    const confirmed = await consumeActionConfirmation(body.confirmationToken, "home.service", payload, owner.sub);
+    const confirmed = await (await consumeStoredActionProposal(body.proposalId, "home.service", payload, body.confirmationToken, owner.sub)) && await consumeActionConfirmation(body.confirmationToken, "home.service", payload, owner.sub);
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Nenhum dispositivo foi alterado." }, { status: 403 });
     const response = await haRequest("/api/services/" + encodeURIComponent(domain) + "/" + encodeURIComponent(service), {
       method: "POST",
