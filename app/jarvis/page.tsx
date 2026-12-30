@@ -8,7 +8,7 @@ import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message
 import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
 import { isExplicitJarvisApproval } from "@/lib/jarvis-approval-intent";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -65,6 +65,32 @@ export default function JarvisPage() {
     setMessages(restoreJarvisChatHistory(window.localStorage.getItem("alex-jarvis-chat-v1")));
     setChatRestored(true);
   }, []);
+
+  useEffect(() => {
+    if (!chatRestored) return;
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/actions/pending", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!active || !Array.isArray(data.proposals)) return;
+        const recovered: Message[] = data.proposals.flatMap((item: any) => {
+          if (!item || typeof item.id !== "string" || typeof item.token !== "string" || typeof item.summary !== "string" || !item.payload || typeof item.payload !== "object") return [];
+          const base = { role: "assistant" as const, content: item.summary + "\\n\\nEsta proposta foi recuperada do armazenamento privado. Confirma abaixo para executar.", agent: "ALEX · Confirmação" };
+          if (item.action === "calendar.create" && typeof item.payload.summary === "string" && typeof item.payload.start === "string" && typeof item.payload.end === "string") return [{ ...base, pendingCalendar: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
+          if ((item.action === "todoist.create" || item.action === "todoist.complete") && typeof item.payload.content === "string") return [{ ...base, pendingTodoist: { proposalId: item.id, token: item.token, action: item.action, payload: item.payload, status: "pending" as const } }];
+          if (item.action === "metricool.post.create" && typeof item.payload.text === "string" && typeof item.payload.dateTime === "string" && Array.isArray(item.payload.providers) && Array.isArray(item.payload.media) && typeof item.payload.brandId === "string") return [{ ...base, pendingMetricool: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
+          return [];
+        });
+        if (recovered.length) setMessages(current => {
+          const existing = new Set(current.flatMap(message => [message.pendingCalendar?.proposalId, message.pendingTodoist?.proposalId, message.pendingMetricool?.proposalId]).filter(Boolean));
+          return [...current, ...recovered.filter(message => !existing.has(message.pendingCalendar?.proposalId || message.pendingTodoist?.proposalId || message.pendingMetricool?.proposalId))];
+        });
+      } catch { /* Recovery is best-effort; provider writes remain fail-closed. */ }
+    })();
+    return () => { active = false; };
+  }, [chatRestored]);
 
   useEffect(() => {
     if (!chatRestored) return;
@@ -266,7 +292,7 @@ export default function JarvisPage() {
       const response = await fetch("/api/metricool/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ ...pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
         cache: "no-store"
       });
       const data = await response.json();
@@ -291,7 +317,7 @@ export default function JarvisPage() {
       const response = await fetch("/api/actions/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: pending.action, payload: pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ action: pending.action, payload: pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
@@ -429,7 +455,7 @@ export default function JarvisPage() {
         setMessages([...next, {
           role: "assistant", agent: "Google Calendar · Confirmação",
           content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
-          pendingCalendar: { token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
+          pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
         }]);
       } else if (todoistCompleteDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
@@ -442,7 +468,7 @@ export default function JarvisPage() {
         const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "todoist.complete", payload }), cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Não foi possível preparar a confirmação.");
-        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a conclusão desta tarefa?") + "\n\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { token: String(data.confirmationToken), action: "todoist.complete", payload, status: "pending" } }]);
+        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a conclusão desta tarefa?") + "\n\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "todoist.complete", payload, status: "pending" } }]);
       } else if (todoistDraft) {
         const response = await fetch("/api/actions/prepare", {
           method: "POST",
@@ -457,7 +483,7 @@ export default function JarvisPage() {
           role: "assistant",
           agent: "Todoist · Confirmação",
           content: proposal + "\n\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
-          pendingTodoist: { token: String(data.confirmationToken), action: "todoist.create", payload: todoistDraft, status: "pending" },
+          pendingTodoist: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "todoist.create", payload: todoistDraft, status: "pending" },
         }]);
       } else if (metricoolDraft) {
         const response = await fetch("/api/actions/prepare", {
@@ -472,7 +498,7 @@ export default function JarvisPage() {
           role: "assistant",
           agent: "Metricool · Confirmação",
           content: String(data.summary || "Confirma o agendamento desta publicação?") + "\n\nA publicação ainda não foi agendada. Confirma abaixo para executar.",
-          pendingMetricool: { token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
+          pendingMetricool: { proposalId: String(data.proposalId), token: String(data.confirmationToken), payload: metricoolDraft, status: "pending" }
         }]);
       } else {
 
