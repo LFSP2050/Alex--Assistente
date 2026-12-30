@@ -121,7 +121,7 @@ test("JARVIS single chat prepares and confirms Calendar writes through the one-u
   const page = await read("../app/jarvis/page.tsx");
   assert.match(page, /parseCalendarCreateDraft\(text\)/);
   assert.match(page, /action: "calendar\.create", payload: calendarDraft/);
-  assert.match(page, /pendingCalendar: \\{ proposalId: String\\(data\\.proposalId\\), token: String\\(data\\.confirmationToken\\)/);
+  assert.match(page, /pendingCalendar: \{ proposalId: String\(data\.proposalId\), token: String\(data\.confirmationToken\)/);
   assert.match(page, /fetch\("\/api\/calendar"/);
   assert.match(page, /confirmationToken: pending\.token/);
   assert.match(page, /confirmCalendarEvent\(index\)/);
@@ -132,7 +132,7 @@ test("JARVIS single chat prepares and confirms Metricool posts through the one-u
   const page = await read("../app/jarvis/page.tsx");
   assert.match(page, /parseMetricoolPostDraft\(text\)/);
   assert.match(page, /action: "metricool\.post\.create", payload: metricoolDraft/);
-  assert.match(page, /pendingMetricool: \\{ proposalId: String\\(data\\.proposalId\\), token: String\\(data\\.confirmationToken\\)/);
+  assert.match(page, /pendingMetricool: \{ proposalId: String\(data\.proposalId\), token: String\(data\.confirmationToken\)/);
   assert.match(page, /fetch\("\/api\/metricool\/posts"/);
   assert.match(page, /confirmationToken: pending\.token/);
   assert.match(page, /confirmMetricoolPost\(index\)/);
