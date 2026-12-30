@@ -49,9 +49,18 @@ export async function listPendingActionProposals(owner: string) {
   const prefix = "alex/private/action-proposals/" + ownerHash(owner) + "/";
   const records = await privateStore().listPrefix(prefix, 100, undefined, true);
   const now = Date.now();
-  const found = records.map(record => decrypt(record.value)).filter(item =>
-    item.owner === owner && item.status === "pending" && item.expiresAt > now
-  ).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
+  const found: Proposal[] = [];
+  for (const record of records) {
+    const item = decrypt(record.value);
+    if (item.owner !== owner) continue;
+    if (item.status !== "pending" || item.expiresAt <= now) {
+      await privateStore().delete(record.key, record.version);
+      continue;
+    }
+    found.push(item);
+  }
+  found.sort((a, b) => b.createdAt - a.createdAt);
+  found.splice(20);
   return found.map(({ id, action, payload, token, summary, expiresAt }) => ({ id, action, payload, token, summary, expiresAt }));
 }
 export async function consumeStoredActionProposal(id: unknown, action: ConfirmableAction, payload: Record<string, unknown>, token: unknown, owner: string) {
