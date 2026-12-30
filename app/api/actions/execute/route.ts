@@ -2,11 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceDistributedRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
 import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { getTodoistSessionOrPersistent, setTodoistSessionCookie, todoistRequest } from "@/lib/todoist-auth";
-import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeActionConfirmation, type ConfirmableAction } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 
 export const runtime = "nodejs";
 
 // Deploy marker: confirmed Todoist actions stay behind the central chat gateway.
+
+async function consumeProposalAndToken(id: unknown, token: unknown, action: ConfirmableAction, payload: Record<string, unknown>, owner: string) {
+  const claimed = await consumeStoredActionProposal(id, action, payload, token, owner);
+  if (!claimed) return false;
+  return consumeActionConfirmation(token, action, payload, owner);
+}
 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
@@ -34,7 +41,7 @@ export async function POST(request: NextRequest) {
       }
       const payload = { summary, start, end };
       let confirmed = false;
-      try { confirmed = await consumeActionConfirmation(body.confirmationToken, "calendar.create", payload, google.sub); }
+      try { confirmed = await consumeProposalAndToken(body.proposalId, body.confirmationToken, "calendar.create", payload, google.sub); }
       catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. O evento não foi criado." }, { status: 503 }); }
       if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
       const { data, session: valid } = await googleCalendarRequest(google, "/calendars/primary/events", {
@@ -61,7 +68,7 @@ export async function POST(request: NextRequest) {
       }
       let confirmed = false;
       try {
-        confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.complete", payload, session.owner_email.toLowerCase());
+        confirmed = await consumeProposalAndToken(body.proposalId, body.confirmationToken, "todoist.complete", payload, session.owner_email.toLowerCase());
       } catch {
         return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 });
       }
@@ -86,7 +93,7 @@ export async function POST(request: NextRequest) {
     };
     let confirmed = false;
     try {
-      confirmed = await consumeActionConfirmation(body.confirmationToken, "todoist.create", payload, session.owner_email.toLowerCase());
+      confirmed = await consumeProposalAndToken(body.proposalId, body.confirmationToken, "todoist.create", payload, session.owner_email.toLowerCase());
     } catch {
       return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 });
     }
