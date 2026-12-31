@@ -485,7 +485,7 @@ export default function JarvisPage() {
         setMessages([...next, {
           role: "assistant", agent: "Google Calendar · Confirmação",
           content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
-          pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
+          pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "calendar.create", payload: calendarDraft, status: "pending" }
         }]);
       } else if (calendarUpdateDraft || calendarDeleteDraft) {
         const listResponse = await fetch("/api/calendar?timeMin=2000-01-01T00%3A00%3A00Z", { cache: "no-store" });
