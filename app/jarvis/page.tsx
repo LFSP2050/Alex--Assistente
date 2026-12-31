@@ -467,6 +467,8 @@ export default function JarvisPage() {
         return;
       }
       const calendarDraft = parseCalendarCreateDraft(text);
+      const calendarUpdateDraft = parseCalendarUpdateDraft(text);
+      const calendarDeleteDraft = parseCalendarDeleteDraft(text);
       const todoistUpdateDraft = parseTodoistUpdateDraft(text);
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
@@ -484,6 +486,30 @@ export default function JarvisPage() {
           role: "assistant", agent: "Google Calendar · Confirmação",
           content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
           pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
+        }]);
+      } else if (calendarUpdateDraft || calendarDeleteDraft) {
+        const listResponse = await fetch("/api/calendar?timeMin=2000-01-01T00%3A00%3A00Z", { cache: "no-store" });
+        const listData = await listResponse.json();
+        if (!listResponse.ok) throw new Error(listData.error || "Não foi possível consultar o Google Calendar.");
+        const wanted = (calendarUpdateDraft || calendarDeleteDraft)!.originalSummary || (calendarDeleteDraft || calendarUpdateDraft)!.summary;
+        const events = Array.isArray(listData.events) ? listData.events : [];
+        const matches = events.filter((event: any) => String(event.summary || "").trim().toLocaleLowerCase("pt-PT") === wanted.toLocaleLowerCase("pt-PT"));
+        if (matches.length !== 1) throw new Error(matches.length ? "Existem vários eventos com esse título. Indica também a data para identificar o evento correto." : "Não encontrei um evento futuro com esse título no Google Calendar.");
+        const event = matches[0];
+        const action = calendarUpdateDraft ? "calendar.update" : "calendar.delete";
+        const payload = calendarUpdateDraft
+          ? { eventId: String(event.id), calendarId: String(event.calendarId || "primary"), summary: calendarUpdateDraft.summary }
+          : { eventId: String(event.id), calendarId: String(event.calendarId || "primary") };
+        const response = await fetch("/api/actions/prepare", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, payload }), cache: "no-store"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a ação no Google Calendar.");
+        setMessages([...next, {
+          role: "assistant", agent: "Google Calendar · Confirmação",
+          content: String(data.summary || "Confirma esta ação no Google Calendar?") + "\n\nO evento ainda não foi alterado. Confirma abaixo para executar.",
+          pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action, payload, status: "pending" }
         }]);
       } else if (todoistUpdateDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
