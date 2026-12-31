@@ -124,3 +124,27 @@ test("supports YouTube only with explicit title, audience and compatible video",
   assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação; público infantil: não; tipo youtube: livestream"), null);
   assert.equal(parseMetricoolPostDraft(command + "; título youtube: Apresentação ALEX; público infantil: nao")?.youtubeMadeForKids, false);
 });
+
+
+test("parses the natural-language Lisbon Google Calendar proposal used in JARVIS", () => {
+  assert.deepEqual(parseCalendarCreateDraft(
+    "Cria um evento no Google Calendar com o título «TESTE ALEX — APAGAR», início em 2 de janeiro de 2027 às 12:00 e fim às 12:30, hora de Portugal. Apresenta primeiro a proposta e aguarda a minha confirmação antes de criar."
+  ), {
+    summary: "TESTE ALEX — APAGAR",
+    start: "2027-01-02T12:00:00+00:00",
+    end: "2027-01-02T12:30:00+00:00",
+  });
+});
+
+test("natural-language Calendar parser applies Lisbon summer time and rejects invalid dates", () => {
+  assert.deepEqual(parseCalendarCreateDraft(
+    "Cria um evento no Google Calendar com o título «Teste verão», início em 2 de julho de 2027 às 12:00 e fim às 12:30, hora de Portugal."
+  ), {
+    summary: "Teste verão",
+    start: "2027-07-02T12:00:00+01:00",
+    end: "2027-07-02T12:30:00+01:00",
+  });
+  assert.equal(parseCalendarCreateDraft(
+    "Cria um evento no Google Calendar com o título «Data inválida», início em 32 de janeiro de 2027 às 12:00 e fim às 12:30, hora de Portugal."
+  ), null);
+});
