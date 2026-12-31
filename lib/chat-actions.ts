@@ -84,7 +84,7 @@ export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | n
   const input = value.trim();
 
   const natural = input.match(
-    /^(?:cria|adiciona|marca)\\s+(?:um\\s+)?evento\\s+no\\s+google\\s+calendar\\s+com\\s+o\\s+t[ií]tulo\\s+[«“"]([^»”"]{1,200})[»”"]\\s*,?\\s*in[ií]cio\\s+em\\s+(\\d{1,2})\\s+de\\s+([\\p{L}]+)\\s+de\\s+(\\d{4})\\s+às\\s+(\\d{1,2}):(\\d{2})\\s+e\\s+fim\\s+às\\s+(\\d{1,2}):(\\d{2})\\s*,?\\s*hora\\s+de\\s+portugal\\s*\\.?\\s*(?:apresenta\\s+primeiro\\s+a\\s+proposta\\s+e\\s+aguarda\\s+a\\s+minha\\s+confirma[cç][aã]o\\s+antes\\s+de\\s+criar\\s*\\.?\\s*)?$/iu
+    /^(?:cria|adiciona|marca)\s+(?:um\s+)?evento\s+no\s+google\s+calendar\s+com\s+o\s+t[ií]tulo\s+[«“"]([^»”"]{1,200})[»”"]\s*,?\s*in[ií]cio\s+em\s+(\d{1,2})\s+de\s+([\p{L}]+)\s+de\s+(\d{4})\s+às\s+(\d{1,2}):(\d{2})\s+e\s+fim\s+às\s+(\d{1,2}):(\d{2})\s*,?\s*hora\s+de\s+portugal\s*\.?\s*(?:apresenta\s+primeiro\s+a\s+proposta\s+e\s+aguarda\s+a\s+minha\s+confirma[cç][aã]o\s+antes\s+de\s+criar\s*\.?\s*)?$/iu
   );
   if (natural) {
     const summary = natural[1].trim();
@@ -98,17 +98,17 @@ export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | n
     return { summary, start, end };
   }
 
-  const match = input.match(/^(?:cria|adiciona|marca)\\s+(?:um\\s+)?evento(?:\\s+no\\s+google\\s+calendar)?\\s*:\\s*(.+)$/i);
+  const match = input.match(/^(?:cria|adiciona|marca)\s+(?:um\s+)?evento(?:\s+no\s+google\s+calendar)?\s*:\s*(.+)$/i);
   if (!match) return null;
   const parts = match[1].split(";").map(part => part.trim());
   if (parts.length !== 3) return null;
   const summary = parts[0];
-  const startMatch = parts[1].match(/^(?:in[ií]cio|come[cç]a)\\s*:\\s*(.+)$/i);
-  const endMatch = parts[2].match(/^(?:fim|termina)\\s*:\\s*(.+)$/i);
+  const startMatch = parts[1].match(/^(?:in[ií]cio|come[cç]a)\s*:\s*(.+)$/i);
+  const endMatch = parts[2].match(/^(?:fim|termina)\s*:\s*(.+)$/i);
   if (!summary || summary.length > 200 || !startMatch || !endMatch) return null;
   const start = startMatch[1].trim();
   const end = endMatch[1].trim();
-  const zonedIso = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i;
+  const zonedIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
   if (!zonedIso.test(start) || !zonedIso.test(end) || !Number.isFinite(Date.parse(start)) ||
       !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) return null;
   return { summary, start, end };
