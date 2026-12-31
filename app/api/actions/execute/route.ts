@@ -52,12 +52,28 @@ export async function POST(request: NextRequest) {
       if (valid !== google) setSessionCookie(response, valid);
       return response;
     }
-    if (!["todoist.create", "todoist.complete"].includes(String(body.action))) {
+    if (!["todoist.create", "todoist.complete", "todoist.update"].includes(String(body.action))) {
       return NextResponse.json({ error: "Ação confirmada desconhecida ou inválida." }, { status: 400 });
     }
     const session = await getTodoistSessionOrPersistent(request);
     if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) {
       return NextResponse.json({ error: "Liga o Todoist à mesma conta proprietária do ALEX." }, { status: 401 });
+    }
+    if (body.action === "todoist.update") {
+      const taskId = typeof input.taskId === "string" ? input.taskId.trim().slice(0, 128) : "";
+      const content = typeof input.content === "string" ? input.content.trim().slice(0, 500) : "";
+      const priority = ["p1", "p2", "p3", "p4"].includes(String(input.priority)) ? String(input.priority) : "";
+      const payload = { taskId, content, priority };
+      if (!taskId || !content || !priority || Object.keys(input).some(key => !["taskId", "content", "priority"].includes(key))) return NextResponse.json({ error: "Os dados da alteração da tarefa são inválidos." }, { status: 400 });
+      let confirmed = false;
+      try { confirmed = await consumeProposalAndToken(body.proposalId, body.confirmationToken, "todoist.update", payload, session.owner_email.toLowerCase()); }
+      catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A tarefa não foi alterada." }, { status: 503 }); }
+      if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a alteração e confirma novamente." }, { status: 403 });
+      const priorities: Record<string, number> = { p1: 4, p2: 3, p3: 2, p4: 1 };
+      const result = await todoistRequest(session, "/tasks/" + encodeURIComponent(taskId), { method: "POST", body: JSON.stringify({ content, priority: priorities[priority] }) });
+      const response = NextResponse.json({ ok: true, task: result.data }, { headers: { "Cache-Control": "no-store" } });
+      if (result.session.refresh_token !== session.refresh_token) setTodoistSessionCookie(response, result.session);
+      return response;
     }
     if (body.action === "todoist.complete") {
       const taskId = typeof input.taskId === "string" ? input.taskId.trim().slice(0, 128) : "";
