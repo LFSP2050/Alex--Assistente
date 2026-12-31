@@ -127,6 +127,26 @@ export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | n
 }
 
 
+export type CalendarUpdateDraft = { originalSummary: string; summary: string };
+export type CalendarDeleteDraft = { summary: string };
+
+/** Parse a deliberate Calendar event rename; exact existing title is required. */
+export function parseCalendarUpdateDraft(value: string): CalendarUpdateDraft | null {
+  if (typeof value !== "string" || value.length > 2_000) return null;
+  const match = value.trim().match(/^edita(?:r)?\s+(?:o\s+)?evento\s+[«“"]([^»”"]{1,200})[»”"]\s+no\s+google\s+calendar\s*\.\s*altera\s+o\s+t[ií]tulo\s+para\s+[«“"]([^»”"]{1,200})[»”"]\s*\.?(?:\s*apresenta\s+primeiro\s+a\s+proposta\s+e\s+aguarda\s+a\s+minha\s+confirma[cç][aã]o\s+antes\s+de\s+executar\s+a\s+altera[cç][aã]o\s*\.?)?$/i);
+  if (!match) return null;
+  const originalSummary = match[1].trim(), summary = match[2].trim();
+  return originalSummary && summary ? { originalSummary, summary } : null;
+}
+
+/** Parse an explicit Calendar deletion; exact existing title is required. */
+export function parseCalendarDeleteDraft(value: string): CalendarDeleteDraft | null {
+  if (typeof value !== "string" || value.length > 2_000) return null;
+  const match = value.trim().match(/^(?:elimina|apaga|remove)\s+(?:o\s+)?evento\s+[«“"]([^»”"]{1,200})[»”"]\s+do\s+google\s+calendar\s*\.?(?:\s*apresenta\s+primeiro\s+a\s+proposta\s+e\s+aguarda\s+a\s+minha\s+confirma[cç][aã]o\s+antes\s+de\s+eliminar\s*\.?)?$/i);
+  const summary = match?.[1]?.trim() || "";
+  return summary ? { summary } : null;
+}
+
 export type MetricoolChatDraft = {
   text: string;
   dateTime: string;
