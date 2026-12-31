@@ -2,14 +2,14 @@
 
 import { FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
-import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
+import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseTodoistUpdateDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
 import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { isExplicitJarvisApproval } from "@/lib/jarvis-approval-intent";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete" | "todoist.update"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -80,7 +80,7 @@ export default function JarvisPage() {
           if (!item || typeof item.id !== "string" || typeof item.token !== "string" || typeof item.summary !== "string" || !item.payload || typeof item.payload !== "object") return [];
           const base = { role: "assistant" as const, content: item.summary + "\\n\\nEsta proposta foi recuperada do armazenamento privado. Confirma abaixo para executar.", agent: "ALEX · Confirmação" };
           if (item.action === "calendar.create" && typeof item.payload.summary === "string" && typeof item.payload.start === "string" && typeof item.payload.end === "string") return [{ ...base, pendingCalendar: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
-          if ((item.action === "todoist.create" || item.action === "todoist.complete") && typeof item.payload.content === "string") return [{ ...base, pendingTodoist: { proposalId: item.id, token: item.token, action: item.action, payload: item.payload, status: "pending" as const } }];
+          if ((item.action === "todoist.create" || item.action === "todoist.complete" || item.action === "todoist.update") && typeof item.payload.content === "string") return [{ ...base, pendingTodoist: { proposalId: item.id, token: item.token, action: item.action, payload: item.payload, status: "pending" as const } }];
           if (item.action === "metricool.post.create" && typeof item.payload.text === "string" && typeof item.payload.dateTime === "string" && Array.isArray(item.payload.providers) && Array.isArray(item.payload.media) && typeof item.payload.brandId === "string") return [{ ...base, pendingMetricool: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
           return [];
         });
@@ -324,7 +324,9 @@ export default function JarvisPage() {
       if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
       const result = pending.action === "todoist.complete"
         ? "Tarefa concluída no Todoist: " + pending.payload.content + "."
-        : "Tarefa criada no Todoist: " + String(data.task?.content || pending.payload.content) +
+        : pending.action === "todoist.update"
+          ? "Tarefa atualizada no Todoist: " + String(data.task?.content || pending.payload.content) + " (prioridade " + String(pending.payload.priority || "") + ")."
+          : "Tarefa criada no Todoist: " + String(data.task?.content || pending.payload.content) +
           (data.task?.due?.date || pending.payload.dueString ? "\nPrazo: " + String(data.task?.due?.date || pending.payload.dueString) : "") + ".";
       setMessages(current => current.map((message, i) => i === index
         ? { ...message, content: result, pendingTodoist: { ...pending, status: "done" } }
@@ -457,6 +459,7 @@ export default function JarvisPage() {
         return;
       }
       const calendarDraft = parseCalendarCreateDraft(text);
+      const todoistUpdateDraft = parseTodoistUpdateDraft(text);
       const todoistCompleteDraft = parseTodoistCompleteDraft(text);
       const todoistDraft = parseTodoistChatDraft(text);
       const metricoolDraft = parseMetricoolPostDraft(text);
@@ -474,6 +477,18 @@ export default function JarvisPage() {
           content: String(data.summary || "Confirma a criação deste evento?") + "\n\nO evento ainda não foi criado. Confirma abaixo para executar.",
           pendingCalendar: { proposalId: String(data.proposalId), token: String(data.confirmationToken), payload: calendarDraft, status: "pending" }
         }]);
+      } else if (todoistUpdateDraft) {
+        const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
+        const listData = await listResponse.json();
+        if (!listResponse.ok) throw new Error(listData.error || "Não foi possível consultar as tarefas Todoist.");
+        const tasks = Array.isArray(listData.tasks) ? listData.tasks : [];
+        const matches = tasks.filter((task: any) => String(task.content || "").trim().toLocaleLowerCase("pt-PT") === todoistUpdateDraft.originalContent.toLocaleLowerCase("pt-PT"));
+        if (matches.length !== 1) throw new Error(matches.length ? "Existem várias tarefas com esse título. Indica um título mais específico." : "Não encontrei uma tarefa com esse título exato no Todoist.");
+        const payload = { taskId: String(matches[0].id), content: todoistUpdateDraft.content, priority: todoistUpdateDraft.priority };
+        const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "todoist.update", payload }), cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível preparar a alteração da tarefa.");
+        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a alteração desta tarefa?") + "\\n\\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "todoist.update", payload, status: "pending" } }]);
       } else if (todoistCompleteDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
         const listData = await listResponse.json();
@@ -643,7 +658,7 @@ export default function JarvisPage() {
             {devStatus && <p className="jarvis-voice-notice" role="status">Execução em segundo plano: {devStatus}</p>}
             <div className="jarvis-messages" aria-live="polite">
               {messages.length === 0 ? <div className="jarvis-empty"><span>◈</span><strong>Consola preparada</strong><p>Escreve o que precisas. O ALEX escolhe automaticamente como responder ou executar a tarefa — incluindo desenvolver o próprio ALEX.</p></div> : messages.map((message, index) => (
-                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : formatJarvisAgentLabel(message.agent)}</small><JarvisMessageContent content={message.content} />{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingMetricool?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmMetricoolPost(index)} disabled={busy}>Confirmar agendamento Metricool</button>}{message.pendingMetricool?.status === "done" && <small className="jarvis-action-done">PUBLICAÇÃO AGENDADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
+                <article className={"jarvis-message " + message.role} key={index}><small>{message.role === "user" ? "UTILIZADOR" : formatJarvisAgentLabel(message.agent)}</small><JarvisMessageContent content={message.content} />{message.pendingCalendar?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmCalendarEvent(index)} disabled={busy}>Confirmar criação no Google Calendar</button>}{message.pendingCalendar?.status === "done" && <small className="jarvis-action-done">EVENTO CRIADO</small>}{message.pendingTodoist?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmTodoistTask(index)} disabled={busy}>{message.pendingTodoist.action === "todoist.complete" ? "Confirmar conclusão no Todoist" : message.pendingTodoist.action === "todoist.update" ? "Confirmar alteração no Todoist" : "Confirmar criação no Todoist"}</button>}{message.pendingTodoist?.status === "done" && <small className="jarvis-action-done">AÇÃO CONFIRMADA</small>}{message.pendingMetricool?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => confirmMetricoolPost(index)} disabled={busy}>Confirmar agendamento Metricool</button>}{message.pendingMetricool?.status === "done" && <small className="jarvis-action-done">PUBLICAÇÃO AGENDADA</small>}{message.pendingDevApproval?.status === "pending" && <button className="jarvis-action-confirm" type="button" onClick={() => approveDevelopmentOperation(index)} disabled={busy}>Aprovar operação protegida e continuar</button>}{message.pendingDevApproval?.status === "done" && <small className="jarvis-action-done">APROVAÇÃO REGISTADA</small>}</article>
               ))}
               {busy && <div className="jarvis-thinking"><i /> ALEX está a processar…</div>}
             </div>
