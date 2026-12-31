@@ -347,6 +347,22 @@ export default function JarvisPage() {
         cache: "no-store"
       });
       const data = await response.json();
+      if (response.status === 403 && String(data.error || "").includes("Confirmação inválida")) {
+        const refreshed = await fetch("/api/actions/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "calendar.create", payload: pending.payload }),
+          cache: "no-store"
+        });
+        const refreshedData = await refreshed.json();
+        if (!refreshed.ok) throw new Error(refreshedData.error || "A confirmação expirou. Pede ao ALEX para preparar novamente.");
+        const nextPending = { ...pending, proposalId: String(refreshedData.proposalId), token: String(refreshedData.confirmationToken), status: "pending" as const };
+        setMessages(current => current.map((message, i) => i === index
+          ? { ...message, content: String(refreshedData.summary || "Confirma a criação deste evento?") + "\\n\\nA confirmação anterior expirou. Esta é uma nova proposta; o evento continua por criar.", pendingCalendar: nextPending }
+          : message));
+        setError("A confirmação anterior expirou. Foi preparada uma nova proposta; confirma novamente.");
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento no Google Calendar.");
       const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) +
         ".\nInício: " + pending.payload.start + "\nFim: " + pending.payload.end;
