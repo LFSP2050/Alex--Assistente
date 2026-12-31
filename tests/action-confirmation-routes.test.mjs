@@ -62,6 +62,13 @@ const contracts = [
     write: "await todoistRequest(",
   },
   {
+    path: "../app/api/actions/execute/route.ts",
+    handler: "export async function POST",
+    action: "todoist.update",
+    owner: "session.owner_email.toLowerCase()",
+    write: 'todoistRequest(session, "/tasks/" + encodeURIComponent(taskId)',
+  },
+  {
     path: "../app/api/metricool/posts/route.ts",
     handler: "export async function POST",
     action: "metricool.post.create",
@@ -125,6 +132,9 @@ test("confirmation preparation and mutation routes fail closed when confirmation
 
 test("JARVIS single chat prepares and confirms Calendar writes through the one-use token", async () => {
   const page = await read("../app/jarvis/page.tsx");
+  assert.match(page, /parseTodoistUpdateDraft\(text\)/);
+  assert.match(page, /action: "todoist\.update", payload/);
+  assert.match(page, /Confirmar alteração no Todoist/);
   assert.match(page, /parseCalendarCreateDraft\(text\)/);
   assert.match(page, /action: "calendar\.create", payload: calendarDraft/);
   assert.match(page, /pendingCalendar: \{ proposalId: String\(data\.proposalId\), token: String\(data\.confirmationToken\)/);
