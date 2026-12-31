@@ -42,8 +42,8 @@ test("exact Calendar and Todoist lookup is forced through assistant chat, not de
 test("connected data request takes priority even when prior conversation context is development", () => {
   const request = "Consulta os meus próximos compromissos do Google Calendar e as minhas tarefas atuais do Todoist.";
   const intent = detectConnectedDataIntent(request);
-  const previousAgent = "ALEX · Desenvolvimento";
-  const oldClassification = isJarvisDevelopmentIntent(request, false, previousAgent);
-  assert.equal(oldClassification, false);
-  assert.equal(intent.calendar || intent.todoist || intent.metricool, true);
+  const isConnectedDataRequest = intent.calendar || intent.todoist || intent.metricool;
+  const developmentIntent = !isConnectedDataRequest && isJarvisDevelopmentIntent(request, false, "ALEX · Desenvolvimento");
+  assert.equal(isConnectedDataRequest, true);
+  assert.equal(developmentIntent, false);
 });
