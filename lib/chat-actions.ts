@@ -48,7 +48,7 @@ export type TodoistUpdateDraft = { originalContent: string; content: string; pri
 /** Parse an explicit Todoist task update with exact existing title, new title and priority. */
 export function parseTodoistUpdateDraft(value: string): TodoistUpdateDraft | null {
   if (typeof value !== "string" || value.length > 2_000) return null;
-  const match = value.trim().match(/^edita(?:r)?\s+(?:a\s+)?tarefa\s+existente\s+[«“"]([^»”"]{1,500})[»”"]\s*\.?\s*altera\s+o\s+t[ií]tulo\s+para\s+[«“"]([^»”"]{1,500})[»”"]\s+e\s+a\s+prioridade\s+para\s+p([1-4])\s*\.?\s*(?:apresenta\s+(?:primeiro\s+)?a\s+proposta\s+e\s+aguarda\s+(?:a\s+)?minha\s+confirma[cç][aã]o\s*\.?\s*)?$/i);
+  const match = value.trim().match(/^edita(?:r)?\s+(?:a\s+)?tarefa\s+existente\s+[«“"]([^»”"]{1,500})[»”"]\s*\.?\s*altera\s+o\s+t[ií]tulo\s+para\s+[«“"]([^»”"]{1,500})[»”"]\s+e\s+a\s+prioridade\s+para\s+p([1-4])\s*\.?\s*(?:apresenta\s+(?:primeiro\s+)?a\s+proposta\s+e\s+aguarda\s+(?:a\s+)?minha\s+confirma[cç][aã]o(?:\\s+antes\\s+de\\s+executar\\s+a\\s+altera[cç][aã]o)?\s*\.?\s*)?$/i);
   if (!match) return null;
   const originalContent = match[1].trim(), content = match[2].trim();
   if (!originalContent || !content) return null;
