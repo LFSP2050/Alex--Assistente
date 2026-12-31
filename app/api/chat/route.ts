@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
           connectedData.push("Google Calendar: não existe uma sessão ligada nesta instalação.");
         } else {
           const now = new Date();
-          const timeMin = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+          const timeMin = now.toISOString();
           const timeMax = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString();
           type GooglePage<T> = { items?: T[]; nextPageToken?: string };
           type CalendarEntry = { id: string; summary?: string; primary?: boolean; selected?: boolean };
