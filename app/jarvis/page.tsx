@@ -315,6 +315,7 @@ export default function JarvisPage() {
     const item = messages[index];
     const pending = item?.pendingTodoist;
     if (!pending || pending.status !== "pending" || busy) return;
+    const action = pending.action;
     setBusy(true); setError("");
     try {
       const response = await fetch("/api/actions/execute", {
