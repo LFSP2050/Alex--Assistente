@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isJarvisDevelopmentIntent } from "../lib/jarvis-intent.ts";
+import { detectConnectedDataIntent } from "../lib/chat-data-intent.mjs";
+import { readFileSync } from "node:fs";
 
 test("routes Todoist requests to assistant even when task titles mention workflow or code", () => {
   assert.equal(isJarvisDevelopmentIntent(
@@ -24,4 +26,24 @@ test("continues a development workflow only for short contextual follow-ups", ()
   assert.equal(isJarvisDevelopmentIntent("Continua", true, "ALEX · Desenvolvimento"), true);
   assert.equal(isJarvisDevelopmentIntent("Continua", true, "ALEX · Execução"), false);
   assert.equal(isJarvisDevelopmentIntent("Consulta as minhas tarefas", true, "ALEX · Desenvolvimento"), false);
+});
+
+test("exact Calendar and Todoist lookup is forced through assistant chat, not development", () => {
+  const request = "Consulta os meus próximos compromissos do Google Calendar e as minhas tarefas atuais do Todoist. Apresenta os dados reais, separados por serviço.";
+  const intent = detectConnectedDataIntent(request);
+  assert.equal(intent.calendar, true);
+  assert.equal(intent.todoist, true);
+  const page = readFileSync(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /const isConnectedDataRequest = connectedDataIntent\.calendar \|\| connectedDataIntent\.todoist \|\| connectedDataIntent\.metricool/);
+  assert.match(page, /!isConnectedDataRequest && isJarvisDevelopmentIntent/);
+  assert.match(page, /fetch\("\/api\/chat"/);
+});
+
+test("connected data request takes priority even when prior conversation context is development", () => {
+  const request = "Consulta os meus próximos compromissos do Google Calendar e as minhas tarefas atuais do Todoist.";
+  const intent = detectConnectedDataIntent(request);
+  const previousAgent = "ALEX · Desenvolvimento";
+  const oldClassification = isJarvisDevelopmentIntent(request, false, previousAgent);
+  assert.equal(oldClassification, false);
+  assert.equal(intent.calendar || intent.todoist || intent.metricool, true);
 });
