@@ -136,6 +136,11 @@ test("JARVIS single chat prepares and confirms Calendar writes through the one-u
   assert.match(page, /action: "todoist\.update", payload/);
   assert.match(page, /Confirmar alteração no Todoist/);
   assert.match(page, /parseCalendarCreateDraft\(text\)/);
+  assert.match(page, /parseCalendarUpdateDraft\(text\)/);
+  assert.match(page, /parseCalendarDeleteDraft\(text\)/);
+  assert.match(page, /action, payload/);
+  assert.match(page, /Confirmar alteração no Google Calendar/);
+  assert.match(page, /Confirmar eliminação no Google Calendar/);
   assert.match(page, /action: "calendar\.create", payload: calendarDraft/);
   assert.match(page, /pendingCalendar: \{ proposalId: String\(data\.proposalId\), token: String\(data\.confirmationToken\)/);
   assert.match(page, /fetch\("\/api\/calendar"/);
