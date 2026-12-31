@@ -143,7 +143,7 @@ test("JARVIS single chat prepares and confirms Calendar writes through the one-u
   assert.match(page, /Confirmar eliminação no Google Calendar/);
   assert.match(page, /action: "calendar\.create", payload: calendarDraft/);
   assert.match(page, /pendingCalendar: \{ proposalId: String\(data\.proposalId\), token: String\(data\.confirmationToken\)/);
-  assert.match(page, /fetch\("\/api\/calendar"/);
+  assert.match(page, /const url = isCreate \? "\/api\/calendar"/);
   assert.match(page, /proposalId: pending\.proposalId, confirmationToken: pending\.token/);
   assert.match(page, /body: JSON\.stringify\(\{ \.\.\.pending\.payload, proposalId: pending\.proposalId, confirmationToken: pending\.token \}\)/);
   assert.match(page, /response\.status === 403 && String\(data\.error \|\| ""\)\.includes\("Confirmação inválida"\)/);
