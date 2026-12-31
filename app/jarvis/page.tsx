@@ -6,6 +6,7 @@ import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDr
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
 import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
+import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { isExplicitJarvisApproval } from "@/lib/jarvis-approval-intent";
 
 type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
@@ -518,7 +519,11 @@ export default function JarvisPage() {
         : undefined;
       const previousUserRequest = previousDurableTaskRequest || [...messages].reverse().find(message => message.role === "user");
       const contextualContinuation = /^(continua(?:r)?|faz isso|avança|avancar|prossegue|segue|corrige|resolve|termina|acaba|já está\??|ja esta\??|e agora\??|sim|volta a tentar)\s*[.!?]*$/i.test(text) && Boolean(previousDurableTaskRequest);
-      const developmentIntent = isJarvisDevelopmentIntent(text, contextualContinuation, lastDurableAssistantAgent);
+      // Explicit connected-account reads always belong to assistant chat, even if
+      // earlier durable development tasks exist in the restored conversation.
+      const connectedDataIntent = detectConnectedDataIntent(text);
+      const isConnectedDataRequest = connectedDataIntent.calendar || connectedDataIntent.todoist || connectedDataIntent.metricool;
+      const developmentIntent = !isConnectedDataRequest && isJarvisDevelopmentIntent(text, contextualContinuation, lastDurableAssistantAgent);
       const prompt = contextualContinuation && previousUserRequest
         ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
