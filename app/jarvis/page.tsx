@@ -320,7 +320,7 @@ export default function JarvisPage() {
       const response = await fetch("/api/actions/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: pending.action, payload: pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
+        body: JSON.stringify({ action, payload: pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível criar a tarefa no Todoist.");
@@ -344,9 +344,10 @@ export default function JarvisPage() {
     if (!pending || pending.status !== "pending" || busy) return;
     setBusy(true); setError("");
     try {
-      const isCreate = pending.action === "calendar.create";
+      const action = pending.action || "calendar.create";
+      const isCreate = action === "calendar.create";
       const url = isCreate ? "/api/calendar" : "/api/calendar/" + encodeURIComponent(String(pending.payload.eventId || ""));
-      const method = isCreate ? "POST" : pending.action === "calendar.update" ? "PATCH" : "DELETE";
+      const method = isCreate ? "POST" : action === "calendar.update" ? "PATCH" : "DELETE";
       const response = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -371,9 +372,9 @@ export default function JarvisPage() {
         return;
       }
       if (!response.ok) throw new Error(data.error || "Não foi possível executar a ação no Google Calendar.");
-      const result = pending.action === "calendar.create"
+      const result = action === "calendar.create"
         ? "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) + ".\nInício: " + String(pending.payload.start || "") + "\nFim: " + String(pending.payload.end || "")
-        : pending.action === "calendar.update"
+         : action === "calendar.update"
           ? "Evento atualizado no Google Calendar: " + String(data.event?.summary || pending.payload.summary || "Evento") + "."
           : "Evento eliminado do Google Calendar.";
       setMessages(current => current.map((message, i) => i === index
