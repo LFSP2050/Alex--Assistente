@@ -488,7 +488,7 @@ export default function JarvisPage() {
         const response = await fetch("/api/actions/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "todoist.update", payload }), cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Não foi possível preparar a alteração da tarefa.");
-        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a alteração desta tarefa?") + "\\n\\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "todoist.update", payload, status: "pending" } }]);
+        setMessages([...next, { role: "assistant", agent: "Todoist · Confirmação", content: String(data.summary || "Confirma a alteração desta tarefa?") + "\n\nA tarefa ainda não foi alterada. Confirma abaixo para executar.", pendingTodoist: { proposalId: String(data.proposalId), token: String(data.confirmationToken), action: "todoist.update", payload, status: "pending" } }]);
       } else if (todoistCompleteDraft) {
         const listResponse = await fetch("/api/todoist/tasks", { cache: "no-store" });
         const listData = await listResponse.json();
