@@ -523,8 +523,9 @@ export default function JarvisPage() {
         ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
       if (developmentIntent) {
+        const mode = "development";
         const lastTaskMode = localStorage.getItem("alex-last-task-mode");
-        const previousTaskId = lastTaskMode === "development" ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
+        const previousTaskId = lastTaskMode === mode ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
         const response = await fetch("/api/development-agent/workflow", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
