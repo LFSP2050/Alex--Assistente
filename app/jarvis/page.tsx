@@ -344,8 +344,11 @@ export default function JarvisPage() {
     if (!pending || pending.status !== "pending" || busy) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/calendar", {
-        method: "POST",
+      const isCreate = pending.action === "calendar.create";
+      const url = isCreate ? "/api/calendar" : "/api/calendar/" + encodeURIComponent(String(pending.payload.eventId || ""));
+      const method = isCreate ? "POST" : pending.action === "calendar.update" ? "PATCH" : "DELETE";
+      const response = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
         cache: "no-store"
@@ -355,27 +358,30 @@ export default function JarvisPage() {
         const refreshed = await fetch("/api/actions/prepare", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "calendar.create", payload: pending.payload }),
+          body: JSON.stringify({ action: pending.action, payload: pending.payload }),
           cache: "no-store"
         });
         const refreshedData = await refreshed.json();
         if (!refreshed.ok) throw new Error(refreshedData.error || "A confirmação expirou. Pede ao ALEX para preparar novamente.");
         const nextPending = { ...pending, proposalId: String(refreshedData.proposalId), token: String(refreshedData.confirmationToken), status: "pending" as const };
         setMessages(current => current.map((message, i) => i === index
-          ? { ...message, content: String(refreshedData.summary || "Confirma a criação deste evento?") + "\\n\\nA confirmação anterior expirou. Esta é uma nova proposta; o evento continua por criar.", pendingCalendar: nextPending }
+          ? { ...message, content: String(refreshedData.summary || "Confirma esta ação no Google Calendar?") + "\n\nA confirmação anterior expirou. Esta é uma nova proposta; a ação continua por executar.", pendingCalendar: nextPending }
           : message));
         setError("A confirmação anterior expirou. Foi preparada uma nova proposta; confirma novamente.");
         return;
       }
-      if (!response.ok) throw new Error(data.error || "Não foi possível criar o evento no Google Calendar.");
-      const result = "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) +
-        ".\nInício: " + pending.payload.start + "\nFim: " + pending.payload.end;
+      if (!response.ok) throw new Error(data.error || "Não foi possível executar a ação no Google Calendar.");
+      const result = pending.action === "calendar.create"
+        ? "Evento criado no Google Calendar: " + String(data.event?.summary || pending.payload.summary) + ".\nInício: " + String(pending.payload.start || "") + "\nFim: " + String(pending.payload.end || "")
+        : pending.action === "calendar.update"
+          ? "Evento atualizado no Google Calendar: " + String(data.event?.summary || pending.payload.summary || "Evento") + "."
+          : "Evento eliminado do Google Calendar.";
       setMessages(current => current.map((message, i) => i === index
         ? { ...message, content: result, pendingCalendar: { ...pending, status: "done" } }
         : message));
       speak(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Erro ao criar evento.");
+      setError(cause instanceof Error ? cause.message : "Erro ao executar a ação no Google Calendar.");
     } finally { setBusy(false); }
   }
   async function approveDevelopmentOperation(index: number) {
