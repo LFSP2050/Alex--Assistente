@@ -522,18 +522,50 @@ export default function JarvisPage() {
       const prompt = contextualContinuation && previousUserRequest
         ? "Continuação da tarefa anterior. Pedido anterior: " + previousUserRequest.content.slice(0, 3000) + "\nPedido atual: " + text
         : text;
-      const mode = developmentIntent ? "development" : "assistant";
-      const lastTaskMode = localStorage.getItem("alex-last-task-mode");
-      const previousTaskId = lastTaskMode === mode ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
-      const response=await fetch("/api/development-agent/workflow",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,mode,...(previousTaskId ? { previousTaskId } : {})}),cache:"no-store"});
-      const data:DevResult=await response.json();
-      if(!data.taskId) throw new Error(data.error||"Não foi possível iniciar a tarefa.");
-      restoredDevTask.current = false;
-      setDevTaskId(data.taskId);setDevStatus(data.status||"starting");lastDevUpdate.current="";
-      localStorage.setItem("alex-development-task-id",data.taskId);
-      if(response.ok){setMessages([...next,{role:"assistant",agent:developmentIntent?"ALEX · Desenvolvimento":"ALEX · Execução",content:"Pedido aceite pelo motor durável. O ALEX vai executar e guardar o progresso nesta conversa; ações externas protegidas aguardam a tua aprovação."}]);}
-      else if(data.reconciliationRequired){setMessages([...next,{role:"assistant",agent:"ALEX · Execução",content:"A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."}]);setError(data.error||"Confirmação do arranque pendente.");}
-      else throw new Error(data.error||"A execução não foi iniciada.");
+      if (developmentIntent) {
+        const lastTaskMode = localStorage.getItem("alex-last-task-mode");
+        const previousTaskId = lastTaskMode === "development" ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
+        const response = await fetch("/api/development-agent/workflow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, mode: "development", ...(previousTaskId ? { previousTaskId } : {}) }),
+          cache: "no-store"
+        });
+        const data: DevResult = await response.json();
+        if (!data.taskId) throw new Error(data.error || "Não foi possível iniciar a tarefa de desenvolvimento.");
+        restoredDevTask.current = false;
+        setDevTaskId(data.taskId);
+        setDevStatus(data.status || "starting");
+        lastDevUpdate.current = "";
+        localStorage.setItem("alex-development-task-id", data.taskId);
+        if (response.ok) {
+          setMessages([...next, { role: "assistant", agent: "ALEX · Desenvolvimento", content: "Pedido aceite pelo motor durável de desenvolvimento. O ALEX vai executar e guardar o progresso; alterações protegidas aguardam a tua aprovação." }]);
+        } else if (data.reconciliationRequired) {
+          setMessages([...next, { role: "assistant", agent: "ALEX · Desenvolvimento", content: "A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução." }]);
+          setError(data.error || "Confirmação do arranque pendente.");
+        } else {
+          throw new Error(data.error || "A execução de desenvolvimento não foi iniciada.");
+        }
+      } else {
+        // Conversa normal e consultas às contas ligadas passam pelo chat de assistente.
+        // /api/chat executa as leituras autenticadas do Calendar, Todoist e Metricool.
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: next.map(message => ({ role: message.role, content: message.content }))
+          }),
+          cache: "no-store"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "O ALEX não conseguiu responder.");
+        const reply = typeof data.reply === "string" && data.reply.trim()
+          ? data.reply
+          : "Não foi possível obter uma resposta do motor de conversa.";
+        const agent = typeof data.agent === "string" ? "ALEX · " + data.agent : "ALEX · Assistente";
+        setMessages([...next, { role: "assistant", agent, content: reply }]);
+        speak(reply);
+      }
       }
     }catch(cause){setError(cause instanceof Error?cause.message:"Erro de ligação.");}
     finally{setBusy(false);}
