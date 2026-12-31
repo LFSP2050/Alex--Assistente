@@ -105,3 +105,38 @@ test("expired proposals are not recoverable and are purged", async () => {
   } finally { Date.now = originalNow; }
   assert.equal(db.records.size, 0);
 });
+
+test("pending Todoist proposal survives repeated reload recovery and executes only after approval", async () => {
+  const db = setup();
+  const proposal = await createActionProposal({
+    owner: "owner-refresh", action: "todoist.create",
+    payload: { content: "ALEX TESTE — aprovação após refresh", priority: 3 },
+    token: "refresh-test-token", summary: "Criar tarefa de teste no Todoist",
+  });
+
+  // Simulate the pending-proposals endpoint being fetched again after a page reload.
+  const firstReload = await listPendingActionProposals("owner-refresh");
+  const secondReload = await listPendingActionProposals("owner-refresh");
+  assert.equal(firstReload.length, 1);
+  assert.equal(secondReload.length, 1);
+  assert.equal(firstReload[0].id, proposal.id);
+  assert.equal(secondReload[0].id, proposal.id);
+  assert.equal(secondReload[0].payload.content, "ALEX TESTE — aprovação após refresh");
+
+  // Recovery is read-only: the proposal stays pending until an explicit confirmation.
+  const rawBeforeApproval = [...db.records.values()][0].record_value;
+  assert.equal(rawBeforeApproval.includes("ALEX TESTE"), false);
+  assert.equal(await consumeStoredActionProposal(
+    proposal.id, "todoist.create",
+    { content: "ALEX TESTE — aprovação após refresh", priority: 3 },
+    "refresh-test-token", "owner-refresh"
+  ), true);
+
+  // A second click/retry cannot claim the same proposal again.
+  assert.equal(await consumeStoredActionProposal(
+    proposal.id, "todoist.create",
+    { content: "ALEX TESTE — aprovação após refresh", priority: 3 },
+    "refresh-test-token", "owner-refresh"
+  ), false);
+  assert.equal((await listPendingActionProposals("owner-refresh")).length, 0);
+});
