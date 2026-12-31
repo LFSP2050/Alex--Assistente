@@ -359,12 +359,12 @@ export default function JarvisPage() {
         const refreshed = await fetch("/api/actions/prepare", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: pending.action, payload: pending.payload }),
+          body: JSON.stringify({ action, payload: pending.payload }),
           cache: "no-store"
         });
         const refreshedData = await refreshed.json();
         if (!refreshed.ok) throw new Error(refreshedData.error || "A confirmação expirou. Pede ao ALEX para preparar novamente.");
-        const nextPending = { ...pending, proposalId: String(refreshedData.proposalId), token: String(refreshedData.confirmationToken), status: "pending" as const };
+        const nextPending = { ...pending, action, proposalId: String(refreshedData.proposalId), token: String(refreshedData.confirmationToken), status: "pending" as const };
         setMessages(current => current.map((message, i) => i === index
           ? { ...message, content: String(refreshedData.summary || "Confirma esta ação no Google Calendar?") + "\n\nA confirmação anterior expirou. Esta é uma nova proposta; a ação continua por executar.", pendingCalendar: nextPending }
           : message));
