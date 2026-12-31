@@ -43,6 +43,18 @@ export function parseTodoistChatDraft(value: string): TodoistChatDraft | null {
 }
 
 
+export type TodoistUpdateDraft = { originalContent: string; content: string; priority: "p1" | "p2" | "p3" | "p4" };
+
+/** Parse an explicit Todoist task update with exact existing title, new title and priority. */
+export function parseTodoistUpdateDraft(value: string): TodoistUpdateDraft | null {
+  if (typeof value !== "string" || value.length > 2_000) return null;
+  const match = value.trim().match(/^edita(?:r)?\\s+(?:a\\s+)?tarefa\\s+existente\\s+[«“"]([^»”"]{1,500})[»”"]\\s*\\.?\\s*altera\\s+o\\s+t[ií]tulo\\s+para\\s+[«“"]([^»”"]{1,500})[»”"]\\s+e\\s+a\\s+prioridade\\s+para\\s+p([1-4])\\s*\\.?\\s*(?:apresenta\\s+(?:primeiro\\s+)?a\\s+proposta\\s+e\\s+aguarda\\s+(?:a\\s+)?minha\\s+confirma[cç][aã]o\\s*\\.?\\s*)?$/i);
+  if (!match) return null;
+  const originalContent = match[1].trim(), content = match[2].trim();
+  if (!originalContent || !content) return null;
+  return { originalContent, content, priority: ("p" + match[3]) as TodoistUpdateDraft["priority"] };
+}
+
 export function parseTodoistCompleteDraft(value: string): { content: string } | null {
   if (typeof value !== "string") return null;
   const match = value.trim().match(/^(?:conclui|termina|marca\s+como\s+conclu[ií]da)\s+(?:a\s+)?tarefa(?:\s+no\s+todoist)?\s*:\s*(.+)$/i);
