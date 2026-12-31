@@ -2,14 +2,14 @@
 
 import { FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import "./jarvis.css";
-import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseTodoistUpdateDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
+import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseTodoistUpdateDraft, parseCalendarCreateDraft, parseCalendarUpdateDraft, parseCalendarDeleteDraft, parseMetricoolPostDraft } from "@/lib/chat-actions";
 import { restoreJarvisChatHistory, serializeJarvisChatHistory } from "@/lib/jarvis-chat-history";
 import { formatJarvisAgentLabel, parseJarvisMessage } from "@/lib/jarvis-message-format";
 import { isJarvisDevelopmentIntent } from "@/lib/jarvis-intent";
 import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { isExplicitJarvisApproval } from "@/lib/jarvis-approval-intent";
 
-type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; payload: { summary: string; start: string; end: string }; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete" | "todoist.update"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
+type Message = { role: "user" | "assistant"; content: string; agent?: string; pendingCalendar?: { proposalId: string; token: string; action: "calendar.create" | "calendar.update" | "calendar.delete"; payload: Record<string, any>; status: "pending" | "done" }; pendingTodoist?: { proposalId: string; token: string; action: "todoist.create" | "todoist.complete" | "todoist.update"; payload: { content: string; dueString?: string; priority?: "p1" | "p2" | "p3" | "p4"; taskId?: string }; status: "pending" | "done" }; pendingMetricool?: { proposalId: string; token: string; payload: NonNullable<ReturnType<typeof parseMetricoolPostDraft>>; status: "pending" | "done" }; pendingDevApproval?: { taskId: string; callId: string; tool: string; status: "pending" | "done" } };
 type DevResult = { taskId?: string; workflowMode?: "development" | "assistant"; status?: string; step?: number; result?: string | null; error?: string; durable?: boolean; reconciliationRequired?: boolean; pendingApproval?: { callId?: string; tool?: string; reason?: string } | null; messages?: Array<{role:string;content?:string;toolCalls?:Array<{name:string}>}> };
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean;
@@ -79,7 +79,9 @@ export default function JarvisPage() {
         const recovered: Message[] = data.proposals.flatMap((item: any) => {
           if (!item || typeof item.id !== "string" || typeof item.token !== "string" || typeof item.summary !== "string" || !item.payload || typeof item.payload !== "object") return [];
           const base = { role: "assistant" as const, content: item.summary + "\\n\\nEsta proposta foi recuperada do armazenamento privado. Confirma abaixo para executar.", agent: "ALEX · Confirmação" };
-          if (item.action === "calendar.create" && typeof item.payload.summary === "string" && typeof item.payload.start === "string" && typeof item.payload.end === "string") return [{ ...base, pendingCalendar: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
+          if ((item.action === "calendar.create" && typeof item.payload.summary === "string" && typeof item.payload.start === "string" && typeof item.payload.end === "string") ||
+              (item.action === "calendar.update" && typeof item.payload.eventId === "string" && typeof item.payload.calendarId === "string") ||
+              (item.action === "calendar.delete" && typeof item.payload.eventId === "string" && typeof item.payload.calendarId === "string")) return [{ ...base, pendingCalendar: { proposalId: item.id, token: item.token, action: item.action, payload: item.payload, status: "pending" as const } }];
           if ((item.action === "todoist.create" || item.action === "todoist.complete" || item.action === "todoist.update") && typeof item.payload.content === "string") return [{ ...base, pendingTodoist: { proposalId: item.id, token: item.token, action: item.action, payload: item.payload, status: "pending" as const } }];
           if (item.action === "metricool.post.create" && typeof item.payload.text === "string" && typeof item.payload.dateTime === "string" && Array.isArray(item.payload.providers) && Array.isArray(item.payload.media) && typeof item.payload.brandId === "string") return [{ ...base, pendingMetricool: { proposalId: item.id, token: item.token, payload: item.payload, status: "pending" as const } }];
           return [];
