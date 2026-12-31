@@ -76,7 +76,7 @@ const portugueseMonths: Record<string, number> = {
   julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12,
 };
 
-export type CalendarCreateDraft = { summary: string; start: string; end: string };
+
 
 /** Parse a fully specified Calendar write; natural language must name Lisbon/Portugal time. */
 export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | null {
