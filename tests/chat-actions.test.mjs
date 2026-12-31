@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTodoistChatDraft, parseTodoistUpdateDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "../lib/chat-actions.ts";
+import { parseTodoistChatDraft, parseTodoistUpdateDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseCalendarUpdateDraft, parseCalendarDeleteDraft, parseMetricoolPostDraft } from "../lib/chat-actions.ts";
 
 test("parses an explicit Todoist task request", () => {
   assert.deepEqual(parseTodoistChatDraft("Cria tarefa no Todoist: Pagar a conta; prazo: 2027-01-05; prioridade: p2"), {
@@ -58,6 +58,21 @@ test("parses an explicit Google Calendar event with timezone offsets", () => {
     start: "2027-01-05T10:00+00:00",
     end: "2027-01-05T10:45+00:00",
   });
+});
+
+test("parses explicit Google Calendar event rename and deletion requests", () => {
+  assert.deepEqual(parseCalendarUpdateDraft("Edita o evento «Consulta» no Google Calendar. Altera o título para «Consulta dentista». Apresenta primeiro a proposta e aguarda a minha confirmação antes de executar a alteração."), {
+    originalSummary: "Consulta", summary: "Consulta dentista",
+  });
+  assert.deepEqual(parseCalendarDeleteDraft("Elimina o evento «Consulta dentista» do Google Calendar. Apresenta primeiro a proposta e aguarda a minha confirmação antes de eliminar."), {
+    summary: "Consulta dentista",
+  });
+});
+
+test("rejects ambiguous Google Calendar update and deletion requests", () => {
+  assert.equal(parseCalendarUpdateDraft("Muda a minha consulta para amanhã"), null);
+  assert.equal(parseCalendarUpdateDraft("Edita o evento Consulta no Google Calendar. Altera o título para «Novo título»."), null);
+  assert.equal(parseCalendarDeleteDraft("Elimina a minha consulta"), null);
 });
 
 test("rejects ambiguous or invalid Google Calendar writes", () => {
