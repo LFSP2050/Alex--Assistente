@@ -153,5 +153,6 @@ test("natural-language Calendar parser applies Lisbon summer time and rejects in
 test("parses explicit Todoist task update requests", async () => {
   const draft = parseTodoistUpdateDraft("Edita a tarefa existente «Teste ALEX — confirmação de escrita 31/12/2026». Altera o título para «Teste ALEX — edição validada» e a prioridade para P3. Apresenta a proposta e aguarda a minha confirmação.");
   assert.deepEqual(draft, { originalContent: "Teste ALEX — confirmação de escrita 31/12/2026", content: "Teste ALEX — edição validada", priority: "p3" });
+  assert.deepEqual(parseTodoistUpdateDraft("Edita a tarefa existente «Teste ALEX — confirmação de escrita 31/12/2026». Altera o título para «Teste ALEX — edição validada» e a prioridade para P3. Apresenta primeiro a proposta e aguarda a minha confirmação antes de executar a alteração."), { originalContent: "Teste ALEX — confirmação de escrita 31/12/2026", content: "Teste ALEX — edição validada", priority: "p3" });
   assert.equal(parseTodoistUpdateDraft("Talvez devêssemos editar uma tarefa."), null);
 });
