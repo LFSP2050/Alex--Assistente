@@ -55,20 +55,60 @@ export function parseTodoistCompleteDraft(value: string): { content: string } | 
 
 export type CalendarCreateDraft = { summary: string; start: string; end: string };
 
-/** Parse only a fully specified calendar write with explicit timezone offsets. */
+/** Convert a Lisbon wall-clock date/time to an ISO timestamp with an explicit offset. */
+function lisbonWallTimeToIso(year: number, month: number, day: number, hour: number, minute: number): string | null {
+  const utcGuess = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (utcGuess.getUTCFullYear() !== year || utcGuess.getUTCMonth() !== month - 1 ||
+      utcGuess.getUTCDate() !== day || hour > 23 || minute > 59) return null;
+  const offsetName = new Intl.DateTimeFormat("en", {
+    timeZone: "Europe/Lisbon", timeZoneName: "longOffset", hour: "2-digit",
+  }).formatToParts(utcGuess).find(part => part.type === "timeZoneName")?.value || "";
+  const offset = offsetName.match(/^GMT([+-])(\\d{2}):(\\d{2})$/);
+  if (!offset) return null;
+  const sign = offset[1] === "-" ? "-" : "+";
+  const date = String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  const time = String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+  return date + "T" + time + ":00" + sign + offset[2] + ":" + offset[3];
+}
+
+const portugueseMonths: Record<string, number> = {
+  janeiro: 1, fevereiro: 2, março: 3, marco: 3, abril: 4, maio: 5, junho: 6,
+  julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12,
+};
+
+export type CalendarCreateDraft = { summary: string; start: string; end: string };
+
+/** Parse a fully specified Calendar write; natural language must name Lisbon/Portugal time. */
 export function parseCalendarCreateDraft(value: string): CalendarCreateDraft | null {
-  if (typeof value !== "string" || value.length > 1_000) return null;
-  const match = value.trim().match(/^(?:cria|adiciona|marca)\s+(?:um\s+)?evento(?:\s+no\s+google\s+calendar)?\s*:\s*(.+)$/i);
+  if (typeof value !== "string" || value.length > 2_000) return null;
+  const input = value.trim();
+
+  const natural = input.match(
+    /^(?:cria|adiciona|marca)\\s+(?:um\\s+)?evento\\s+no\\s+google\\s+calendar\\s+com\\s+o\\s+t[ií]tulo\\s+[«“"]([^»”"]{1,200})[»”"]\\s*,?\\s*in[ií]cio\\s+em\\s+(\\d{1,2})\\s+de\\s+([\\p{L}]+)\\s+de\\s+(\\d{4})\\s+às\\s+(\\d{1,2}):(\\d{2})\\s+e\\s+fim\\s+às\\s+(\\d{1,2}):(\\d{2})\\s*,?\\s*hora\\s+de\\s+portugal\\s*\\.?\\s*(?:apresenta\\s+primeiro\\s+a\\s+proposta\\s+e\\s+aguarda\\s+a\\s+minha\\s+confirma[cç][aã]o\\s+antes\\s+de\\s+criar\\s*\\.?\\s*)?$/iu
+  );
+  if (natural) {
+    const summary = natural[1].trim();
+    const day = Number(natural[2]), month = portugueseMonths[natural[3].toLocaleLowerCase("pt-PT")];
+    const year = Number(natural[4]), startHour = Number(natural[5]), startMinute = Number(natural[6]);
+    const endHour = Number(natural[7]), endMinute = Number(natural[8]);
+    if (!month || !summary) return null;
+    const start = lisbonWallTimeToIso(year, month, day, startHour, startMinute);
+    const end = lisbonWallTimeToIso(year, month, day, endHour, endMinute);
+    if (!start || !end || Date.parse(end) <= Date.parse(start)) return null;
+    return { summary, start, end };
+  }
+
+  const match = input.match(/^(?:cria|adiciona|marca)\\s+(?:um\\s+)?evento(?:\\s+no\\s+google\\s+calendar)?\\s*:\\s*(.+)$/i);
   if (!match) return null;
   const parts = match[1].split(";").map(part => part.trim());
   if (parts.length !== 3) return null;
   const summary = parts[0];
-  const startMatch = parts[1].match(/^(?:in[ií]cio|come[cç]a)\s*:\s*(.+)$/i);
-  const endMatch = parts[2].match(/^(?:fim|termina)\s*:\s*(.+)$/i);
+  const startMatch = parts[1].match(/^(?:in[ií]cio|come[cç]a)\\s*:\\s*(.+)$/i);
+  const endMatch = parts[2].match(/^(?:fim|termina)\\s*:\\s*(.+)$/i);
   if (!summary || summary.length > 200 || !startMatch || !endMatch) return null;
   const start = startMatch[1].trim();
   const end = endMatch[1].trim();
-  const zonedIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+  const zonedIso = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i;
   if (!zonedIso.test(start) || !zonedIso.test(end) || !Number.isFinite(Date.parse(start)) ||
       !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) return null;
   return { summary, start, end };
