@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTodoistChatDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "../lib/chat-actions.ts";
+import { parseTodoistChatDraft, parseTodoistUpdateDraft, parseTodoistCompleteDraft, parseCalendarCreateDraft, parseMetricoolPostDraft } from "../lib/chat-actions.ts";
 
 test("parses an explicit Todoist task request", () => {
   assert.deepEqual(parseTodoistChatDraft("Cria tarefa no Todoist: Pagar a conta; prazo: 2027-01-05; prioridade: p2"), {
@@ -147,4 +147,11 @@ test("natural-language Calendar parser applies Lisbon summer time and rejects in
   assert.equal(parseCalendarCreateDraft(
     "Cria um evento no Google Calendar com o título «Data inválida», início em 32 de janeiro de 2027 às 12:00 e fim às 12:30, hora de Portugal."
   ), null);
+});
+
+
+test("parses explicit Todoist task update requests", async () => {
+  const draft = parseTodoistUpdateDraft("Edita a tarefa existente «Teste ALEX — confirmação de escrita 31/12/2026». Altera o título para «Teste ALEX — edição validada» e a prioridade para P3. Apresenta a proposta e aguarda a minha confirmação.");
+  assert.deepEqual(draft, { originalContent: "Teste ALEX — confirmação de escrita 31/12/2026", content: "Teste ALEX — edição validada", priority: "p3" });
+  assert.equal(parseTodoistUpdateDraft("Talvez devêssemos editar uma tarefa."), null);
 });
