@@ -131,6 +131,9 @@ test("JARVIS single chat prepares and confirms Calendar writes through the one-u
   assert.match(page, /fetch\("\/api\/calendar"/);
   assert.match(page, /proposalId: pending\.proposalId, confirmationToken: pending\.token/);
   assert.match(page, /body: JSON\.stringify\(\{ \.\.\.pending\.payload, proposalId: pending\.proposalId, confirmationToken: pending\.token \}\)/);
+  assert.match(page, /response\.status === 403 && String\(data\.error \|\| ""\)\.includes\("Confirmação inválida"\)/);
+  assert.match(page, /action: "calendar\.create", payload: pending\.payload/);
+  assert.match(page, /A confirmação anterior expirou\. Foi preparada uma nova proposta/);
   assert.match(page, /confirmCalendarEvent\(index\)/);
 });
 
