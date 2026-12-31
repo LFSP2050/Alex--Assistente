@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 type RecordValue = Record<string, unknown>;
 const actions = new Set<ConfirmableAction>([
   "calendar.create", "calendar.update", "calendar.delete",
-  "task.create", "task.complete", "todoist.create", "todoist.complete", "metricool.post.create", "home.service",
+  "task.create", "task.complete", "todoist.create", "todoist.complete", "todoist.update", "metricool.post.create", "home.service",
 ]);
 
 function text(value: unknown, max: number) {
@@ -84,6 +84,13 @@ function normalizePayload(action: ConfirmableAction, input: RecordValue): Record
     if (!taskId || !content) return null;
     return { taskId, content };
   }
+  if (action === "todoist.update") {
+    const taskId = text(input.taskId, 128);
+    const content = text(input.content, 500);
+    const priority = ["p1", "p2", "p3", "p4"].includes(String(input.priority)) ? String(input.priority) : "";
+    if (!taskId || !content || !priority) return null;
+    return { taskId, content, priority };
+  }
   if (action === "home.service") {
     const services: Record<string, string[]> = {
       light: ["turn_on", "turn_off", "toggle"],
@@ -113,6 +120,7 @@ function summaryFor(action: ConfirmableAction, payload: RecordValue) {
     case "task.complete": return "Confirmas que pretendes marcar a tarefa " + payload.taskId + " como concluída?";
     case "todoist.create": return "Confirmas a criação desta tarefa no Todoist?\n\n" + payload.content + (payload.dueString ? "\nPrazo: " + payload.dueString : "") + (payload.priority ? "\nPrioridade: " + payload.priority : "");
     case "todoist.complete": return "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\n\n" + payload.content;
+    case "todoist.update": return "Confirmas a alteração desta tarefa no Todoist?\n\nID: " + payload.taskId + "\nNovo título: " + payload.content + "\nNova prioridade: " + payload.priority + "\n\nA tarefa ainda não foi alterada.";
     case "metricool.post.create": return "Confirmas o agendamento desta publicação no Metricool?\n\n" + payload.text + "\nRedes: " + (payload.providers as string[]).join(", ") + "\nData: " + payload.dateTime + (payload.youtubeTitle ? "\nTítulo YouTube: " + payload.youtubeTitle + "\nFormato: " + payload.youtubeType + "\nDestinado a crianças: " + (payload.youtubeMadeForKids ? "Sim" : "Não") : "") + "\nMultimédia: " + (payload.media as string[]).length + " ficheiro(s).\n\nA publicação será agendada para publicação automática nas redes selecionadas.";
     case "home.service": return "Confirmas o controlo do dispositivo Home Assistant?\n\n" + payload.domain + "." + payload.service + "\nEntidades: " + (payload.entityIds as string[]).join(", ") + "\n\nEsta ação altera dispositivos da tua casa.";
   }
