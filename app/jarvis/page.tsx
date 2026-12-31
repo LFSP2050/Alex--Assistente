@@ -343,7 +343,7 @@ export default function JarvisPage() {
       const response = await fetch("/api/calendar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...pending.payload, confirmationToken: pending.token }),
+        body: JSON.stringify({ ...pending.payload, proposalId: pending.proposalId, confirmationToken: pending.token }),
         cache: "no-store"
       });
       const data = await response.json();
