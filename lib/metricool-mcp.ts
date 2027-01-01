@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
-import { get, put, del } from "@vercel/blob";
 import type { NextRequest, NextResponse } from "next/server";
 import { seal, unseal } from "@/lib/google-auth";
+import { getD1PrivateStore } from "./d1-runtime.ts";
 
 const MCP_URL = "https://ai.metricool.com/mcp";
 const RESOURCE = "https://ai.metricool.com/mcp";
@@ -38,10 +38,11 @@ export type MetricoolMcpSession = {
   resource: string;
   updatedAt: string;
 };
-type StoredSession = { version: 1; sealed: string; updatedAt: string };
+type StoredSession = { version: 1; status?: "connected" | "revoked"; sealed?: string; updatedAt: string };
 type SessionSnapshot = { session: MetricoolMcpSession; etag: string };
 
 function blobPath() {
+  if (getD1PrivateStore()) return "alex/private/metricool-mcp-session-cloudflare.json";
   if (process.env.VERCEL_ENV === "production") return "alex/private/metricool-mcp-session.json";
   if (process.env.VERCEL_ENV === "preview") return "alex/private/metricool-mcp-session-preview.json";
   return null;
@@ -128,6 +129,15 @@ async function discoverAuthorizationServer(issuer: string): Promise<OAuthMetadat
   throw new Error("O servidor de autorização Metricool não anunciou endpoints OAuth e registo dinâmico compatíveis.");
 }
 function alexOAuthBaseUrl() {
+  if (getD1PrivateStore()) {
+    const raw = (process.env.ALEX_APP_URL || "").trim();
+    let base: URL;
+    try { base = new URL(raw); } catch { throw new Error("ALEX_APP_URL não está configurado para OAuth Metricool no Cloudflare."); }
+    if (base.protocol !== "https:" || base.username || base.password || base.pathname !== "/" || base.search || base.hash) {
+      throw new Error("ALEX_APP_URL tem de ser uma origem HTTPS válida para OAuth Metricool.");
+    }
+    return base.origin;
+  }
   if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
   if (process.env.VERCEL_ENV === "preview") {
     // OAuth cookies are host-only. Use the stable Git branch URL so the
@@ -216,19 +226,45 @@ function validSession(value: unknown): value is MetricoolMcpSession {
 async function readStoredSession(owner: string): Promise<SessionSnapshot | null> {
   const path = blobPath();
   if (!path) return null;
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    const stored = await d1.read(path);
+    if (!stored) return null;
+    const parsed = JSON.parse(stored.value) as StoredSession;
+    if (parsed.version !== 1 || (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked")) {
+      throw new Error("A sessão Metricool guardada está inválida.");
+    }
+    if (parsed.status === "revoked") return null;
+    if (typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
+    const session = unseal<MetricoolMcpSession>(parsed.sealed);
+    if (!validSession(session) || session.owner !== owner) return null;
+    return { session, etag: String(stored.version) };
+  }
+  const { get } = await import("@vercel/blob");
   const result = await get(path, { access: "private", useCache: false });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const raw = await new Response(result.stream).text();
   const parsed = JSON.parse(raw) as StoredSession;
-  if (parsed.version !== 1 || typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
+  if (parsed.version !== 1 || (parsed.status !== undefined && parsed.status !== "connected" && parsed.status !== "revoked")) {
+    throw new Error("A sessão Metricool guardada está inválida.");
+  }
+  if (parsed.status === "revoked") return null;
+  if (typeof parsed.sealed !== "string") throw new Error("A sessão Metricool guardada está inválida.");
   const session = unseal<MetricoolMcpSession>(parsed.sealed);
   if (!validSession(session) || session.owner !== owner) return null;
   return { session, etag: result.blob.etag };
 }
 export async function saveMetricoolMcpSession(session: MetricoolMcpSession) {
   const path = blobPath();
-  if (!path) throw new Error("A ligação persistente Metricool só pode ser guardada em Vercel Preview/Production.");
-  await put(path, JSON.stringify({ version: 1, sealed: seal(session), updatedAt: new Date().toISOString() } satisfies StoredSession), {
+  if (!path) throw new Error("A ligação persistente Metricool só pode ser guardada num runtime persistente suportado.");
+  const value = JSON.stringify({ version: 1, status: "connected", sealed: seal(session), updatedAt: new Date().toISOString() } satisfies StoredSession);
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    await d1.write(path, value);
+    return;
+  }
+  const { put } = await import("@vercel/blob");
+  await put(path, value, {
     access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json",
   });
 }
@@ -238,7 +274,15 @@ export async function getMetricoolMcpSession(owner: string) {
 }
 export async function removeMetricoolMcpSession() {
   const path = blobPath();
-  if (path) await del(path);
+  if (!path) return;
+  const d1 = getD1PrivateStore();
+  if (d1) {
+    // Keep a versioned tombstone so an in-flight refresh with an older CAS version cannot resurrect a revoked token.
+    await d1.write(path, JSON.stringify({ version: 1, status: "revoked", updatedAt: new Date().toISOString() } satisfies StoredSession));
+    return;
+  }
+  const { del } = await import("@vercel/blob");
+  await del(path);
 }
 export async function completeMetricoolOAuth(code: string, state: string, start: OAuthStart, owner: string) {
   if (!code || !state || state !== start.state || !owner) throw new Error("Estado OAuth Metricool inválido ou expirado.");
@@ -313,9 +357,20 @@ async function refreshSession(snapshot: SessionSnapshot): Promise<MetricoolMcpSe
   const path = blobPath();
   if (!path) throw new Error("O armazenamento seguro Metricool não está disponível.");
   try {
-    await put(path, JSON.stringify({ version: 1, sealed: seal(next), updatedAt: next.updatedAt } satisfies StoredSession), {
-      access: "private", addRandomSuffix: false, allowOverwrite: true, ifMatch: snapshot.etag, contentType: "application/json",
-    });
+    const value = JSON.stringify({ version: 1, status: "connected", sealed: seal(next), updatedAt: next.updatedAt } satisfies StoredSession);
+    const d1 = getD1PrivateStore();
+    if (d1) {
+      const expectedVersion = Number(snapshot.etag);
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+          !(await d1.compareAndSwap(path, expectedVersion, value))) {
+        throw Object.assign(new Error("Conflito de versão ao renovar sessão Metricool em D1."), { status: 412 });
+      }
+    } else {
+      const { put } = await import("@vercel/blob");
+      await put(path, value, {
+        access: "private", addRandomSuffix: false, allowOverwrite: true, ifMatch: snapshot.etag, contentType: "application/json",
+      });
+    }
   } catch {
     const latest = await readFreshSessionAfterConflict(current.owner);
     if (latest) return latest;
@@ -432,6 +487,11 @@ export async function callMetricoolToolByAliases(
   const properties = schema.properties && typeof schema.properties === "object" ? schema.properties as Record<string, unknown> : {};
   const aliases: Record<string, string[]> = {
     blogid: ["brandId", "brand_id", "blogId", "blog_id"],
+    network: ["network", "socialNetwork", "social_network"],
+    connector: ["connector", "type"],
+    from: ["from", "fromDate", "from_date", "start", "startDate", "start_date"],
+    to: ["to", "toDate", "to_date", "end", "endDate", "end_date"],
+    metrics: ["metrics", "metricNames", "metric_names"],
     brandid: ["brandId", "brand_id", "blogId", "blog_id"],
     fromdate: ["from", "fromDate", "from_date"],
     todate: ["to", "toDate", "to_date"],

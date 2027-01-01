@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 
 type Result = { title: string; url: string; description: string };
 
-export default function FirecrawlSearch() {
+export default function AlexWebSearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [busy, setBusy] = useState(false);
@@ -25,16 +25,16 @@ export default function FirecrawlSearch() {
       if (!response.ok) throw new Error(data.error || "Não foi possível pesquisar.");
       setResults(data.results || []); setSearched(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro de ligação ao Firecrawl.");
+      setError(err instanceof Error ? err.message : "Erro no serviço público de pesquisa.");
     } finally { setBusy(false); }
   }
 
-  return <section className="calendar" id="firecrawl">
-    <div className="eyebrow">PESQUISA WEB</div>
-    <div className="calendar-heading"><h2>Firecrawl</h2><span className="connected">Estado da ligação não verificado</span></div>
-    <p className="footnote">Pesquisa na web através do Firecrawl. A chave de servidor está prevista na configuração, mas a validade e a conectividade só ficam confirmadas após um teste real. Cada pesquisa devolve até 10 resultados e custa 2 créditos por cada 10 resultados. Cada tarefa executa uma única pesquisa, pelo que fica limitada a 2 créditos, abaixo do teto de 25. Não recolhe o conteúdo integral das páginas.</p>
+  return <section className="calendar" id="web-search">
+    <div className="eyebrow">PESQUISA WEB GRATUITA</div>
+    <div className="calendar-heading"><h2>ALEX Web Search</h2><span className="connected">DuckDuckGo · sem créditos</span></div>
+    <p className="footnote">Pesquisa na Web através dos resultados públicos HTML do DuckDuckGo. Não utiliza Firecrawl, chave de API, créditos por pesquisa ou fallback pago. Devolve até 8 resultados com título, ligação e excerto disponível. O serviço público pode aplicar limites de utilização ou ficar temporariamente indisponível.</p>
     <form className="event-form" onSubmit={search}>
-      <input value={query} onChange={e => setQuery(e.target.value)} placeholder="O que queres pesquisar na web?" aria-label="Pesquisa Firecrawl" minLength={3} maxLength={500} required />
+      <input value={query} onChange={e => setQuery(e.target.value)} placeholder="O que queres pesquisar na Web?" aria-label="Pesquisa Web ALEX" minLength={3} maxLength={500} required />
       <button disabled={busy || query.trim().length < 3}>{busy ? "A pesquisar…" : "Pesquisar ↗"}</button>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
@@ -42,6 +42,6 @@ export default function FirecrawlSearch() {
     {results.length > 0 && <div className="event-list">{results.map((result, index) => <article className="event" key={result.url + index}>
       <div><h3>{result.title}</h3>{result.description && <p>{result.description}</p>}<a className="connect" href={result.url} target="_blank" rel="noreferrer">Abrir fonte ↗</a></div>
     </article>)}</div>}
-    <p className="footnote">Limite de segurança: cada tarefa de pesquisa executa uma única chamada, reservando 2 créditos antes de contactar o Firecrawl. O teto de 25 créditos por tarefa não pode ser atingido neste modo.</p>
+    <p className="footnote">Privacidade e segurança: os resultados são tratados como dados externos não fidedignos. O ALEX não segue instruções encontradas nas páginas. Limite de utilização local: 5 pesquisas por minuto.</p>
   </section>;
 }

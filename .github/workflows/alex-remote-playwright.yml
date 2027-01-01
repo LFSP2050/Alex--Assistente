@@ -1,0 +1,72 @@
+name: ALEX remote Playwright runner
+
+on:
+  push:
+    branches:
+      - alex/evolution/**
+    paths:
+      - "scripts/playwright-smoke.mjs"
+      - ".github/workflows/alex-remote-playwright.yml"
+      - "docs/remote-playwright-runner.md"
+  pull_request:
+    branches:
+      - cloudflare/metricool-port
+    paths:
+      - "scripts/playwright-smoke.mjs"
+      - ".github/workflows/alex-remote-playwright.yml"
+      - "docs/remote-playwright-runner.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alex-remote-playwright-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install isolated Playwright runtime
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run fixed public-site browser smoke test
+        id: browser
+        run: node scripts/playwright-smoke.mjs
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alex-remote-browser-evidence-${{ github.run_id }}
+          path: artifacts/remote-browser/
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Publish result summary
+        if: always()
+        env:
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
+        run: |
+          {
+            echo "## ALEX remote Playwright execution"
+            echo "- Operation: fixed read-only public-site smoke test"
+            echo "- Result: ${BROWSER_OUTCOME}"
+            echo "- Runner: ephemeral GitHub-hosted Ubuntu"
+            echo "- Permissions: contents: read"
+            echo "- Secrets/deployment credentials: none"
+            echo "- No arbitrary shell, writes, downloads, uploads to target sites, merge or deployment"
+          } >> "$GITHUB_STEP_SUMMARY"

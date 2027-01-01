@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chooseModel } from "../lib/model-router.ts";
 
-const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY", "CLAUDE_ENABLED", "MUSE_ENABLED", "GROQ_API_KEY", "GROQ_ENABLED", "GROQ_MODEL"];
+const keys = ["GEMINI_API_KEY", "CLAUDE_API_KEY", "CLAUDE_MODEL", "MODEL_API_KEY", "META_MODEL_API_KEY", "CLAUDE_ENABLED", "MUSE_ENABLED", "GROQ_API_KEY", "GROQ_ENABLED", "GROQ_MODEL", "CLOUDFLARE_AI_ENABLED", "CLOUDFLARE_AI_MODEL"];
 const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
 test.after(() => {
@@ -50,4 +50,15 @@ test("complex reasoning selects Muse only when a server key exists", () => {
   assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "gemini");
   process.env.MUSE_ENABLED = "true";
   assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "muse");
+});
+
+test("Cloudflare Workers AI is selected as the free fallback only when enabled and Gemini is missing", () => {
+  for (const key of keys) delete process.env[key];
+  process.env.CLOUDFLARE_AI_ENABLED = "true";
+  assert.equal(chooseModel("Olá, como estás?").provider, "cloudflare");
+  assert.equal(chooseModel("Ajuda-me a corrigir este bug em TypeScript").provider, "cloudflare");
+  assert.equal(chooseModel("Faz uma análise complexa desta estratégia").provider, "cloudflare");
+  assert.equal(chooseModel("Olá, como estás?").configured, true);
+  process.env.GEMINI_API_KEY = "test-only-not-a-real-key";
+  assert.equal(chooseModel("Olá, como estás?").provider, "gemini");
 });

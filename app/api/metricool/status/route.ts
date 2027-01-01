@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleSession } from "@/lib/google-auth";
+import { getGoogleSessionOrPersistent } from "@/lib/google-auth";
 import { enforceRateLimit } from "@/lib/api-security";
 import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "@/lib/metricool-mcp";
-import { normalizeMetricoolNetworks, normalizeMetricoolProfiles } from "@/lib/metricool";
+import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,14 +10,14 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "metricool-status", 20, 60_000);
   if (limited) return limited;
-  const google = getGoogleSession(request);
+  const google = await getGoogleSessionOrPersistent(request);
   if (!google) return NextResponse.json({ error: "Liga primeiro a conta Google autorizada ao ALEX." }, { status: 401 });
   try {
     const session = await getMetricoolMcpSession(google.sub);
     if (!session) return NextResponse.json({ connected: false, configured: false, brand: null }, { headers: { "Cache-Control": "no-store" } });
     const { result } = await callMetricoolToolByAliases(google.sub, ["get_brands", "getBrands", "getBrandSettings"]);
     const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(result));
-    const brand = brands.find(item => String(item.id ?? item.blogId ?? item.brandId) === "8979655") ?? brands[0];
+    const brand = selectMetricoolProfile(brands);
     if (!brand) return NextResponse.json({ connected: true, configured: true, brand: null, brands: [] }, { headers: { "Cache-Control": "no-store" } });
     return NextResponse.json({
       connected: true, configured: true,

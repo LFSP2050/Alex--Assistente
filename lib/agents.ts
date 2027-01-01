@@ -34,6 +34,18 @@ export const ALEX_AGENTS: AlexAgent[] = [
     notes: "Encaminha pedidos de conversa, pesquisa e leitura de agenda. As rotas de escrita exigem confirmação explícita, validada no servidor."
   },
   {
+    id: "alex-business-manager",
+    name: "ALEX Business Manager",
+    description: "Planeamento de micro-negócios digitais, criação de produtos em rascunho e acompanhamento da operação.",
+    category: "orchestration",
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["gerar plano de negócio", "guardar produtos digitais em rascunho", "preparar validação de mercado"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/business",
+    notes: "Fase 1 ativa em instalação Cloudflare: plano gerado com Workers AI e dados cifrados em D1. Não publica, não cobra, não compra e não contacta clientes."
+  },
+  {
     id: "claude",
     name: "Claude",
     description: "Modelo alternativo para raciocínio complexo, análise e programação.",
@@ -69,36 +81,61 @@ export const ALEX_AGENTS: AlexAgent[] = [
   {
     id: "gemini",
     name: "Gemini",
-    description: "Motor de conversação atualmente utilizado pelo ALEX.",
+    description: "Modelo alternativo de conversação, disponível quando existe uma chave Gemini configurada.",
     category: "orchestration",
-    implementation: "active",
+    implementation: "partial",
     connection: "server",
     capabilities: ["conversação", "síntese de texto"],
     permissions: "read",
-    endpoint: "/api/chat"
+    endpoint: "/api/chat",
+    notes: "GEMINI_API_KEY não foi transferida para o Worker Cloudflare. Cloudflare Workers AI é o modelo predefinido gratuito nesta instalação."
   },
   {
-    id: "firecrawl",
-    name: "Firecrawl",
-    description: "Pesquisa páginas e conteúdos públicos na Web.",
+    id: "cloudflare-ai",
+    name: "Cloudflare Workers AI",
+    description: "Modelo de conversação de reserva alojado no Cloudflare Workers Free.",
+    category: "orchestration",
+    implementation: "active",
+    connection: "server",
+    capabilities: ["conversação", "raciocínio", "respostas em português"],
+    permissions: "read",
+    endpoint: "/api/chat",
+    notes: "Usa @cf/zai-org/glm-4.7-flash com 10.000 Neurons gratuitos por dia. No plano Free, pedidos que excedam o limite falham sem ativar faturação paga."
+  },
+  {
+    id: "web-search",
+    name: "ALEX Web Search",
+    description: "Pesquisa pública na Web sem chave de API ou serviço pago.",
     category: "research",
     implementation: "active",
     connection: "server",
-    capabilities: ["pesquisa Web", "recolha de resultados", "fontes e ligações"],
+    capabilities: ["pesquisa Web pública", "resultados e ligações", "limite de pedidos"],
     permissions: "read",
     endpoint: "/api/research",
-    notes: "Encaminhado pelo orquestrador para pedidos explícitos de pesquisa pública; apenas leitura."
+    notes: "Usa a página HTML pública do DuckDuckGo; sem chave de API, cobrança por pesquisa ou fallback pago. A disponibilidade depende do fornecedor público e dos limites de utilização."
+  },
+  {
+    id: "cloudflare-browser-run",
+    name: "ALEX Browser Engine",
+    description: "Motor de leitura Web independente de fornecedor, com obtenção HTTP direta e Chromium opcional como fallback.",
+    category: "browser",
+    implementation: "active",
+    connection: "server",
+    capabilities: ["ler páginas HTML públicas sem Browser Run", "extrair texto e ligações", "validar redirecionamentos", "usar Chromium opcional para páginas dependentes de JavaScript"],
+    permissions: "read",
+    endpoint: "/api/browser/read",
+    notes: "A leitura HTTP direta é o caminho principal e não consome minutos Browser Run. Cloudflare Browser Run é apenas fallback opcional para páginas que exigem JavaScript. O motor continua read-only; cliques, formulários, sessões autenticadas e tarefas de escrita ainda não estão implementados."
   },
   {
     id: "tinyfish",
-    name: "TinyFish",
-    description: "Agente de navegação Web e execução de fluxos em sites.",
+    name: "Browser Automation Adapter",
+    description: "Adaptador futuro para motores externos de browser autoalojados ou substituíveis.",
     category: "browser",
     implementation: "planned",
     connection: "external",
     capabilities: ["navegação Web", "interação com páginas", "fluxos multi-etapa"],
     permissions: "not_enabled",
-    notes: "Integração direta na aplicação ALEX por implementar."
+    notes: "Ponto de extensão reservado para ligar um motor Playwright/Skyvern independente sem acoplar o ALEX a um fornecedor. Não está ligado nem requer credenciais neste momento."
   },
   {
     id: "google-calendar",
@@ -134,18 +171,19 @@ export const ALEX_AGENTS: AlexAgent[] = [
     capabilities: ["consultar marcas e redes ligadas", "consultar analíticas", "consultar publicações agendadas", "criar e editar publicações agendadas com confirmação"],
     permissions: "write_with_confirmation_and_scheduled",
     endpoint: "/api/metricool/status",
-    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados em Vercel Blob privado, separados entre Preview e Production. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
+    notes: "O website ALEX liga-se ao servidor MCP oficial Metricool por OAuth 2.1/PKCE. Tokens são cifrados com AUTH_SECRET e guardados na base D1 privada e isolada do Worker Cloudflare. A ligação requer nova autorização nesta instalação. O plano Free é suportado, sujeito aos limites da conta. O conector Metricool do ChatGPT não é partilhado com o website ALEX."
   },
   {
     id: "home-assistant",
     name: "Home Assistant",
-    description: "Automação e controlo da casa inteligente.",
+    description: "Consulta de estados e controlo limitado de dispositivos domésticos.",
     category: "home",
-    implementation: "planned",
-    connection: "none",
-    capabilities: ["consultar dispositivos", "controlar dispositivos", "automatizações"],
-    permissions: "not_enabled",
-    notes: "Sem servidor ou equipamentos configurados no ALEX."
+    implementation: "partial",
+    connection: "server",
+    capabilities: ["consultar entidades", "controlar luzes e interruptores", "controlar estores", "ativar cenas e scripts"],
+    permissions: "write_with_confirmation",
+    endpoint: "/api/home",
+    notes: "Integração implementada com token de acesso longo guardado como secret e endpoint HTTPS público (Home Assistant Cloud ou Cloudflare Tunnel). A leitura exige sessão do proprietário; cada ação permitida exige confirmação única. Requer HOME_ASSISTANT_URL e HOME_ASSISTANT_TOKEN no Cloudflare."
   }
 ];
 

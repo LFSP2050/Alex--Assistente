@@ -1,23 +1,18 @@
 import { NextResponse } from "next/server";
+import { getD1PrivateStore } from "@/lib/d1-runtime";
+import { resolvePublicAppBaseUrl } from "@/lib/public-app-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function publicBaseUrl() {
-  if (process.env.VERCEL_ENV === "production") return "https://alex-assistente.vercel.app";
-  if (process.env.VERCEL_ENV === "preview") {
-    // Keep CIMD client_id and redirect_uri on the same stable branch host
-    // used by the browser; deployment-specific hosts do not share cookies.
-    const host = (process.env.VERCEL_BRANCH_URL || "").trim().toLowerCase();
-    if (!/^[a-z0-9.-]+\.vercel\.app$/.test(host)) throw new Error("Preview branch domain unavailable.");
-    return "https://" + host;
-  }
-  throw new Error("A public HTTPS deployment is required.");
-}
-
 export async function GET() {
   try {
-    const base = publicBaseUrl();
+    const base = resolvePublicAppBaseUrl({
+      d1Enabled: Boolean(getD1PrivateStore()),
+      alexAppUrl: process.env.ALEX_APP_URL,
+      vercelEnv: process.env.VERCEL_ENV,
+      vercelBranchUrl: process.env.VERCEL_BRANCH_URL,
+    });
     const clientId = new URL("/api/oauth/metricool/client-metadata", base).toString();
     return NextResponse.json({
       client_id: clientId,

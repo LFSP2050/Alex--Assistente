@@ -9,6 +9,7 @@ const ownerEmail = "alex-owner@example.test";
 const port = 3100 + (process.pid % 1000);
 const baseUrl = `http://localhost:${port}`;
 let server;
+let serverOutput = "";
 
 process.env.AUTH_SECRET = secret;
 process.env.ALEX_ALLOWED_GOOGLE_EMAIL = ownerEmail;
@@ -99,12 +100,17 @@ before(async () => {
       GOOGLE_CLIENT_ID: "",
       GOOGLE_CLIENT_SECRET: "",
     },
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  const captureServerOutput = (chunk) => {
+    serverOutput = (serverOutput + chunk.toString()).slice(-12_000);
+  };
+  server.stdout?.on("data", captureServerOutput);
+  server.stderr?.on("data", captureServerOutput);
 
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error("Next.js server exited before becoming ready.");
+    if (server.exitCode !== null) throw new Error("Next.js server exited before becoming ready (exit " + server.exitCode + "). Output: " + serverOutput.replace(/(AUTH_SECRET|GOOGLE_CLIENT_SECRET|GEMINI_API_KEY|FIRECRAWL_API_KEY)=\\S+/g, "$1=[redacted]"));
     try {
       await fetch(baseUrl, { signal: AbortSignal.timeout(1000) });
       ready = true;
@@ -123,16 +129,22 @@ after(() => {
   if (server && server.exitCode === null) server.kill("SIGTERM");
 });
 
+test("Metricool capability reaches its authenticated connector instead of falling through to model.chat", async () => {
+  const response = await post("Consulta o Metricool", googleCookie());
+  assert.ok([401, 503].includes(response.status), JSON.stringify(response.body));
+  assert.match(response.body.error, /Metricool/i);
+});
+
 test("anonymous conversation is rejected before Gemini can be reached", async () => {
   const response = await post("Olá, ALEX");
   assert.equal(response.status, 401, JSON.stringify(response.body));
-  assert.match(response.body.error, /Liga primeiro uma conta Google ou Todoist/);
+  assert.match(response.body.error, /Liga primeiro uma conta Google ou Todoist ao ALEX/);
 });
 
 test("anonymous research is rejected before Firecrawl can be reached", async () => {
   const response = await post("Pesquisa notícias recentes sobre Portugal");
   assert.equal(response.status, 401);
-  assert.match(response.body.error, /Liga primeiro uma conta Google ou Todoist/);
+  assert.match(response.body.error, /Inicia sessão na conta proprietária do ALEX para pesquisar/);
 });
 
 test("anonymous calendar access is rejected", async () => {
@@ -171,10 +183,20 @@ test("valid owner Google session passes the conversation gate without calling Ge
   assert.equal(response.body.error, "A chave Gemini não está configurada no servidor.");
 });
 
-test("valid owner Google session passes the research gate without calling Firecrawl", async () => {
+test("valid owner Google session reaches free public web search without Firecrawl", async () => {
   const response = await post("Pesquisa notícias recentes sobre Portugal", googleCookie());
-  assert.equal(response.status, 503, JSON.stringify(response.body));
-  assert.equal(response.body.error, "Firecrawl ainda não está configurado no servidor.");
+  // The Next.js app runs in a child process; a fetch mock in this process
+  // cannot intercept its outbound request. Keep CI independent of provider uptime.
+  assert.notEqual(response.status, 401, JSON.stringify(response.body));
+  assert.ok([200, 502].includes(response.status), JSON.stringify(response.body));
+  if (response.status === 200) {
+    assert.equal(response.body.agent, "ALEX Web Search");
+    assert.equal(response.body.metered, false);
+    assert.ok(Number.isInteger(response.body.resultCount));
+    assert.ok(Array.isArray(response.body.results));
+  } else {
+    assert.match(response.body.error, /pesquisa pública|serviço público/i);
+  }
 });
 
 test("Google-only session is required for calendar; expired test session fails before network access", async () => {
@@ -184,16 +206,16 @@ test("Google-only session is required for calendar; expired test session fails b
   assert.equal(response.body.error, "Pedido inválido ou erro interno do orquestrador.");
 });
 
-test("valid owner Todoist session passes conversation gate without calling Gemini", async () => {
+test("Todoist-only persistent session cannot authorize ALEX conversation", async () => {
   const response = await post("Olá, ALEX", todoistCookie());
-  assert.equal(response.status, 500);
-  assert.equal(response.body.error, "A chave Gemini não está configurada no servidor.");
+  assert.equal(response.status, 401);
+  assert.match(response.body.error, /conta proprietária do ALEX|conta Google/);
 });
 
-test("valid owner Todoist session passes research gate without calling Firecrawl", async () => {
+test("Todoist-only persistent session cannot authorize public research", async () => {
   const response = await post("Pesquisa notícias recentes sobre Portugal", todoistCookie());
-  assert.equal(response.status, 503);
-  assert.equal(response.body.error, "Firecrawl ainda não está configurado no servidor.");
+  assert.equal(response.status, 401);
+  assert.match(response.body.error, /conta proprietária do ALEX/);
 });
 
 test("Todoist session cannot authorize Google Calendar access", async () => {

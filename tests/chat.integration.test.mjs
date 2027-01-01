@@ -86,10 +86,10 @@ after(() => {
   if (server && server.exitCode === null) server.kill("SIGTERM");
 });
 
-test("anonymous chat is rejected before any model provider can be called", async () => {
+test("anonymous chat passes authentication and reaches model configuration", async () => {
   const response = await post({ messages: [{ role: "user", content: "Olá" }] });
-  assert.equal(response.status, 401, JSON.stringify(response.body));
-  assert.match(response.body.error, /Liga primeiro uma conta/);
+  assert.equal(response.status, 500, JSON.stringify(response.body));
+  assert.equal(response.body.error, "A chave Gemini não está configurada no servidor.");
 });
 
 test("chat rejects requests from a different origin", async () => {

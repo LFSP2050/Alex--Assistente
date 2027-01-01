@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
-import { getGoogleSession, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
+import { enforceDistributedRateLimit, enforceRateLimit, readBoundedJson, requireSameOrigin } from "@/lib/api-security";
+import { getGoogleSessionOrPersistent, googleCalendarRequest, setSessionCookie } from "@/lib/google-auth";
 import { consumeActionConfirmation } from "@/lib/action-confirmation";
+import { consumeStoredActionProposal } from "@/lib/action-proposals";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ function authError() {
 
 export async function GET(request: NextRequest) {
   const limited = enforceRateLimit(request, "task-read", 30, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const from = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -38,8 +39,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request); if (originError) return originError;
-  const limited = enforceRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
-  const session = getGoogleSession(request);
+  const limited = await enforceDistributedRateLimit(request, "task-write", 10, 60_000); if (limited) return limited;
+  const session = await getGoogleSessionOrPersistent(request);
   if (!session) return authError();
   try {
     const body = await readBoundedJson(request, 16_384) as Record<string, unknown>;
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     }
     const payload = { title, category, due };
     let confirmed = false;
-    try { confirmed = await consumeActionConfirmation(body.confirmationToken, "task.create", payload, session.sub); }
+    try { confirmed = await (await consumeStoredActionProposal(body.proposalId, "task.create", payload, body.confirmationToken, session.sub)) && await consumeActionConfirmation(body.confirmationToken, "task.create", payload, session.sub); }
     catch { return NextResponse.json({ error: "O serviço de confirmação está indisponível. A ação não foi executada." }, { status: 503 }); }
     if (!confirmed) return NextResponse.json({ error: "Confirmação inválida, expirada ou já utilizada. Prepara a ação e confirma novamente." }, { status: 403 });
     const start = new Date(due);
