@@ -9,27 +9,42 @@ process.env.AUTH_SECRET = "test-only-secret-with-at-least-thirty-two-characters"
 function memoryD1() {
   const records = new Map();
   return {
-    async createOnly(key, value) {
-      if (records.has(key)) return false;
-      records.set(key, { key, value, version: 1 });
-      return true;
-    },
-    async listPrefix(prefix) {
-      return [...records.entries()]
-        .filter(([key]) => key.startsWith(prefix))
-        .map(([key, item]) => ({ key, value: item.value, version: item.version }));
-    },
-    async read(key) {
-      const item = records.get(key);
-      return item ? { value: item.value, version: item.version } : null;
-    },
-    async compareAndSwap(key, version, value) {
-      const item = records.get(key);
-      if (!item || item.version !== version) return false;
-      records.set(key, { key, value, version: version + 1 });
-      return true;
-    },
-    async delete(key) { records.delete(key); }
+    prepare(sql) {
+      let values = [];
+      const statement = {
+        bind(...args) { values = args; return statement; },
+        async first() {
+          const item = records.get(values[0]);
+          return item ? { record_key: values[0], record_value: item.value, version: item.version, updated_at: item.updatedAt } : null;
+        },
+        async all() {
+          const prefix = values[0];
+          const results = [...records.entries()]
+            .filter(([key]) => key.startsWith(prefix))
+            .map(([record_key, item]) => ({ record_key, record_value: item.value, version: item.version, updated_at: item.updatedAt }));
+          return { results };
+        },
+        async run() {
+          if (sql.startsWith("INSERT OR IGNORE")) {
+            if (records.has(values[0])) return { meta: { changes: 0 } };
+            records.set(values[0], { value: values[1], version: 1, updatedAt: values[2] });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE alex_private_records")) {
+            const item = records.get(values[2]);
+            if (!item || item.version !== values[3]) return { meta: { changes: 0 } };
+            records.set(values[2], { value: values[0], version: item.version + 1, updatedAt: values[1] });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE FROM alex_private_records")) {
+            const existed = records.delete(values[0]);
+            return { meta: { changes: existed ? 1 : 0 } };
+          }
+          throw new Error("Unexpected D1 query: " + sql);
+        }
+      };
+      return statement;
+    }
   };
 }
 
