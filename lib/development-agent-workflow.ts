@@ -120,7 +120,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       model,
       tools,
       store,
-      maxSteps: 8,
+      maxSteps: 24,
       ...(mode === "assistant" ? { systemPrompt: [
         "És o ALEX, assistente geral e autónomo. Responde em português de Portugal.",
         "Compreende o objetivo, planeia passos curtos, usa apenas ferramentas registadas e apresenta conclusões com evidências.",
