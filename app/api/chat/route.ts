@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
         }));
         const autonomous = await runAlexChatToolLoop({
           model,
-          system: system + "\\n\\nTens ferramentas de leitura disponíveis. Usa-as quando forem necessárias para responder com dados atuais. Nunca inventes resultados. Não afirmes que executaste ações de escrita: essas ações não estão disponíveis neste canal.",
+          system: system + memoryTranscript + connectedTranscript + "\\n\\nTens ferramentas de leitura disponíveis. Usa-as quando forem necessárias para responder com dados atuais. Nunca inventes resultados. Não afirmes que executaste ações de escrita: essas ações não estão disponíveis neste canal.",
           messages: chatMessages,
           tools,
           signal: AbortSignal.timeout(90_000),
