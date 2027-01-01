@@ -13,6 +13,13 @@ import { detectConnectedDataIntent } from "@/lib/chat-data-intent.mjs";
 import { getD1PrivateStore } from "@/lib/d1-runtime";
 import { callMetricoolToolByAliases, extractMetricoolToolContent } from "@/lib/metricool-mcp";
 import { normalizeMetricoolNetworks, normalizeMetricoolProfiles, selectMetricoolProfile } from "@/lib/metricool";
+import { randomUUID } from "node:crypto";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudflare";
+import { createAlexAssistantTools } from "@/lib/alex-assistant-tools";
+import { deriveDevelopmentOwnerKey } from "@/lib/development-task-store";
+import { runAlexChatToolLoop } from "@/lib/alex-chat-tool-loop";
+import type { DevelopmentMessage } from "@/lib/development-agent";
 
 export const runtime = "nodejs";
 
@@ -217,7 +224,47 @@ export async function POST(request: NextRequest) {
     const modelTranscript = transcript + memoryTranscript + connectedTranscript;
 
     try {
-      result = await callSelectedModel({ provider: choice.provider, transcript: modelTranscript, system });
+      if (choice.provider === "cloudflare") {
+        const cloudflare = getCloudflareContext();
+        const env = cloudflare.env as unknown as { AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> } };
+        const model = createCloudflareDevelopmentModel({
+          binding: env.AI as Parameters<typeof createCloudflareDevelopmentModel>[0]["binding"],
+          model: "@cf/zai-org/glm-4.7-flash",
+        });
+        const tools = [];
+        const authSecret = process.env.AUTH_SECRET;
+        if (googleSession && authSecret && authSecret.length >= 32) {
+          const ownerKey = await deriveDevelopmentOwnerKey(authSecret, googleSession.sub);
+          const registered = createAlexAssistantTools({ ownerKey, secret: authSecret });
+          // The ordinary chat can autonomously use read-only tools. Every write tool
+          // remains unavailable here until it is routed through the durable approval gateway.
+          for (const tool of registered) {
+            if (tool.access !== "read") continue;
+            tools.push({
+              name: tool.name,
+              description: tool.description,
+              inputSchema: tool.inputSchema,
+              validate: tool.validate,
+              execute: (input: Record<string, unknown>, context: { signal: AbortSignal }) =>
+                tool.execute(input, { ownerId: ownerKey, taskId: randomUUID(), signal: context.signal }),
+            });
+          }
+        }
+        const chatMessages: DevelopmentMessage[] = safe.map((item: any) => ({
+          role: item.role,
+          content: item.content.slice(0, 4_000),
+        }));
+        const autonomous = await runAlexChatToolLoop({
+          model,
+          system: system + "\\n\\nTens ferramentas de leitura disponíveis. Usa-as quando forem necessárias para responder com dados atuais. Nunca inventes resultados. Não afirmes que executaste ações de escrita: essas ações não estão disponíveis neste canal.",
+          messages: chatMessages,
+          tools,
+          signal: AbortSignal.timeout(90_000),
+        });
+        result = { text: autonomous.reply, provider: "cloudflare" };
+      } else {
+        result = await callSelectedModel({ provider: choice.provider, transcript: modelTranscript, system });
+      }
     } catch (providerError) {
       if (choice.provider === "gemini" || choice.provider === "cloudflare") {
         const errorMessage = providerError instanceof Error ? providerError.message : "Erro interno.";
