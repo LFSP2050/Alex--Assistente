@@ -331,3 +331,43 @@ test("replays a completed durable tool checkpoint without repeating its external
     "development-model-2"
   ]);
 });
+
+test("development tasks can exceed the former eight-step ceiling without losing checkpoints", async () => {
+  const store = memoryStore();
+  let modelCalls = 0;
+  let toolExecutions = 0;
+  const checkpoints = [];
+  const state = await runDevelopmentAgent({
+    ownerId: "owner",
+    taskId: "extended_step_budget_12345",
+    prompt: "Inspect and validate a multi-part change.",
+    store,
+    tools: [{
+      name: "repo.read",
+      access: "read",
+      description: "Read a bounded repository resource.",
+      inputSchema: { type: "object", additionalProperties: false },
+      validate: input => ({ ok: true, value: input }),
+      execute: async () => ({ ok: true, sequence: ++toolExecutions })
+    }],
+    model: async () => {
+      modelCalls++;
+      return modelCalls <= 12
+        ? { content: "Continue the inspection.", toolCalls: [{ id: "read" + modelCalls, name: "repo.read", input: {} }] }
+        : { content: "Inspection and validation completed." };
+    },
+    durableStep: {
+      async do(name, callback) {
+        checkpoints.push(name);
+        return callback();
+      }
+    }
+  });
+  assert.equal(state.status, "completed");
+  assert.equal(state.step, 13);
+  assert.equal(modelCalls, 13);
+  assert.equal(toolExecutions, 12);
+  assert.equal(state.messages.filter(message => message.role === "tool").length, 12);
+  assert.ok(checkpoints.includes("development-model-9"));
+  assert.ok(checkpoints.includes("development-tool-9-read9"));
+});
