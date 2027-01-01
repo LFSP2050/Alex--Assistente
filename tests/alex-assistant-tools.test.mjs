@@ -35,12 +35,9 @@ test("Todoist completion accepts only an exact task ID and title payload", () =>
   assert.ok(source.includes('Object.keys(input).sort().join(",") !== "content,taskId"'));
 });
 
-test("durable assistant exposes a strictly read-only public browser with no authenticated or paid fallback", () => {
-  assert.ok(source.includes('name: "browser.read", domain: "research"'));
-  assert.ok(source.includes('access: "read"'));
-  assert.ok(source.includes('readPublicPage(undefined, String(input.url)'));
-  assert.ok(source.includes("Direct fetch only: no paid Browser Run fallback"));
-  assert.ok(source.includes("followText"));
-  assert.ok(source.includes('from "./browser-navigation.ts"'));
-  assert.doesNotMatch(source, /browser\.(?:click|submit|upload|download|login)/);
+test("durable assistant keeps browser runtime out of the main chat bundle while retaining free public search", () => {
+  assert.ok(source.includes('name: "research.search", domain: "research"'));
+  assert.ok(source.includes("searchPublicWeb(String(input.query)"));
+  assert.doesNotMatch(source, /browser\.read|browser\.(?:click|submit|upload|download|login)/);
+  assert.doesNotMatch(source, /from "\.\/browser-navigation\.ts"/);
 });
