@@ -9,27 +9,68 @@ process.env.AUTH_SECRET = "test-only-secret-with-at-least-thirty-two-characters"
 function memoryD1() {
   const records = new Map();
   return {
-    async createOnly(key, value) {
-      if (records.has(key)) return false;
-      records.set(key, { key, value, version: 1 });
-      return true;
-    },
-    async listPrefix(prefix) {
-      return [...records.entries()]
-        .filter(([key]) => key.startsWith(prefix))
-        .map(([key, item]) => ({ key, value: item.value, version: item.version }));
-    },
-    async read(key) {
-      const item = records.get(key);
-      return item ? { value: item.value, version: item.version } : null;
-    },
-    async compareAndSwap(key, version, value) {
-      const item = records.get(key);
-      if (!item || item.version !== version) return false;
-      records.set(key, { key, value, version: version + 1 });
-      return true;
-    },
-    async delete(key) { records.delete(key); }
+    prepare(query) {
+      let values = [];
+      const statement = {
+        bind(...input) { values = input; return statement; },
+        async first() {
+          if (!query.includes("FROM alex_private_records") || !query.includes("record_key = ?1")) {
+            throw new Error("Unsupported D1 first() query in test: " + query);
+          }
+          const item = records.get(values[0]);
+          return item ? {
+            record_key: item.key,
+            record_value: item.value,
+            version: item.version,
+            updated_at: item.updatedAt
+          } : null;
+        },
+        async all() {
+          if (!query.includes("FROM alex_private_records") || !query.includes("substr(record_key, 1, length(?1)) = ?1")) {
+            throw new Error("Unsupported D1 all() query in test: " + query);
+          }
+          const prefix = values[0];
+          const afterKey = values.length === 3 ? values[1] : null;
+          const limit = values.length === 3 ? values[2] : values[1];
+          const descending = query.includes("ORDER BY record_key DESC");
+          const rows = [...records.values()]
+            .filter(item => item.key.startsWith(prefix) && (!afterKey || (descending ? item.key < afterKey : item.key > afterKey)))
+            .sort((a, b) => descending ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key))
+            .slice(0, limit)
+            .map(item => ({
+              record_key: item.key,
+              record_value: item.value,
+              version: item.version,
+              updated_at: item.updatedAt
+            }));
+          return { results: rows };
+        },
+        async run() {
+          if (query.startsWith("INSERT OR IGNORE INTO alex_private_records")) {
+            const [key, value, updatedAt] = values;
+            if (records.has(key)) return { meta: { changes: 0 } };
+            records.set(key, { key, value, version: 1, updatedAt });
+            return { meta: { changes: 1 } };
+          }
+          if (query.startsWith("UPDATE alex_private_records SET")) {
+            const [value, updatedAt, key, version] = values;
+            const item = records.get(key);
+            if (!item || item.version !== version) return { meta: { changes: 0 } };
+            records.set(key, { key, value, version: version + 1, updatedAt });
+            return { meta: { changes: 1 } };
+          }
+          if (query.startsWith("DELETE FROM alex_private_records")) {
+            const [key, version] = values;
+            const item = records.get(key);
+            if (!item || (version !== undefined && item.version !== version)) return { meta: { changes: 0 } };
+            records.delete(key);
+            return { meta: { changes: 1 } };
+          }
+          throw new Error("Unsupported D1 run() query in test: " + query);
+        }
+      };
+      return statement;
+    }
   };
 }
 
