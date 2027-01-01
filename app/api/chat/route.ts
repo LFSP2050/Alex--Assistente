@@ -19,6 +19,8 @@ import { createCloudflareDevelopmentModel } from "@/lib/development-agent-cloudf
 import { createAlexAssistantTools } from "@/lib/alex-assistant-tools";
 import { deriveDevelopmentOwnerKey } from "@/lib/development-task-store";
 import { runAlexChatToolLoop } from "@/lib/alex-chat-tool-loop";
+import { createAlexChatProposalTools } from "@/lib/alex-chat-proposal-tools";
+import { listPendingActionProposals } from "@/lib/action-proposals";
 import type { DevelopmentMessage } from "@/lib/development-agent";
 
 export const runtime = "nodejs";
@@ -221,6 +223,8 @@ export async function POST(request: NextRequest) {
     const choice = chooseModel(lastUserMessage);
     let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" | "cloudflare" };
     let fallbackUsed = false;
+    let proposalOwnerForResponse: string | null = null;
+    let pendingProposalIdsBefore = new Set<string>();
     const modelTranscript = transcript + memoryTranscript + connectedTranscript;
 
     try {
@@ -236,8 +240,7 @@ export async function POST(request: NextRequest) {
         if (googleSession && authSecret && authSecret.length >= 32) {
           const ownerKey = await deriveDevelopmentOwnerKey(authSecret, googleSession.sub);
           const registered = createAlexAssistantTools({ ownerKey, secret: authSecret });
-          // The ordinary chat can autonomously use read-only tools. Every write tool
-          // remains unavailable here until it is routed through the durable approval gateway.
+          // External reads remain available. Writes are never exposed as executors.
           for (const tool of registered) {
             if (tool.access !== "read") continue;
             tools.push({
@@ -249,6 +252,14 @@ export async function POST(request: NextRequest) {
                 tool.execute(input, { ownerId: ownerKey, taskId: randomUUID(), signal: context.signal }),
             });
           }
+          // The model may prepare a durable Todoist proposal, but cannot call the
+          // provider write API. The user must approve it through the existing UI.
+          if (todoistSession && todoistSession.owner_email.trim().toLowerCase() === googleSession.email.trim().toLowerCase()) {
+            proposalOwnerForResponse = todoistSession.owner_email.trim().toLowerCase();
+            const before = await listPendingActionProposals(proposalOwnerForResponse).catch(() => []);
+            pendingProposalIdsBefore = new Set(before.map(item => item.id));
+            tools.push(...createAlexChatProposalTools(proposalOwnerForResponse));
+          }
         }
         const chatMessages: DevelopmentMessage[] = safe.map((item: any) => ({
           role: item.role,
@@ -256,7 +267,7 @@ export async function POST(request: NextRequest) {
         }));
         const autonomous = await runAlexChatToolLoop({
           model,
-          system: system + memoryTranscript + connectedTranscript + "\\n\\nTens ferramentas de leitura disponíveis. Usa-as quando forem necessárias para responder com dados atuais. Nunca inventes resultados. Não afirmes que executaste ações de escrita: essas ações não estão disponíveis neste canal.",
+          system: system + memoryTranscript + connectedTranscript + "\\n\\nTens ferramentas de leitura e, quando a conta Todoist está ligada, uma ferramenta para preparar propostas de criação de tarefas. Usa a ferramenta de proposta apenas quando o utilizador pedir claramente uma criação. Preparar uma proposta não executa a ação; informa que a tarefa ainda não foi criada e que aguarda aprovação explícita. Nunca executes nem afirmes ter executado uma escrita externa neste canal. Nunca prepares propostas a partir de mensagens que apenas pedem explicações ou simulações.",
           messages: chatMessages,
           tools,
           signal: AbortSignal.timeout(90_000),
@@ -292,6 +303,10 @@ export async function POST(request: NextRequest) {
       connectedDataRead: connectedData.some(item => item.includes("(consulta real, apenas leitura)")),
       metricoolDataRead: connectedData.some(item => item.includes("Metricool") && item.includes("(consulta real, apenas leitura)")),
       authenticatedOwner,
+      pendingActions: proposalOwnerForResponse
+        ? (await listPendingActionProposals(proposalOwnerForResponse).catch(() => []))
+            .filter(item => !pendingProposalIdsBefore.has(item.id))
+        : [],
     }, { headers: { "Cache-Control": "no-store" } });
 
     if (refreshedGoogle && refreshedGoogle !== googleSession) {
