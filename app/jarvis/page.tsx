@@ -638,21 +638,38 @@ export default function JarvisPage() {
         const agent = typeof data.agent === "string" ? "ALEX · " + data.agent : "ALEX · Assistente";
         const proposalMessages: Message[] = Array.isArray(data.pendingActions)
           ? data.pendingActions.flatMap((item: any) => {
-              if (item?.action !== "todoist.create" || typeof item.id !== "string" ||
-                  typeof item.token !== "string" || typeof item.summary !== "string" ||
-                  !item.payload || typeof item.payload.content !== "string") return [];
-              return [{
-                role: "assistant" as const,
-                agent: "Todoist · Confirmação",
-                content: item.summary + "\\n\\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
-                pendingTodoist: {
-                  proposalId: item.id,
-                  token: item.token,
-                  action: "todoist.create" as const,
-                  payload: item.payload,
-                  status: "pending" as const
-                }
-              }];
+              if (!item || typeof item.id !== "string" || typeof item.token !== "string" ||
+                  typeof item.summary !== "string" || !item.payload || typeof item.payload !== "object") return [];
+              if (item.action === "todoist.create" && typeof item.payload.content === "string") {
+                return [{
+                  role: "assistant" as const,
+                  agent: "Todoist · Confirmação",
+                  content: item.summary + "\\n\\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
+                  pendingTodoist: {
+                    proposalId: item.id,
+                    token: item.token,
+                    action: "todoist.create" as const,
+                    payload: item.payload,
+                    status: "pending" as const
+                  }
+                }];
+              }
+              if (item.action === "calendar.create" && typeof item.payload.summary === "string" &&
+                  typeof item.payload.start === "string" && typeof item.payload.end === "string") {
+                return [{
+                  role: "assistant" as const,
+                  agent: "Google Calendar · Confirmação",
+                  content: item.summary + "\\n\\nO evento ainda não foi criado. Confirma abaixo para executar.",
+                  pendingCalendar: {
+                    proposalId: item.id,
+                    token: item.token,
+                    action: "calendar.create" as const,
+                    payload: item.payload,
+                    status: "pending" as const
+                  }
+                }];
+              }
+              return [];
             })
           : [];
         setMessages([...next, { role: "assistant", agent, content: reply }, ...proposalMessages]);
