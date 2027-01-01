@@ -18,7 +18,7 @@ const defaultProvider = (): ModelProvider => has("GEMINI_API_KEY") ? "gemini" : 
 export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
-  const actionProposal = /\\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\\b.*\\b(evento|reuniao|consulta|compromisso|tarefa)\\b|\\b(evento|reuniao|consulta|compromisso|tarefa)\\b.*\\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\\b/.test(value);
+  const actionProposal = /\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\b.*\b(evento|reuniao|consulta|compromisso|tarefa)\b|\b(evento|reuniao|consulta|compromisso|tarefa)\b.*\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
     if (hasGroqKey()) return { provider: "groq", task: "coding", reason: "Groq selecionado para programação.", configured: true };
