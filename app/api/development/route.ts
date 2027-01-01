@@ -56,12 +56,15 @@ export async function POST(request: NextRequest) {
     if (body.action === "approve") {
       if (typeof body.callId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(body.callId) ||
           saved.state.status !== "needs_approval" || !saved.state.pendingApproval ||
-          saved.state.pendingApproval.callId !== body.callId || saved.state.approvedCallId) {
+          saved.state.pendingApproval.callId !== body.callId ||
+          (saved.state.approvedCallId && saved.state.approvedCallId !== body.callId)) {
         return NextResponse.json({ error: "Não existe uma aprovação pendente correspondente a este pedido." }, { status: 409 });
       }
-      const approved = { ...saved.state, approvedCallId: body.callId, updatedAt: new Date().toISOString() };
-      if (!await store.compareAndSwap(body.taskId, ownerKey, saved.version, approved)) {
-        return NextResponse.json({ error: "A tarefa foi alterada entretanto. Atualiza o estado antes de aprovar." }, { status: 409 });
+      if (!saved.state.approvedCallId) {
+        const approved = { ...saved.state, approvedCallId: body.callId, updatedAt: new Date().toISOString() };
+        if (!await store.compareAndSwap(body.taskId, ownerKey, saved.version, approved)) {
+          return NextResponse.json({ error: "A tarefa foi alterada entretanto. Atualiza o estado antes de aprovar." }, { status: 409 });
+        }
       }
       const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(body.taskId);
       await instance.restart();
