@@ -636,7 +636,26 @@ export default function JarvisPage() {
           ? data.reply
           : "Não foi possível obter uma resposta do motor de conversa.";
         const agent = typeof data.agent === "string" ? "ALEX · " + data.agent : "ALEX · Assistente";
-        setMessages([...next, { role: "assistant", agent, content: reply }]);
+        const proposalMessages: Message[] = Array.isArray(data.pendingActions)
+          ? data.pendingActions.flatMap((item: any) => {
+              if (item?.action !== "todoist.create" || typeof item.id !== "string" ||
+                  typeof item.token !== "string" || typeof item.summary !== "string" ||
+                  !item.payload || typeof item.payload.content !== "string") return [];
+              return [{
+                role: "assistant" as const,
+                agent: "Todoist · Confirmação",
+                content: item.summary + "\\n\\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
+                pendingTodoist: {
+                  proposalId: item.id,
+                  token: item.token,
+                  action: "todoist.create" as const,
+                  payload: item.payload,
+                  status: "pending" as const
+                }
+              }];
+            })
+          : [];
+        setMessages([...next, { role: "assistant", agent, content: reply }, ...proposalMessages]);
         speak(reply);
       }
       }
