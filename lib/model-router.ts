@@ -18,12 +18,16 @@ const defaultProvider = (): ModelProvider => has("GEMINI_API_KEY") ? "gemini" : 
 export function chooseModel(message: string): ModelChoice {
   const value = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const coding = /\b(codigo|programar|programacao|debug|bug|typescript|javascript|python|api|github|vercel|deploy|arquitetura)\b/.test(value);
+  const actionProposal = /\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\b.*\b(evento|reuniao|consulta|compromisso|tarefa)\b|\b(evento|reuniao|consulta|compromisso|tarefa)\b.*\b(cria|criar|marca|marcar|agenda|agendar|adiciona|adicionar|regista|registar)\b/.test(value);
   const reasoning = /\b(compara|analisa|analise|estrategia|decide|decisao|planeia|planeamento|complexo|auditoria|seguranca|vulnerabilidade|investiga)\b/.test(value);
   if (coding) {
     if (hasGroqKey()) return { provider: "groq", task: "coding", reason: "Groq selecionado para programação.", configured: true };
     if (hasClaudeKey()) return { provider: "claude", task: "coding", reason: "Claude selecionado para programação.", configured: true };
     const provider = defaultProvider();
     return { provider, task: "coding", reason: provider === "cloudflare" ? "Cloudflare Workers AI gratuito selecionado; Gemini não está configurado." : "Claude não configurado; Gemini mantém-se como alternativa.", configured: provider === "cloudflare" || has("GEMINI_API_KEY") };
+  }
+  if (actionProposal && hasCloudflareAi()) {
+    return { provider: "cloudflare", task: "general", reason: "Cloudflare Workers AI selecionado para preparar a proposta protegida no chat.", configured: true };
   }
   if (reasoning) {
     if (hasGroqKey()) return { provider: "groq", task: "reasoning", reason: "Groq selecionado para raciocínio.", configured: true };
