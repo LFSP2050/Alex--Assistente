@@ -119,6 +119,9 @@ test("chat route and JARVIS surface proposals through explicit confirmation UI",
   assert.match(route, /pendingActions:/);
   assert.match(route, /pendingProposalIdsBefore/);
   assert.match(route, /calendarOwner/);
+  assert.match(route, /id: typeof event\.id === "string"/);
+  assert.match(route, /calendarId: typeof calendar\.id === "string"/);
+  assert.match(route, /id: typeof task\.id === "string" \|\| typeof task\.id === "number"/);
   assert.match(page, /data\.pendingActions/);
   assert.match(page, /pendingTodoist:/);
   assert.match(page, /confirmTodoistTask\(index\)/);
