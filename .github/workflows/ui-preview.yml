@@ -3,6 +3,7 @@ name: ALEX free UI preview
 on:
   push:
     branches:
+      - feat/daily-autonomous-development-cycle
       - alex/ui/jarvis-single-conversation
   pull_request:
     branches:
