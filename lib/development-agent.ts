@@ -255,17 +255,20 @@ export async function runDevelopmentAgent(args: {
       }
     }
 
-    for (let step = state.step; step < maxSteps; step++) {
+    // maxSteps is a per-invocation budget, not an absolute task ceiling.
+    // The persisted step counter remains monotonic across durable continuations.
+    for (let budgetStep = 0; budgetStep < maxSteps; budgetStep++) {
       if (signal?.aborted) throw new Error("Development task timed out or was cancelled.");
-      args.onEvent?.({ type: "step.started", taskId: args.taskId, step: step + 1 });
+      const absoluteStep = state.step + 1;
+      args.onEvent?.({ type: "step.started", taskId: args.taskId, step: absoluteStep });
       const invokeModel = () => args.model({ system: args.systemPrompt || systemPrompt(), messages: state.messages, tools: toolSpecs, signal: operationSignal() });
       const response = args.durableStep
-        ? await args.durableStep.do("development-model-" + String(step + 1), invokeModel)
+        ? await args.durableStep.do("development-model-" + String(budgetStep + 1), invokeModel)
         : await invokeModel();
       const content = boundedText(response.content, MAX_MESSAGE_CHARS);
       const calls = Array.isArray(response.toolCalls) ? response.toolCalls : [];
       if (calls.length > MAX_TOOL_CALLS_PER_STEP) throw new Error("Model exceeded the per-step tool-call limit.");
-      state = { ...state, step: step + 1, messages: [...state.messages, { role: "assistant", content, ...(calls.length ? { toolCalls: calls } : {}) }] };
+      state = { ...state, step: absoluteStep, messages: [...state.messages, { role: "assistant", content, ...(calls.length ? { toolCalls: calls } : {}) }] };
       await persist(state);
       if (!calls.length) {
         state = { ...state, status: "completed", result: content };
@@ -297,7 +300,7 @@ export async function runDevelopmentAgent(args: {
         args.onEvent?.({ type: "tool.started", taskId: args.taskId, tool: call.name });
         const invokeTool = () => tool.execute(validation.value, { ownerId: args.ownerId, taskId: args.taskId, signal: operationSignal() });
         const output = args.durableStep
-          ? await args.durableStep.do("development-tool-" + String(step + 1) + "-" + call.id, invokeTool)
+          ? await args.durableStep.do("development-tool-" + String(absoluteStep) + "-" + call.id, invokeTool)
           : await invokeTool();
         state = { ...state, messages: [...state.messages, { role: "tool", toolCallId: call.id, name: call.name, content: safeJson(output) }] };
         await persist(state);
