@@ -1,0 +1,127 @@
+name: Deploy ALEX isolated staging
+
+on:
+  push:
+    branches:
+      - fix/durable-agent-step-continuation
+    paths:
+      - ".github/workflows/deploy-alex-staging.yml"
+      - "app/**"
+      - "lib/**"
+      - "migrations/**"
+      - "cloudflare-worker.ts"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - "open-next.config.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alex-isolated-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      AUTH_SECRET: ${{ secrets.ALEX_CLOUDFLARE_AUTH_SECRET }}
+      CRON_SECRET: ${{ secrets.ALEX_CLOUDFLARE_CRON_SECRET }}
+      GOOGLE_CLIENT_ID: ${{ secrets.ALEX_CLOUDFLARE_GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.ALEX_CLOUDFLARE_GOOGLE_CLIENT_SECRET }}
+      ALEX_OWNER_EMAIL: ${{ secrets.ALEX_CLOUDFLARE_OWNER_EMAIL }}
+      ALEX_ALLOWED_GOOGLE_EMAIL: ${{ secrets.ALEX_CLOUDFLARE_OWNER_EMAIL }}
+      ALEXA_PAIRING_CODE: ${{ secrets.ALEX_CLOUDFLARE_PAIRING_CODE }}
+      VAPID_PUBLIC_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.ALEX_CLOUDFLARE_VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.ALEX_CLOUDFLARE_VAPID_SUBJECT }}
+      HOME_ASSISTANT_URL: ${{ secrets.ALEX_CLOUDFLARE_HOME_ASSISTANT_URL }}
+      HOME_ASSISTANT_TOKEN: ${{ secrets.ALEX_CLOUDFLARE_HOME_ASSISTANT_TOKEN }}
+      ALEX_GITHUB_APP_ID: ${{ secrets.ALEX_GITHUB_APP_ID || vars.ALEX_GITHUB_APP_ID }}
+      ALEX_GITHUB_APP_INSTALLATION_ID: ${{ secrets.ALEX_GITHUB_APP_INSTALLATION_ID || vars.ALEX_GITHUB_APP_INSTALLATION_ID }}
+      ALEX_GITHUB_APP_PRIVATE_KEY: ${{ secrets.ALEX_GITHUB_APP_PRIVATE_KEY }}
+      WORKER_NAME: alex-assistente-staging
+      DB_NAME: alex-assistente-staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validate isolated deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN AUTH_SECRET CRON_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ALEX_OWNER_EMAIL VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub secret or variable: $name"; exit 1; fi
+          done
+          test "${#AUTH_SECRET}" -ge 32
+          test "${#CRON_SECRET}" -ge 32
+          echo "Credentials present; values hidden."
+      - name: Install dependencies and Cloudflare tooling
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund @opennextjs/cloudflare@1.21.2 wrangler@4.177.0
+      - name: Create or find dedicated EU staging D1 database
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          LIST=$(curl --silent --show-error --fail -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API?name=$DB_NAME&per_page=100")
+          DB_ID=$(printf '%s' "$LIST" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.success)process.exit(2);const a=(j.result||[]).filter(x=>x.name==="alex-assistente-staging");if(a.length>1)throw Error("Duplicate staging D1 databases");if(a.length===1){if(a[0].jurisdiction!=="eu")throw Error("Staging database is not EU restricted");process.stdout.write(a[0].uuid||a[0].id)}})')
+          if [ -z "$DB_ID" ]; then
+            CREATED=$(curl --silent --show-error --fail -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$API" --data '{"name":"alex-assistente-staging","jurisdiction":"eu"}')
+            DB_ID=$(printf '%s' "$CREATED" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.success||!j.result?.uuid||j.result.jurisdiction!=="eu")process.exit(2);process.stdout.write(j.result.uuid)})')
+          fi
+          DB_ID="$DB_ID" node -e 'const fs=require("fs");const p="wrangler.jsonc";const c=JSON.parse(fs.readFileSync(p,"utf8"));c.name="alex-assistente-staging";const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");if(!db)throw Error("ALEX_DB binding missing");db.database_name="alex-assistente-staging";db.database_id=process.env.DB_ID;fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n")'
+          echo "Dedicated EU staging D1 ready; identifier hidden."
+      - name: Build and test staging artifact
+        run: |
+          npm run build
+          npx opennextjs-cloudflare build
+          node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs
+      - name: Apply migrations to staging D1 only
+        run: npx wrangler d1 migrations apply alex-assistente-staging --remote --force
+      - name: Discover account workers.dev hostname
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl --silent --show-error --fail -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          SUBDOMAIN=$(printf '%s' "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.success||!j.result?.subdomain)process.exit(2);process.stdout.write(j.result.subdomain)})')
+          echo "ALEX_APP_URL=https://$WORKER_NAME.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
+      - name: Deploy dedicated staging Worker with isolated secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ALEX_APP_URL="$ALEX_APP_URL" node <<'NODE'
+          const fs=require("node:fs");
+          const keys=["AUTH_SECRET","CRON_SECRET","ALEX_OWNER_EMAIL","ALEX_ALLOWED_GOOGLE_EMAIL","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","ALEXA_PAIRING_CODE","HOME_ASSISTANT_URL","HOME_ASSISTANT_TOKEN","ALEX_GITHUB_APP_ID","ALEX_GITHUB_APP_INSTALLATION_ID","ALEX_GITHUB_APP_PRIVATE_KEY"];
+          const out={ALEX_APP_URL:process.env.ALEX_APP_URL};
+          for(const k of keys)if(process.env[k])out[k]=process.env[k];
+          fs.writeFileSync(".staging-secrets.json",JSON.stringify(out),{mode:0o600,flag:"wx"});
+          NODE
+          trap 'rm -f .staging-secrets.json' EXIT
+          npx wrangler deploy --name "$WORKER_NAME" --secrets-file .staging-secrets.json
+      - name: Verify staging Worker and unauthenticated access controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail "$ALEX_APP_URL/" -o /dev/null
+          curl --silent --show-error --fail "$ALEX_APP_URL/api/agents" -o /tmp/agents.json
+          STATUS=$(curl --silent --show-error -o /tmp/private.json -w "%{http_code}" "$ALEX_APP_URL/api/development-agent/workflow")
+          if [ "$STATUS" != "401" ] && [ "$STATUS" != "405" ]; then echo "Unexpected unauthenticated workflow route status: $STATUS"; exit 1; fi
+          echo "Staging homepage and agent catalogue responded; private workflow endpoint rejects unauthenticated access."
+      - name: Staging deployment summary
+        run: |
+          {
+            echo "## ALEX isolated staging deployment"
+            echo "- Worker: $WORKER_NAME"
+            echo "- D1: $DB_NAME (EU jurisdiction)"
+            echo "- Dedicated Workflow binding from staging wrangler config"
+            echo "- Production Worker and production D1 were not targeted"
+            echo "- URL: $ALEX_APP_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
