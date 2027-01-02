@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - cloudflare/metricool-port
+      - feat/daily-autonomous-development-cycle
     paths:
       - "app/**"
       - "lib/**"
