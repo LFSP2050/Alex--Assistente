@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyIntent, createExecutionPlan, parseCalendarEventCommand, parseTodoistCompleteCommand, parseTodoistTaskCommand } from "../lib/orchestrator-core.ts";
+import { READ_ONLY_CAPABILITIES } from "../lib/jarvis-runtime.ts";
 
 test("routes known read-only capabilities through the allow-list", () => {
   const cases = [
@@ -28,6 +29,32 @@ test("routes known read-only capabilities through the allow-list", () => {
     assert.equal(plan.capability, capability);
     assert.equal(plan.authentication, authentication);
     assert.equal(plan.metered, metered);
+    assert.equal(plan.policy, "read_only");
+  }
+});
+
+test("execution plans derive agent, authentication and metering from the central capability manifest", () => {
+  const intents = [
+    "explica inteligência artificial",
+    "pesquisa energia solar",
+    "consulta a minha agenda",
+    "mostra as minhas tarefas",
+    "mostra o estado da Metricool",
+    "mostra o meu negócio",
+    "mostra a minha memória",
+    "mostrar agentes",
+    "estado do sistema",
+    "ajuda",
+    "mostra o estado da casa inteligente",
+    "abre https://example.com",
+  ];
+  for (const message of intents) {
+    const plan = createExecutionPlan(message);
+    const manifest = READ_ONLY_CAPABILITIES[plan.capability];
+    assert.ok(manifest, "every planned capability must exist in the central manifest");
+    assert.equal(plan.agent, manifest.agent);
+    assert.equal(plan.authentication, manifest.authentication);
+    assert.equal(plan.metered, manifest.metered);
     assert.equal(plan.policy, "read_only");
   }
 });
