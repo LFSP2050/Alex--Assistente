@@ -124,7 +124,16 @@ async function startDailyAutonomousDevelopment(env: WorkerEnv) {
       }],
       updatedAt: new Date().toISOString(),
     };
-    await store.create(initial);
+    const created = await store.create(initial);
+    if (!created) {
+      // INSERT OR IGNORE can lose a race or encounter an expired unique row.
+      // Never start a Workflow unless its encrypted D1 source of truth exists.
+      const persisted = await store.load(taskId, ownerKey);
+      if (!persisted) {
+        console.warn("ALEX daily development deferred: task state was not persisted.");
+        return { started: false, retryable: true, reason: "task_state_not_persisted" };
+      }
+    }
   }
 
   try {
