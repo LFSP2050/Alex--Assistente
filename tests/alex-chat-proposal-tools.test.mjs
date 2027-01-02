@@ -79,7 +79,7 @@ test("chat Todoist proposal tool rejects invalid or overbroad input", async () =
 test("chat Calendar tool prepares a Google-owner proposal without creating an event", async () => {
   configureD1PrivateStore(memoryD1());
   const tools = createAlexChatProposalTools("", "google-owner-123");
-  assert.equal(tools.length, 1);
+  assert.equal(tools.length, 3);
   assert.equal(tools[0].name, "calendar.prepare_create");
   const valid = tools[0].validate({
     summary: "Consulta",
@@ -167,4 +167,37 @@ test("Todoist chat proposals use the existing explicit confirmation and executio
   assert.match(page, /confirmTodoistTask\(index\)/);
   assert.match(page, /Confirmar conclusão no Todoist/);
   assert.match(page, /Confirmar alteração no Todoist/);
+});
+
+
+test("chat Calendar update proposal is owner-bound and requires an exact event ID", async () => {
+  configureD1PrivateStore(memoryD1());
+  const tools = createAlexChatProposalTools("", "google-owner-123");
+  const tool = tools.find(item => item.name === "calendar.prepare_update");
+  assert.ok(tool);
+  assert.equal(tool.validate({ eventId: "event-42", summary: "Consulta alterada" }).ok, true);
+  assert.equal(tool.validate({ eventId: "", summary: "Consulta alterada" }).ok, false);
+  assert.equal(tool.validate({ eventId: "event-42" }).ok, false);
+  assert.equal(tool.validate({ eventId: "event-42", start: "amanhã" }).ok, false);
+  const input = { eventId: "event-42", summary: "Consulta alterada" };
+  const result = await tool.execute(input, { signal: AbortSignal.timeout(1000) });
+  assert.equal(result.action, "calendar.update");
+  const pending = await listPendingActionProposals("google-owner-123");
+  assert.equal(pending[0].action, "calendar.update");
+  assert.deepEqual(pending[0].payload, { eventId: "event-42", calendarId: "primary", summary: "Consulta alterada" });
+});
+
+test("chat Calendar delete proposal is owner-bound and requires event ID and title", async () => {
+  configureD1PrivateStore(memoryD1());
+  const tools = createAlexChatProposalTools("", "google-owner-123");
+  const tool = tools.find(item => item.name === "calendar.prepare_delete");
+  assert.ok(tool);
+  assert.equal(tool.validate({ eventId: "event-42", summary: "Consulta" }).ok, true);
+  assert.equal(tool.validate({ eventId: "event-42" }).ok, false);
+  assert.equal(tool.validate({ eventId: "event-42", summary: "Consulta", extra: true }).ok, false);
+  const result = await tool.execute({ eventId: "event-42", summary: "Consulta" }, { signal: AbortSignal.timeout(1000) });
+  assert.equal(result.action, "calendar.delete");
+  const pending = await listPendingActionProposals("google-owner-123");
+  assert.equal(pending[0].action, "calendar.delete");
+  assert.deepEqual(pending[0].payload, { eventId: "event-42", calendarId: "primary" });
 });
