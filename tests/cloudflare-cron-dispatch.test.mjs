@@ -36,3 +36,23 @@ test("scheduled jobs recheck emergency state before external side effects", asyn
   assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*const updated = await todoistRequest/);
   assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*await saveNoSlotAlerts/);
 });
+
+test("daily autonomous development is owner-scoped, bounded to one UTC-day task and idempotent", () => {
+  assert.match(worker, /startDailyAutonomousDevelopment\(env\)/);
+  assert.match(worker, /now\.getUTCHours\(\) === 3 && now\.getUTCMinutes\(\) < 30/);
+  assert.match(worker, /ALEX:daily-development:v1:/);
+  assert.match(worker, /deriveDevelopmentOwnerKey\(env\.AUTH_SECRET, owner\.sub\)/);
+  assert.match(worker, /createD1DevelopmentTaskStore\(env\.ALEX_DB, env\.AUTH_SECRET\)/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.create\(/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.get\(taskId\)/);
+  assert.match(worker, /no persistent owner session/);
+  assert.match(worker, /Nunca faças merge, deploy, publicação externa, alteração de permissões ou gastos/);
+});
+
+test("daily autonomous development is inside the existing scheduled job and keeps the existing cron triggers", () => {
+  assert.match(worker, /"\*\/30 \* \* \* \*"/);
+  assert.match(worker, /"\*\/15 \* \* \* \*"/);
+  const scheduled = worker.slice(worker.indexOf("async scheduled"));
+  assert.match(scheduled, /await runScheduledReschedule\(\);[\s\S]*?startDailyAutonomousDevelopment\(env\)/);
+  assert.match(scheduled, /await runScheduledAutoevolution\(\)/);
+});
