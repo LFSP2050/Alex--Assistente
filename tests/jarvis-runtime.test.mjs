@@ -26,6 +26,9 @@ test("the shared autonomous tool registry is the central capability validation g
   assert.equal(ALEX_CAPABILITY_REGISTRY.decide("calendar.create", {}).status, "unknown_tool");
   assert.equal(validateRegisteredCapabilityInput("todoist.read", { limit: 30 }).ok, true);
   assert.equal(validateRegisteredCapabilityInput("todoist.read", { limit: 30, unexpected: true }).ok, false);
+  assert.equal(ALEX_CAPABILITY_REGISTRY.decide("todoist.read", { limit: 30, dueDate: "2026-12-24" }).status, "ready");
+  assert.equal(validateRegisteredCapabilityInput("todoist.read", { limit: 30, dueDate: "2026-12-24" }).ok, true);
+  assert.equal(ALEX_CAPABILITY_REGISTRY.decide("todoist.read", { limit: 30, dueDate: "not-a-date" }).status, "invalid");
 });
 
 test("input schemas reject unknown IDs, arbitrary URLs and unexpected fields", () => {
@@ -92,7 +95,7 @@ test("every registered read-only capability can dispatch only through its matchi
     ["model.chat", { message: "hello" }],
     ["research.search", { query: "solar energy" }],
     ["calendar.read", { windowDays: 7 }],
-    ["todoist.read", { limit: 30 }],
+    ["todoist.read", { limit: 30, dueDate: "2026-12-24" }],
     ["metricool.read", { windowDays: 30 }],
     ["business.read", {}],
     ["learning.read", {}],

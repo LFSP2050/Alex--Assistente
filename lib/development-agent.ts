@@ -46,7 +46,7 @@ export type DevelopmentEvent =
   | { type: "task.completed"; taskId: string }
   | { type: "task.failed"; taskId: string; reason: string };
 
-const MAX_STEPS = 8;
+const MAX_STEPS = 24;
 const MAX_TOOL_CALLS_PER_STEP = 4;
 const MAX_TOOL_OUTPUT_CHARS = 16_000;
 const MAX_MESSAGE_CHARS = 8_000;
