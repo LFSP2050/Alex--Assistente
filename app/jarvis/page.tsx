@@ -640,30 +640,33 @@ export default function JarvisPage() {
           ? data.pendingActions.flatMap((item: any) => {
               if (typeof item?.id !== "string" || typeof item.token !== "string" ||
                   typeof item.summary !== "string" || !item.payload || typeof item.payload !== "object") return [];
-              if (item.action === "todoist.create" && typeof item.payload.content === "string") {
+              if ((item.action === "todoist.create" || item.action === "todoist.complete" || item.action === "todoist.update") &&
+                  typeof item.payload.content === "string") {
                 return [{
                   role: "assistant" as const,
                   agent: "Todoist · Confirmação",
-                  content: item.summary + "\\n\\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
+                  content: item.summary + "\\n\\nA ação ainda não foi executada. Confirma abaixo para continuar.",
                   pendingTodoist: {
                     proposalId: item.id,
                     token: item.token,
-                    action: "todoist.create" as const,
+                    action: item.action as "todoist.create" | "todoist.complete" | "todoist.update",
                     payload: item.payload,
                     status: "pending" as const
                   }
                 }];
               }
-              if (item.action === "calendar.create" && typeof item.payload.summary === "string" &&
-                  typeof item.payload.start === "string" && typeof item.payload.end === "string") {
+              if ((item.action === "calendar.create" && typeof item.payload.summary === "string" &&
+                    typeof item.payload.start === "string" && typeof item.payload.end === "string") ||
+                  ((item.action === "calendar.update" || item.action === "calendar.delete") &&
+                    typeof item.payload.eventId === "string" && typeof item.payload.calendarId === "string")) {
                 return [{
                   role: "assistant" as const,
                   agent: "Google Calendar · Confirmação",
-                  content: item.summary + "\\n\\nO evento ainda não foi criado. Confirma abaixo para executar.",
+                  content: item.summary + "\\n\\nA ação ainda não foi executada. Confirma abaixo para continuar.",
                   pendingCalendar: {
                     proposalId: item.id,
                     token: item.token,
-                    action: "calendar.create" as const,
+                    action: item.action as "calendar.create" | "calendar.update" | "calendar.delete",
                     payload: item.payload,
                     status: "pending" as const
                   }
