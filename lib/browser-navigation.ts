@@ -119,8 +119,6 @@ async function readWithFetch(initialUrl: URL) {
   const title = decodeHtml(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").trim().slice(0, 300);
   const text = plainText(html);
   const links = extractLinks(html, url);
-  // A small text payload with an application shell usually needs JavaScript rendering.
-  const needsBrowser = text.length < 500 && /<script\b/i.test(html);
   return {
     result: {
       title,
