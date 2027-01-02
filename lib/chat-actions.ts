@@ -75,7 +75,7 @@ function lisbonWallTimeToIso(year: number, month: number, day: number, hour: num
   const offsetName = new Intl.DateTimeFormat("en", {
     timeZone: "Europe/Lisbon", timeZoneName: "longOffset", hour: "2-digit",
   }).formatToParts(utcGuess).find(part => part.type === "timeZoneName")?.value || "";
-  const offset = offsetName === "GMT" ? ["GMT", "+", "00", "00"] : offsetName.match(/^GMT([+-])(\\d{2}):(\\d{2})$/);
+  const offset = offsetName === "GMT" ? ["GMT", "+", "00", "00"] : offsetName.match(/^GMT([+-])(\d{2}):(\d{2})$/);
   if (!offset) return null;
   const sign = offset[1] === "-" ? "-" : "+";
   const date = String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
