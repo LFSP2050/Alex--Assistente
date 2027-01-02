@@ -121,6 +121,8 @@ export async function POST(request: NextRequest) {
             );
             for (const event of calendarEvents) {
               events.push({
+                id: typeof event.id === "string" ? event.id : undefined,
+                calendarId: typeof calendar.id === "string" ? calendar.id : undefined,
                 title: typeof event.summary === "string" ? event.summary : "(Sem título)",
                 start: event.start?.dateTime || event.start?.date || null,
                 end: event.end?.dateTime || event.end?.date || null,
@@ -149,6 +151,7 @@ export async function POST(request: NextRequest) {
           refreshedTodoist = result.session;
           const source = Array.isArray(result.data) ? result.data : Array.isArray(result.data?.results) ? result.data.results : [];
           const tasks = source.slice(0, 50).map((task: any) => ({
+            id: typeof task.id === "string" || typeof task.id === "number" ? String(task.id) : undefined,
             content: typeof task.content === "string" ? task.content : "(Sem título)",
             due: task.due?.date || task.due?.datetime || null,
             priority: task.priority ?? null,
