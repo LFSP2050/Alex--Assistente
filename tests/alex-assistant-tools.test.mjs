@@ -38,8 +38,10 @@ test("Todoist completion accepts only an exact task ID and title payload", () =>
 test("durable assistant keeps browser runtime out of the main chat bundle while retaining free public search", () => {
   assert.ok(source.includes('name: "research.search", domain: "research"'));
   assert.ok(source.includes("searchPublicWeb(String(input.query)"));
-  assert.doesNotMatch(source, /browser\.read|browser\.(?:click|submit|upload|download|login)/);
-  assert.doesNotMatch(source, /from "\.\/browser-navigation\.ts"/);
+  assert.ok(source.includes('name: "browser.read", domain: "research"'));
+  assert.doesNotMatch(source, /browser\.(?:click|submit|upload|download|login)/);
+  assert.ok(source.includes('import { readPublicPage } from "./browser-navigation.ts"'));
+  assert.ok(source.includes("readPublicPage(undefined, String(input.url)"));
 });
 test("durable protected updates preserve Todoist priority values and expose every operation in the assistant prompt", () => {
   assert.ok(source.includes('"todoist.update": async (input, context) => {') && source.includes("priority: Number(input.priority)"));
