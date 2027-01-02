@@ -114,9 +114,13 @@ jobs:
           set -euo pipefail
           curl --silent --show-error --fail "$ALEX_APP_URL/" -o /dev/null
           curl --silent --show-error --fail "$ALEX_APP_URL/api/agents" -o /tmp/agents.json
-          STATUS=$(curl --silent --show-error -o /tmp/private.json -w "%{http_code}" "$ALEX_APP_URL/api/development-agent/workflow")
-          if [ "$STATUS" != "401" ] && [ "$STATUS" != "405" ]; then echo "Unexpected unauthenticated workflow route status: $STATUS"; exit 1; fi
-          echo "Staging homepage and agent catalogue responded; private workflow endpoint rejects unauthenticated access."
+          STATUS=$(curl --silent --show-error -o /tmp/private.json -w "%{http_code}" \
+            -X POST "$ALEX_APP_URL/api/development-agent/workflow" \
+            -H "Origin: $ALEX_APP_URL" \
+            -H "Content-Type: application/json" \
+            --data '{"prompt":"unauthenticated staging security probe"}')
+          if [ "$STATUS" != "401" ]; then cat /tmp/private.json; echo "Unauthenticated POST to the private workflow endpoint must return HTTP 401 (got $STATUS)."; exit 1; fi
+          node -e "const fs=require('node:fs');const body=JSON.parse(fs.readFileSync('/tmp/private.json','utf8'));if(typeof body.error!=='string'||!body.error.includes('sessão Google'))throw new Error('Workflow endpoint did not return the expected owner-session rejection.');console.log('Staging homepage and agent catalogue responded; POST workflow start rejected without owner session (HTTP 401).');"
       - name: Staging deployment summary
         run: |
           {
