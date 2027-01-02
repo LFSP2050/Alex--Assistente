@@ -127,6 +127,65 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       }
     },
     {
+      name: "todoist.update", domain: "tasks",
+      description: "Prepara a alteração do título e prioridade de uma tarefa Todoist identificada pelo ID. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        taskId: { type: "string", minLength: 1, maxLength: 128 },
+        content: { type: "string", minLength: 1, maxLength: 500 },
+        priority: { type: "integer", minimum: 1, maximum: 4 }
+      }, required: ["taskId", "content", "priority"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).sort().join(",") !== "content,priority,taskId" ||
+            typeof input.taskId !== "string" || !input.taskId.trim() || input.taskId.length > 128 ||
+            typeof input.content !== "string" || !input.content.trim() || input.content.length > 500 ||
+            !Number.isInteger(input.priority) || Number(input.priority) < 1 || Number(input.priority) > 4) {
+          return { ok: false, reason: "Indica ID, título e prioridade válidos para a tarefa Todoist." };
+        }
+        return { ok: true, value: { taskId: input.taskId.trim(), content: input.content.trim(), priority: Number(input.priority) } };
+      }
+    },
+    {
+      name: "calendar.update", domain: "calendar",
+      description: "Prepara a alteração do título e/ou horário de um evento Google Calendar identificado pelo ID. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        eventId: { type: "string", minLength: 1, maxLength: 256 },
+        summary: { type: "string", minLength: 1, maxLength: 200 },
+        start: { type: "string", minLength: 10, maxLength: 40 },
+        end: { type: "string", minLength: 10, maxLength: 40 }
+      }, required: ["eventId"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["eventId", "summary", "start", "end"].includes(key)) ||
+            typeof input.eventId !== "string" || !input.eventId.trim() || input.eventId.length > 256 ||
+            (input.summary !== undefined && (typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 200)) ||
+            (input.start !== undefined && (typeof input.start !== "string" || !Number.isFinite(Date.parse(input.start)))) ||
+            (input.end !== undefined && (typeof input.end !== "string" || !Number.isFinite(Date.parse(input.end)))) ||
+            (input.start !== undefined && input.end !== undefined && Date.parse(String(input.end)) <= Date.parse(String(input.start))) ||
+            (input.summary === undefined && input.start === undefined && input.end === undefined)) {
+          return { ok: false, reason: "Indica o ID do evento e pelo menos uma alteração válida." };
+        }
+        return { ok: true, value: { eventId: input.eventId.trim(), ...(typeof input.summary === "string" ? { summary: input.summary.trim() } : {}), ...(typeof input.start === "string" ? { start: input.start } : {}), ...(typeof input.end === "string" ? { end: input.end } : {}) } };
+      }
+    },
+    {
+      name: "calendar.delete", domain: "calendar",
+      description: "Prepara a eliminação de um evento Google Calendar identificado pelo ID e título. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        eventId: { type: "string", minLength: 1, maxLength: 256 },
+        summary: { type: "string", minLength: 1, maxLength: 200 }
+      }, required: ["eventId", "summary"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).sort().join(",") !== "eventId,summary" ||
+            typeof input.eventId !== "string" || !input.eventId.trim() || input.eventId.length > 256 ||
+            typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 200) {
+          return { ok: false, reason: "Indica o ID e o título exatos do evento a eliminar." };
+        }
+        return { ok: true, value: { eventId: input.eventId.trim(), summary: input.summary.trim() } };
+      }
+    },
+    {
       name: "metricool.read", domain: "social",
       description: "Consulta as marcas e redes ligadas ao Metricool. Não publica nem altera conteúdos.",
       access: "read",
@@ -239,6 +298,34 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
         method: "POST", signal: context.signal
       });
       return { completed: true, taskId, content: String(input.content), providerStatus: task.data ?? "closed" };
+    },
+    "todoist.update": async (input, context) => {
+      const google = await googleOwner(context);
+      const session = await getPersistentTodoistSession();
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
+      const priorities: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1 };
+      const { data } = await todoistRequest(session, "/tasks/" + encodeURIComponent(String(input.taskId)), {
+        method: "POST", body: JSON.stringify({ content: String(input.content), priority: priorities[Number(input.priority)] }), signal: context.signal
+      });
+      return { updated: true, id: String(input.taskId), content: String(data?.content || input.content), priority: Number(input.priority) };
+    },
+    "calendar.update": async (input, context) => {
+      const session = await googleOwner(context);
+      const patch: Record<string, unknown> = {};
+      if (typeof input.summary === "string") patch.summary = input.summary;
+      if (typeof input.start === "string") patch.start = { dateTime: input.start };
+      if (typeof input.end === "string") patch.end = { dateTime: input.end };
+      const { data } = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(String(input.eventId)), {
+        method: "PATCH", body: JSON.stringify(patch), signal: context.signal
+      });
+      return { updated: true, id: String(input.eventId), summary: String(data?.summary || input.summary || "") };
+    },
+    "calendar.delete": async (input, context) => {
+      const session = await googleOwner(context);
+      await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(String(input.eventId)), {
+        method: "DELETE", signal: context.signal
+      });
+      return { deleted: true, id: String(input.eventId), summary: String(input.summary) };
     },
     "metricool.read": async (_input, context) => {
       const google = await googleOwner(context);
