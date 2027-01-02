@@ -57,3 +57,14 @@ test("durable calendar reads expose exact event IDs and Todoist updates can chan
   assert.match(source, /typeof input\.content === "string" \? \{ content: input\.content \} : \{\}/);
   assert.match(source, /Number\.isInteger\(input\.priority\) \? \{ priority: Number\(input\.priority\) \} : \{\}/);
 });
+
+test("durable assistant can inspect the exact Metricool MCP tool catalog without executing writes", () => {
+  assert.ok(source.includes('name: "metricool.capabilities.read"'));
+  assert.ok(source.includes('access: "read"'));
+  assert.ok(source.includes('listMetricoolTools(google.sub)'));
+  const metricool = readFileSync(new URL("../lib/metricool-mcp.ts", import.meta.url), "utf8");
+  assert.ok(metricool.includes('method: "tools/list"'));
+  assert.ok(metricool.includes("export async function listMetricoolTools"));
+  assert.ok(metricool.includes("tools.slice(0, 40)"));
+  assert.doesNotMatch(source, /name: "metricool\.(?:publish|schedule|delete|update)"/);
+});
