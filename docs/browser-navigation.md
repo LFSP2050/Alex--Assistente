@@ -4,7 +4,7 @@
 A conversa autónoma usa leitura HTTP direta de páginas públicas em `lib/browser-navigation.ts`. O leitor não carrega `@cloudflare/playwright` nem depende do binding Browser Run, mantendo o bundle Next.js/OpenNext independente do Chromium.
 
 ## Phase 1 scope
-- Requires the existing authenticated ALEX Google owner session.
+- Reads public pages without requiring an authenticated third-party session; private ALEX data remains separately owner-bound.
 - Accepts one HTTP(S) URL per request.
 - Reads public HTML text and extracts up to 40 public links. Pages that require JavaScript rendering are not currently supported.
 - Allows only HTTP(S) hostnames (literal IP addresses are rejected), blocks localhost/local hostnames and common private ranges, and validates every redirect before following it; private, local and literal-IP destinations are rejected.
