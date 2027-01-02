@@ -51,7 +51,7 @@ function memoryD1() {
 test("chat Todoist tool prepares an owner-bound proposal and never writes to Todoist", async () => {
   configureD1PrivateStore(memoryD1());
   const tools = createAlexChatProposalTools("owner@example.test");
-  assert.equal(tools.length, 1);
+  assert.equal(tools.length, 3);
   assert.equal(tools[0].name, "todoist.prepare_create");
 
   const valid = tools[0].validate({ content: "Comprar leite", dueString: "amanhã", priority: "p2" });
