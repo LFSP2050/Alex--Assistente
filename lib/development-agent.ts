@@ -263,7 +263,7 @@ export async function runDevelopmentAgent(args: {
       args.onEvent?.({ type: "step.started", taskId: args.taskId, step: absoluteStep });
       const invokeModel = () => args.model({ system: args.systemPrompt || systemPrompt(), messages: state.messages, tools: toolSpecs, signal: operationSignal() });
       const response = args.durableStep
-        ? await args.durableStep.do("development-model-" + String(budgetStep + 1), invokeModel)
+        ? await args.durableStep.do("development-model-" + String(absoluteStep), invokeModel)
         : await invokeModel();
       const content = boundedText(response.content, MAX_MESSAGE_CHARS);
       const calls = Array.isArray(response.toolCalls) ? response.toolCalls : [];
