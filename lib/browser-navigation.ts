@@ -164,7 +164,7 @@ async function followPublicLink(
   }
   const target = isPublicHttpUrl(matches[0].url);
   if (!target) throw new Error("A ligação foi bloqueada porque o destino não é público.");
-  const next = await readPublicPage(browserBinding, target.toString());
+  const next = await readPublicPage(undefined, target.toString());
   return {
     ...next,
     steps: [
