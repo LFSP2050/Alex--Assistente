@@ -37,7 +37,7 @@ test("scheduled jobs recheck emergency state before external side effects", asyn
   assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*await saveNoSlotAlerts/);
 });
 
-test("daily autonomous development is owner-scoped, bounded to one UTC-day task and idempotent", () => {
+test("daily autonomous development is owner-scoped, bounded to one UTC-day task, retry window and idempotent", () => {
   assert.match(worker, /startDailyAutonomousDevelopment\(env\)/);
   assert.match(worker, /now\.getUTCHours\(\) === 3 && now\.getUTCMinutes\(\) < 30/);
   assert.match(worker, /ALEX:daily-development:v1:/);
