@@ -75,13 +75,46 @@ test("chat Todoist proposal tool rejects invalid or overbroad input", async () =
   assert.deepEqual(createAlexChatProposalTools(""), []);
 });
 
-test("chat route and JARVIS surface proposals through explicit confirmation UI", async () => {
+
+test("chat Calendar tool prepares a Google-owner proposal without creating an event", async () => {
+  configureD1PrivateStore(memoryD1());
+  const tools = createAlexChatProposalTools("", "google-owner-123");
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "calendar.prepare_create");
+  const valid = tools[0].validate({
+    summary: "Consulta",
+    start: "2027-01-03T10:00:00+00:00",
+    end: "2027-01-03T10:30:00+00:00"
+  });
+  assert.equal(valid.ok, true);
+  const result = await tools[0].execute(valid.value, { signal: AbortSignal.timeout(1000) });
+  assert.equal(result.approvalRequired, true);
+  assert.equal(result.action, "calendar.create");
+  const pending = await listPendingActionProposals("google-owner-123");
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].action, "calendar.create");
+  assert.deepEqual(pending[0].payload, {
+    summary: "Consulta",
+    start: "2027-01-03T10:00:00+00:00",
+    end: "2027-01-03T10:30:00+00:00"
+  });
+  assert.equal(typeof pending[0].token, "string");
+});
+
+test("chat Calendar proposal rejects missing, malformed and reversed dates", async () => {
+  const [tool] = createAlexChatProposalTools("", "google-owner-123");
+  assert.equal(tool.validate({ summary: "Consulta", start: "amanhã", end: "depois" }).ok, false);
+  assert.equal(tool.validate({ summary: "Consulta", start: "2027-01-03T11:00:00+00:00", end: "2027-01-03T10:00:00+00:00" }).ok, false);
+  assert.equal(tool.validate({ summary: "Consulta", start: "2027-01-03T10:00:00+00:00", end: "2027-01-03T11:00:00+00:00", unexpected: true }).ok, false);
+  assert.deepEqual(createAlexChatProposalTools("", ""), []);
+});
+\ntest("chat route and JARVIS surface proposals through explicit confirmation UI", async () => {
   const { readFile } = await import("node:fs/promises");
   const route = await readFile(new URL("../app/api/chat/route.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
   assert.match(route, /createAlexChatProposalTools/);
   assert.match(route, /pendingActions:/);
-  assert.match(route, /pendingProposalIdsBefore/);
+  assert.match(route, /pendingProposalIdsBefore/);\n  assert.match(route, /calendarOwner/);
   assert.match(page, /data\.pendingActions/);
   assert.match(page, /pendingTodoist:/);
   assert.match(page, /confirmTodoistTask\(index\)/);
