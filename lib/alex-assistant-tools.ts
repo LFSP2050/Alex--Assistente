@@ -2,6 +2,7 @@ import type { AutonomousToolDefinition } from "./autonomous-tool-registry.ts";
 import type { DevelopmentTool } from "./development-agent.ts";
 import { createAutonomousExecutionTools } from "./autonomous-agent-adapter.ts";
 import { searchPublicWeb } from "./free-web-search.ts";
+import { readPublicPage } from "./browser-navigation.ts";
 import { ALEX_AGENTS } from "./agents.ts";
 import { deriveDevelopmentOwnerKey } from "./development-task-store.ts";
 import { getPersistentGoogleSession, googleCalendarRequest } from "./google-auth.ts";
@@ -36,6 +37,23 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       validate(input) {
         if (!record(input) || Object.keys(input).length !== 1 || typeof input.query !== "string" || input.query.trim().length < 3 || input.query.length > 500) return { ok: false, reason: "Indica uma pesquisa entre 3 e 500 caracteres." };
         return { ok: true, value: { query: input.query.trim() } };
+      }
+    },
+    {
+      name: "browser.read", domain: "research",
+      description: "Lê uma página HTTP/HTTPS pública e extrai o texto e ligações. Opcionalmente segue uma única ligação pelo texto exato. Só leitura; sem sessão autenticada, cliques em botões, formulários, uploads ou downloads.",
+      access: "read",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        url: { type: "string", minLength: 8, maxLength: 2048 },
+        followText: { type: "string", minLength: 1, maxLength: 120 }
+      }, required: ["url"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["url", "followText"].includes(key)) ||
+            typeof input.url !== "string" || input.url.length < 8 || input.url.length > 2048 ||
+            (input.followText !== undefined && (typeof input.followText !== "string" || !input.followText.trim() || input.followText.length > 120))) {
+          return { ok: false, reason: "Indica um URL público HTTP/HTTPS e, opcionalmente, o texto exato de uma ligação." };
+        }
+        return { ok: true, value: { url: input.url.trim(), ...(typeof input.followText === "string" ? { followText: input.followText.trim() } : {}) } };
       }
     },
     {
@@ -242,6 +260,10 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
     "research.search": async (input, context) => {
       const result = await searchPublicWeb(String(input.query), context.signal);
       return { provider: result.provider, metered: false, results: result.results.slice(0, 8) };
+    },
+    "browser.read": async (input) => {
+      const result = await readPublicPage(undefined, String(input.url), typeof input.followText === "string" ? input.followText : undefined);
+      return { ...result, mode: "read_only", authenticated: false };
     },
     "calendar.read": async (input, context) => {
       const session = await googleOwner(context);
