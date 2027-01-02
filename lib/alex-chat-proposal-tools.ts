@@ -152,5 +152,6 @@ export function createAlexChatProposalTools(todoistOwner: string, calendarOwner?
         return { approvalRequired: true, action: "todoist.update", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. A tarefa ainda não foi alterada; aguarda a confirmação explícita do utilizador." };
       }
     });
-\n  return tools;
+
+  return tools;
 }
