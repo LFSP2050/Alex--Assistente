@@ -168,7 +168,8 @@ export async function dispatchReadOnlyCapability<T>(
   context: CapabilityExecutionContext,
   options: { timeoutMs?: number } = {},
 ): Promise<T> {
-  const validated = validateCapabilityInput(capabilityId, input);
+  // All execution must pass through the shared autonomous tool registry.
+  const validated = validateRegisteredCapabilityInput(capabilityId, input);
   if (!validated.ok) throw new Error(validated.error);
 
   const handler = handlers[validated.manifest.id];
