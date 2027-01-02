@@ -136,25 +136,54 @@ async function startDailyAutonomousDevelopment(env: WorkerEnv) {
     }
   }
 
+  let workflowId = taskId;
+  if (existing?.state.status === "failed") {
+    // A failed Workflow cannot be restarted safely: restart() clears its
+    // checkpoints. Use one new instance only after the old instance is
+    // confirmed errored. The agent replays the persisted pending tool call;
+    // repository writes use the same task-derived branch/PR identity.
+    try {
+      const previous = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+      const previousStatus = await previous.status();
+      if (previousStatus.status === "errored") {
+        workflowId = taskId + "-recovery-1";
+        try {
+          const recovery = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
+          const recoveryStatus = await recovery.status();
+          console.info("ALEX daily recovery Workflow already exists", taskId, recoveryStatus.status);
+          return { started: false, reconciled: true, taskId, recoveryStatus: recoveryStatus.status };
+        } catch {
+          // No recovery instance exists; the bounded attempt below is eligible.
+        }
+      } else {
+        console.info("ALEX daily development not retried: prior Workflow is not errored", taskId, previousStatus.status);
+        return { started: false, reconciled: true, taskId, status: previousStatus.status };
+      }
+    } catch {
+      console.warn("ALEX daily development not retried: prior Workflow status is unavailable", taskId);
+      return { started: false, retryable: true, taskId, reason: "prior_workflow_status_unavailable" };
+    }
+  }
+
   try {
     await env.ALEX_DEVELOPMENT_WORKFLOW.create({
-      id: taskId,
+      id: workflowId,
       params: { taskId, ownerKey, mode: "development" },
     });
-    console.info("ALEX daily development Workflow accepted", taskId);
-    return { started: true, taskId };
+    console.info("ALEX daily development Workflow accepted", taskId, workflowId === taskId ? "initial" : "recovery-1");
+    return { started: true, taskId, workflowId };
   } catch (createError) {
     // A create() error can be ambiguous if Cloudflare accepted the instance.
-    // Reconcile by deterministic ID; never launch a second task on uncertainty.
+    // Reconcile by the exact instance ID; never launch a second task on uncertainty.
     try {
-      const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(taskId);
+      const instance = await env.ALEX_DEVELOPMENT_WORKFLOW.get(workflowId);
       const status = await instance.status();
-      console.info("ALEX daily development Workflow reconciled", taskId, status.status);
-      return { started: false, reconciled: true, taskId, status: status.status };
+      console.info("ALEX daily development Workflow reconciled", taskId, workflowId, status.status);
+      return { started: false, reconciled: true, taskId, workflowId, status: status.status };
     } catch {
       console.error("ALEX daily development Workflow start deferred for retry", taskId,
         createError instanceof Error ? createError.name : "unknown");
-      return { started: false, retryable: true, taskId };
+      return { started: false, retryable: true, taskId, workflowId };
     }
   }
 }
