@@ -49,6 +49,13 @@ test("daily autonomous development is owner-scoped, bounded to one UTC-day task,
   assert.match(worker, /Nunca faças merge, deploy, publicação externa, alteração de permissões ou gastos/);
 });
 
+test("daily autonomous development never starts a Workflow without persisted D1 task state", () => {
+  assert.match(worker, /const created = await store\.create\(initial\)/);
+  assert.match(worker, /if \(!created\) \{[\s\S]*?const persisted = await store\.load\(taskId, ownerKey\)/);
+  assert.match(worker, /if \(!persisted\) \{[\s\S]*?return \{ started: false, retryable: true, reason: "task_state_not_persisted" \}/);
+  assert.match(worker, /const persisted = await store\.load\(taskId, ownerKey\)[\s\S]*?ALEX_DEVELOPMENT_WORKFLOW\.create\(/);
+});
+
 test("daily autonomous development is inside the existing scheduled job and keeps the existing cron triggers", () => {
   assert.match(worker, /"\*\/30 \* \* \* \*"/);
   assert.match(worker, /"\*\/15 \* \* \* \*"/);
