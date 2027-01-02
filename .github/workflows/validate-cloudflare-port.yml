@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - feat/daily-autonomous-development-cycle
       - cloudflare/metricool-port
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
