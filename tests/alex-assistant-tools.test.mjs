@@ -42,7 +42,7 @@ test("durable assistant keeps browser runtime out of the main chat bundle while 
   assert.doesNotMatch(source, /from "\.\/browser-navigation\.ts"/);
 });
 test("durable protected updates preserve Todoist priority values and expose every operation in the assistant prompt", () => {
-  assert.match(source, /"todoist\\.update": async \\(input, context\\) => \\{[\\s\\S]*?priority: Number\\(input\\.priority\\)/);
+  assert.ok(source.includes('"todoist.update": async (input, context) => {') && source.includes("priority: Number(input.priority)"));
   assert.doesNotMatch(source, /const priorities: Record<number, number>/);
   const workflow = readFileSync(new URL("../lib/development-agent-workflow.ts", import.meta.url), "utf8");
   for (const name of ["calendar.create", "calendar.update", "calendar.delete", "todoist.create", "todoist.complete", "todoist.update"]) {
