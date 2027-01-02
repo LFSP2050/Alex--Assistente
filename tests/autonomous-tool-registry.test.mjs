@@ -52,10 +52,10 @@ test("registry rejects duplicate names and malformed registrations", () => {
   assert.throws(() => createAutonomousToolRegistry([{ ...definitions()[0], access: "automatic_write" }]));
 });
 
-test("model manifest contains read and confirmable tools but not blocked tools", () => {
+test("model manifest contains read, isolated and confirmable tools but not blocked tools", () => {
   const registry = createAutonomousToolRegistry(definitions());
   assert.deepEqual(registry.modelTools().map(tool => tool.name), ["research.search", "repo.create_draft_pull_request", "calendar.create"]);
-  assert.deepEqual(registry.names(), ["calendar.create", "research.search", "system.shutdown"]);
+  assert.deepEqual(registry.names(), ["calendar.create", "repo.create_draft_pull_request", "research.search", "system.shutdown"]);
 });
 
 test("read tools become executable only after strict server validation", () => {
