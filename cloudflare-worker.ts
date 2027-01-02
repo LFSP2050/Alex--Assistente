@@ -15,6 +15,7 @@ import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts
 import { enforceDistributedRateLimit } from "./lib/api-security.ts";
 import { readEmergencyState } from "./lib/emergency-state.ts";
 import { getGoogleSessionOrPersistent, getPersistentGoogleSession } from "./lib/google-auth.ts";
+import { isWorkflowInstanceNotFound } from "./lib/workflow-instance-errors.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
@@ -152,8 +153,13 @@ async function startDailyAutonomousDevelopment(env: WorkerEnv) {
           const recoveryStatus = await recovery.status();
           console.info("ALEX daily recovery Workflow already exists", taskId, recoveryStatus.status);
           return { started: false, reconciled: true, taskId, recoveryStatus: recoveryStatus.status };
-        } catch {
-          // No recovery instance exists; the bounded attempt below is eligible.
+        } catch (recoveryLookupError) {
+          // Cloudflare get() also throws for transient/API errors. Only a
+          // positively identified missing instance permits the one retry.
+          if (!isWorkflowInstanceNotFound(recoveryLookupError)) {
+            console.warn("ALEX daily recovery lookup unavailable; failing closed", taskId);
+            return { started: false, retryable: true, taskId, reason: "recovery_workflow_status_unavailable" };
+          }
         }
       } else {
         console.info("ALEX daily development not retried: prior Workflow is not errored", taskId, previousStatus.status);
