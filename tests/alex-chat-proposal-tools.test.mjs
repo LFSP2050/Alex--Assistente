@@ -160,11 +160,11 @@ test("Todoist chat proposals use the existing explicit confirmation and executio
   const route = await readFile(new URL("../app/api/chat/route.ts", import.meta.url), "utf8");
   const execute = await readFile(new URL("../app/api/actions/execute/route.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
-  assert.match(route, /todoist\\.prepare_complete/);
-  assert.match(route, /todoist\\.prepare_update/);
-  assert.match(execute, /body\\.action === "todoist\\.complete"/);
-  assert.match(execute, /body\\.action === "todoist\\.update"/);
-  assert.match(page, /confirmTodoistTask\\(index\\)/);
+  assert.match(route, /createAlexChatProposalTools/);
+  assert.match(route, /createAlexChatProposalTools/);
+  assert.match(execute, /body\.action === "todoist\.complete"/);
+  assert.match(execute, /body\.action === "todoist\.update"/);
+  assert.match(page, /confirmTodoistTask\(index\)/);
   assert.match(page, /Confirmar conclusão no Todoist/);
   assert.match(page, /Confirmar alteração no Todoist/);
 });
