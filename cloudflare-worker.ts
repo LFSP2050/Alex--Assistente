@@ -14,7 +14,7 @@ import { getGoogleSession } from "./lib/google-auth.ts";
 import { readPublicPage, type BrowserBinding } from "./lib/browser-navigation.ts";
 import { enforceDistributedRateLimit } from "./lib/api-security.ts";
 import { readEmergencyState } from "./lib/emergency-state.ts";
-import { getGoogleSessionOrPersistent } from "./lib/google-auth.ts";
+import { getGoogleSessionOrPersistent, getPersistentGoogleSession } from "./lib/google-auth.ts";
 
 type WorkerEnv = {
   ALEX_DB?: D1Database;
