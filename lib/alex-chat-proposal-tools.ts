@@ -94,5 +94,63 @@ export function createAlexChatProposalTools(todoistOwner: string, calendarOwner?
     });
   }
 
-  return tools;
+
+    tools.push({
+      name: "todoist.prepare_complete",
+      description: "Prepara uma proposta para concluir uma tarefa Todoist. Usa apenas quando o utilizador pedir claramente para concluir uma tarefa identificada por ID e título. Nunca executa a conclusão; exige confirmação explícita.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: { taskId: { type: "string", minLength: 1, maxLength: 128 }, content: { type: "string", minLength: 1, maxLength: 500 } },
+        required: ["taskId", "content"]
+      },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, reason: "Dados da tarefa inválidos." };
+        const value = input as Record<string, unknown>;
+        if (Object.keys(value).sort().join(",") !== "content,taskId" ||
+            typeof value.taskId !== "string" || !value.taskId.trim() || value.taskId.length > 128 ||
+            typeof value.content !== "string" || !value.content.trim() || value.content.length > 500) {
+          return { ok: false, reason: "Indica o ID e o título exatos da tarefa Todoist." };
+        }
+        return { ok: true, value: { taskId: value.taskId.trim(), content: value.content.trim() } };
+      },
+      async execute(input) {
+        const payload = { taskId: String(input.taskId), content: String(input.content) };
+        const token = issueActionConfirmation("todoist.complete", payload, todoistOwner);
+        const proposal = await createActionProposal({
+          owner: todoistOwner, action: "todoist.complete", payload, token,
+          summary: "Confirmas que pretendes marcar esta tarefa como concluída no Todoist?\\n\\n" + payload.content
+        });
+        return { approvalRequired: true, action: "todoist.complete", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. A tarefa ainda não foi concluída; aguarda a confirmação explícita do utilizador." };
+      }
+    });
+    tools.push({
+      name: "todoist.prepare_update",
+      description: "Prepara uma proposta para alterar o título e a prioridade de uma tarefa Todoist identificada por ID. Usa apenas quando o utilizador pedir claramente essa alteração. Nunca executa a alteração; exige confirmação explícita.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: { taskId: { type: "string", minLength: 1, maxLength: 128 }, content: { type: "string", minLength: 1, maxLength: 500 }, priority: { type: "string", enum: ["p1", "p2", "p3", "p4"] } },
+        required: ["taskId", "content", "priority"]
+      },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, reason: "Dados da tarefa inválidos." };
+        const value = input as Record<string, unknown>;
+        if (Object.keys(value).sort().join(",") !== "content,priority,taskId" ||
+            typeof value.taskId !== "string" || !value.taskId.trim() || value.taskId.length > 128 ||
+            typeof value.content !== "string" || !value.content.trim() || value.content.length > 500 ||
+            !["p1", "p2", "p3", "p4"].includes(String(value.priority))) {
+          return { ok: false, reason: "Indica ID, novo título e prioridade válida para a tarefa Todoist." };
+        }
+        return { ok: true, value: { taskId: value.taskId.trim(), content: value.content.trim(), priority: value.priority as string } };
+      },
+      async execute(input) {
+        const payload = { taskId: String(input.taskId), content: String(input.content), priority: String(input.priority) };
+        const token = issueActionConfirmation("todoist.update", payload, todoistOwner);
+        const proposal = await createActionProposal({
+          owner: todoistOwner, action: "todoist.update", payload, token,
+          summary: "Confirmas a alteração desta tarefa no Todoist?\\n\\nID: " + payload.taskId + "\\nNovo título: " + payload.content + "\\nNova prioridade: " + payload.priority
+        });
+        return { approvalRequired: true, action: "todoist.update", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. A tarefa ainda não foi alterada; aguarda a confirmação explícita do utilizador." };
+      }
+    });
+\n  return tools;
 }
