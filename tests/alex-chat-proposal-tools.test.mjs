@@ -120,4 +120,6 @@ test("chat route and JARVIS surface proposals through explicit confirmation UI",
   assert.match(page, /data\.pendingActions/);
   assert.match(page, /pendingTodoist:/);
   assert.match(page, /confirmTodoistTask\(index\)/);
+  assert.match(page, /pendingCalendar:/);
+  assert.match(page, /confirmCalendarEvent\(index\)/);
 });
