@@ -16,7 +16,7 @@ type PageReadResult = {
   truncated: boolean;
   links: PageLink[];
   mode: "read_only";
-  provider: "direct-fetch" | "cloudflare-browser-run";
+  provider: "direct-fetch";
   steps?: Array<{ title: string; url: string; status: number | null; provider: string }>;
   followedLink?: string;
 };
