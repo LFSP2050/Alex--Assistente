@@ -49,3 +49,11 @@ test("durable protected updates preserve Todoist priority values and expose ever
     assert.ok(workflow.includes(name), "assistant prompt must document " + name);
   }
 });
+
+test("durable calendar reads expose exact event IDs and Todoist updates can change one field", () => {
+  assert.match(source, /calendarId: "primary"/);
+  assert.match(source, /id: typeof event\.id === "string" \? event\.id : null/);
+  assert.match(source, /input\.content === undefined && input\.priority === undefined/);
+  assert.match(source, /typeof input\.content === "string" \? \{ content: input\.content \} : \{\}/);
+  assert.match(source, /Number\.isInteger\(input\.priority\) \? \{ priority: Number\(input\.priority\) \} : \{\}/);
+});
