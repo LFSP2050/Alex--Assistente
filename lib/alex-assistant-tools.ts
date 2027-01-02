@@ -6,7 +6,7 @@ import { ALEX_AGENTS } from "./agents.ts";
 import { deriveDevelopmentOwnerKey } from "./development-task-store.ts";
 import { getPersistentGoogleSession, googleCalendarRequest } from "./google-auth.ts";
 import { getPersistentTodoistSession, todoistRequest } from "./todoist-auth.ts";
-import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "./metricool-mcp.ts";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession, listMetricoolTools } from "./metricool-mcp.ts";
 import { normalizeMetricoolProfiles, normalizeMetricoolNetworks, selectMetricoolProfile } from "./metricool.ts";
 import { readBusinessState } from "./business-manager.ts";
 import { listLearningMemories } from "./learning-memory.ts";
@@ -197,6 +197,16 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       }
     },
     {
+      name: "metricool.capabilities.read", domain: "social",
+      description: "Inspeciona as ferramentas e os esquemas que a ligação Metricool disponibiliza nesta conta. Apenas descoberta; não executa publicações nem alterações.",
+      access: "read",
+      inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).length) return { ok: false, reason: "Esta ferramenta não recebe argumentos." };
+        return { ok: true, value: {} };
+      }
+    },
+    {
       name: "business.read", domain: "business",
       description: "Consulta o estado e os produtos guardados no gestor de negócio privado do proprietário.",
       access: "read",
@@ -340,6 +350,13 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(result));
       const selected = selectMetricoolProfile(brands);
       return { connected: true, brand: selected ? { name: String(selected.label ?? selected.name ?? "Marca Metricool"), networks: normalizeMetricoolNetworks(selected) } : null };
+    },
+    "metricool.capabilities.read": async (_input, context) => {
+      const google = await googleOwner(context);
+      const session = await getMetricoolMcpSession(google.sub);
+      if (!session) throw new Error("O Metricool não está ligado à conta proprietária.");
+      const tools = await listMetricoolTools(google.sub);
+      return { connected: true, toolCount: tools.length, tools };
     },
     "business.read": async (_input, context) => {
       const google = await googleOwner(context);
