@@ -378,6 +378,7 @@ test("resumes a failed durable task with a fresh step budget without replaying c
   const id = "resume_task_1234567890";
   let toolExecutions = 0;
   let modelExecutions = 0;
+  const checkpoints = [];
   const initial = {
     schemaVersion: 1, taskId: id, ownerId: "owner", workflowMode: "assistant",
     status: "failed", step: 1,
@@ -403,10 +404,11 @@ test("resumes a failed durable task with a fresh step budget without replaying c
       assert.ok(messages.some(message => message.role === "tool" && message.toolCallId === "create1"));
       return { content: "A tarefa de teste já tinha sido criada. Execução retomada e concluída." };
     },
-    durableStep: { async do(_name, callback) { return callback(); } }
+    durableStep: { async do(name, callback) { checkpoints.push(name); return callback(); } }
   });
   assert.equal(state.status, "completed");
   assert.equal(state.step, 2);
   assert.equal(modelExecutions, 1);
   assert.equal(toolExecutions, 0);
+  assert.deepEqual(checkpoints, ["development-model-2"], "resume must use the next monotonic checkpoint and must not replay the completed tool");
 });
