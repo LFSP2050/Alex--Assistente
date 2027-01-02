@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/daily-autonomous-development-cycle
+      - fix/durable-agent-step-continuation
       - alex/ui/jarvis-single-conversation
   pull_request:
     branches:
