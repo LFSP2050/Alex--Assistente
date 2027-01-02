@@ -303,9 +303,8 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       const google = await googleOwner(context);
       const session = await getPersistentTodoistSession();
       if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
-      const priorities: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1 };
       const { data } = await todoistRequest(session, "/tasks/" + encodeURIComponent(String(input.taskId)), {
-        method: "POST", body: JSON.stringify({ content: String(input.content), priority: priorities[Number(input.priority)] }), signal: context.signal
+        method: "POST", body: JSON.stringify({ content: String(input.content), priority: Number(input.priority) }), signal: context.signal
       });
       return { updated: true, id: String(input.taskId), content: String(data?.content || input.content), priority: Number(input.priority) };
     },
