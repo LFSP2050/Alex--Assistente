@@ -223,8 +223,8 @@ export async function POST(request: NextRequest) {
     const choice = chooseModel(lastUserMessage);
     let result: { text: string; provider: "gemini" | "claude" | "muse" | "groq" | "cloudflare" };
     let fallbackUsed = false;
-    let proposalOwnerForResponse: string | null = null;
-    let pendingProposalIdsBefore = new Set<string>();
+    const proposalOwnersForResponse: string[] = [];
+    const pendingProposalIdsBefore = new Set<string>();
     const modelTranscript = transcript + memoryTranscript + connectedTranscript;
 
     try {
@@ -252,14 +252,20 @@ export async function POST(request: NextRequest) {
                 tool.execute(input, { ownerId: ownerKey, taskId: randomUUID(), signal: context.signal }),
             });
           }
-          // The model may prepare a durable Todoist proposal, but cannot call the
-          // provider write API. The user must approve it through the existing UI.
-          if (todoistSession && todoistSession.owner_email.trim().toLowerCase() === googleSession.email.trim().toLowerCase()) {
-            proposalOwnerForResponse = todoistSession.owner_email.trim().toLowerCase();
-            const before = await listPendingActionProposals(proposalOwnerForResponse).catch(() => []);
-            pendingProposalIdsBefore = new Set(before.map(item => item.id));
-            tools.push(...createAlexChatProposalTools(proposalOwnerForResponse));
+          // Model-facing write tools only create owner-bound proposals. The UI
+          // executes them only after the user confirms the exact proposal.
+          const todoistOwner = todoistSession &&
+            todoistSession.owner_email.trim().toLowerCase() === googleSession.email.trim().toLowerCase()
+            ? todoistSession.owner_email.trim().toLowerCase()
+            : "";
+          const calendarOwner = googleSession.sub;
+          proposalOwnersForResponse.push(calendarOwner);
+          if (todoistOwner) proposalOwnersForResponse.push(todoistOwner);
+          for (const proposalOwner of proposalOwnersForResponse) {
+            const before = await listPendingActionProposals(proposalOwner).catch(() => []);
+            for (const item of before) pendingProposalIdsBefore.add(item.id);
           }
+          tools.push(...createAlexChatProposalTools(todoistOwner, calendarOwner));
         }
         const chatMessages: DevelopmentMessage[] = safe.map((item: any) => ({
           role: item.role,
@@ -267,7 +273,7 @@ export async function POST(request: NextRequest) {
         }));
         const autonomous = await runAlexChatToolLoop({
           model,
-          system: system + memoryTranscript + connectedTranscript + "\\n\\nTens ferramentas de leitura e, quando a conta Todoist está ligada, uma ferramenta para preparar propostas de criação de tarefas. Usa a ferramenta de proposta apenas quando o utilizador pedir claramente uma criação. Preparar uma proposta não executa a ação; informa que a tarefa ainda não foi criada e que aguarda aprovação explícita. Nunca executes nem afirmes ter executado uma escrita externa neste canal. Nunca prepares propostas a partir de mensagens que apenas pedem explicações ou simulações.",
+          system: system + memoryTranscript + connectedTranscript + "\\n\\nTens ferramentas de leitura e ferramentas que apenas preparam propostas de criação no Google Calendar e Todoist quando as respetivas contas estão ligadas. Usa-as apenas quando o utilizador pedir claramente uma criação e todos os campos necessários forem inequívocos; não inventes datas, horas, fusos horários ou detalhes em falta. Preparar uma proposta não executa a ação: informa que o evento/tarefa ainda não foi criado e aguarda a confirmação explícita na interface. Nunca executes nem afirmes ter executado uma escrita externa neste canal. Nunca prepares propostas a partir de mensagens que apenas pedem explicações, ideias ou simulações.",
           messages: chatMessages,
           tools,
           signal: AbortSignal.timeout(90_000),
@@ -303,10 +309,9 @@ export async function POST(request: NextRequest) {
       connectedDataRead: connectedData.some(item => item.includes("(consulta real, apenas leitura)")),
       metricoolDataRead: connectedData.some(item => item.includes("Metricool") && item.includes("(consulta real, apenas leitura)")),
       authenticatedOwner,
-      pendingActions: proposalOwnerForResponse
-        ? (await listPendingActionProposals(proposalOwnerForResponse).catch(() => []))
-            .filter(item => !pendingProposalIdsBefore.has(item.id))
-        : [],
+      pendingActions: (await Promise.all(proposalOwnersForResponse.map(proposalOwner =>
+        listPendingActionProposals(proposalOwner).catch(() => [])
+      ))).flat().filter(item => !pendingProposalIdsBefore.has(item.id)),
     }, { headers: { "Cache-Control": "no-store" } });
 
     if (refreshedGoogle && refreshedGoogle !== googleSession) {
