@@ -63,3 +63,20 @@ test("daily autonomous development is inside the existing scheduled job and keep
   assert.match(scheduled, /await runScheduledReschedule\(\);[\s\S]*?startDailyAutonomousDevelopment\(env\)/);
   assert.match(scheduled, /await runScheduledAutoevolution\(\)/);
 });
+
+
+test("daily Workflow recovery is bounded to one new instance after a persisted failure and confirmed errored status", () => {
+  assert.match(worker, /existing\?\.state\.status === "failed"/);
+  assert.match(worker, /previousStatus\.status === "errored"/);
+  assert.match(worker, /workflowId = taskId \+ "-recovery-1"/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.get\(workflowId\)/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.create\(\{[\s\S]*?id: workflowId/);
+  assert.match(worker, /prior_workflow_status_unavailable/);
+  assert.doesNotMatch(worker, /\.restart\(/);
+});
+
+test("daily Workflow recovery does not create another attempt when the recovery instance already exists", () => {
+  assert.match(worker, /const recovery = await env\.ALEX_DEVELOPMENT_WORKFLOW\.get\(workflowId\)/);
+  assert.match(worker, /return \{ started: false, reconciled: true, taskId, recoveryStatus: recoveryStatus\.status \}/);
+  assert.match(worker, /same task-derived branch\/PR identity/);
+});
