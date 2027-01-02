@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feat/daily-autonomous-development-cycle
+      - fix/durable-agent-step-continuation
       - cloudflare/metricool-port
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
