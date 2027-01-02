@@ -68,3 +68,10 @@ test("durable assistant can inspect the exact Metricool MCP tool catalog without
   assert.ok(metricool.includes("tools.slice(0, 40)"));
   assert.doesNotMatch(source, /name: "metricool\.(?:publish|schedule|delete|update)"/);
 });
+
+
+test("assistant prompt does not advertise an interactive browser tool that is not registered", () => {
+  const workflow = readFileSync(new URL("../lib/development-agent-workflow.ts", import.meta.url), "utf8");
+  assert.match(workflow, /research\\.search é a única ferramenta de pesquisa Web disponível neste modo/);
+  assert.doesNotMatch(workflow, /browser\\.read só lê páginas/);
+});
