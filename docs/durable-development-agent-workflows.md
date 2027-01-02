@@ -118,3 +118,14 @@ A secção histórica acima descreve o estado em 2026-12-22 e já não represent
 ### Critério de conclusão
 
 Não considerar o ALEX pronto para substituir o ChatGPT até: (1) todos os checks do commit integrado passarem; (2) staging comprovar a durabilidade e idempotência; (3) as ações suportadas no chat único serem cobertas por testes de ponta a ponta; (4) cada integração real ser verificada com as respetivas credenciais; e (5) existir um caminho seguro de recuperação/monitorização. Produção permanece sem deployment.
+
+
+## Recuperação limitada de Workflow diário (2027-01-02)
+
+- A ronda diária mantém o ID inicial determinístico por proprietário/dia.
+- Se o estado D1 estiver marcado como `failed` e a instância inicial for confirmada como `errored`, o Cron pode criar exatamente uma instância de recuperação com o ID `<taskId>-recovery-1`. O estado da tarefa continua na mesma linha D1 cifrada e owner-scoped.
+- Antes de criar a recuperação, consulta esse ID. Se já existir, reconcilia o estado e não cria uma segunda instância. Se o estado da instância original não puder ser consultado, não tenta recuperar às cegas.
+- Não usa `WorkflowInstance.restart()`: essa operação reinicia o Workflow e pode apagar checkpoints anteriores.
+- A recuperação volta a ler as mensagens e tool calls persistidas em D1. A ferramenta de escrita GitHub usa a identidade determinística da tarefa para reutilizar a mesma branch e PR Draft; os ficheiros com conteúdo igual são ignorados e uma PR já criada é recuperada antes de outra ser criada.
+- O retry é limitado a uma única instância adicional. Se essa instância também falhar, requer investigação; não há ciclo automático ilimitado.
+- Esta alteração tem testes estáticos de regressão e CI local por executar. Não prova ainda recuperação real no Worker Cloudflare publicado.

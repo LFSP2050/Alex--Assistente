@@ -36,3 +36,49 @@ test("scheduled jobs recheck emergency state before external side effects", asyn
   assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*const updated = await todoistRequest/);
   assert.match(rescheduleJob, /await assertEmergencyActive\(\);\s*await saveNoSlotAlerts/);
 });
+
+test("daily autonomous development is owner-scoped, bounded to one UTC-day task, retry window and idempotent", () => {
+  assert.match(worker, /startDailyAutonomousDevelopment\(env\)/);
+  assert.match(worker, /now\.getUTCHours\(\) === 3/);
+  assert.match(worker, /ALEX:daily-development:v1:/);
+  assert.match(worker, /deriveDevelopmentOwnerKey\(env\.AUTH_SECRET, owner\.sub\)/);
+  assert.match(worker, /createD1DevelopmentTaskStore\(env\.ALEX_DB, env\.AUTH_SECRET\)/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.create\(/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.get\(taskId\)/);
+  assert.match(worker, /no persistent owner session/);
+  assert.match(worker, /Nunca faças merge, deploy, publicação externa, alteração de permissões ou gastos/);
+});
+
+test("daily autonomous development never starts a Workflow without persisted D1 task state", () => {
+  assert.match(worker, /const created = await store\.create\(initial\)/);
+  assert.match(worker, /if \(!created\) \{[\s\S]*?const persisted = await store\.load\(taskId, ownerKey\)/);
+  assert.match(worker, /if \(!persisted\) \{[\s\S]*?return \{ started: false, retryable: true, reason: "task_state_not_persisted" \}/);
+  assert.match(worker, /const persisted = await store\.load\(taskId, ownerKey\)[\s\S]*?ALEX_DEVELOPMENT_WORKFLOW\.create\(/);
+});
+
+test("daily autonomous development is inside the existing scheduled job and keeps the existing cron triggers", () => {
+  assert.match(worker, /"\*\/30 \* \* \* \*"/);
+  assert.match(worker, /"\*\/15 \* \* \* \*"/);
+  const scheduled = worker.slice(worker.indexOf("async scheduled"));
+  assert.match(scheduled, /await runScheduledReschedule\(\);[\s\S]*?startDailyAutonomousDevelopment\(env\)/);
+  assert.match(scheduled, /await runScheduledAutoevolution\(\)/);
+});
+
+
+test("daily Workflow recovery is bounded to one new instance after a persisted failure and confirmed errored status", () => {
+  assert.match(worker, /existing\?\.state\.status === "failed"/);
+  assert.match(worker, /previousStatus\.status === "errored"/);
+  assert.match(worker, /workflowId = taskId \+ "-recovery-1"/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.get\(workflowId\)/);
+  assert.match(worker, /isWorkflowInstanceNotFound\(recoveryLookupError\)/);
+  assert.match(worker, /recovery_workflow_status_unavailable/);
+  assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.create\(\{[\s\S]*?id: workflowId/);
+  assert.match(worker, /prior_workflow_status_unavailable/);
+  assert.doesNotMatch(worker, /\.restart\(/);
+});
+
+test("daily Workflow recovery does not create another attempt when the recovery instance already exists", () => {
+  assert.match(worker, /const recovery = await env\.ALEX_DEVELOPMENT_WORKFLOW\.get\(workflowId\)/);
+  assert.match(worker, /return \{ started: false, reconciled: true, taskId, recoveryStatus: recoveryStatus\.status \}/);
+  assert.match(worker, /same task-derived branch\/PR identity/);
+});

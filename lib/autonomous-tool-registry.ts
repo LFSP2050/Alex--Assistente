@@ -6,7 +6,7 @@
  * but invocation must still pass this registry's validation and the execution
  * engine's owner-scoped approval/idempotency checks.
  */
-export type AutonomousToolAccess = "read" | "write_confirm" | "blocked";
+export type AutonomousToolAccess = "read" | "isolated_write" | "write_confirm" | "blocked";
 export type AutonomousToolDefinition = {
   name: string;
   domain: string;
@@ -45,7 +45,7 @@ export function createAutonomousToolRegistry(definitions: AutonomousToolDefiniti
         !DOMAIN_NAME.test(definition.domain) || byName.has(definition.name) ||
         typeof definition.description !== "string" || !definition.description.trim() ||
         definition.description.length > 500 ||
-        !["read", "write_confirm", "blocked"].includes(definition.access) ||
+        !["read", "isolated_write", "write_confirm", "blocked"].includes(definition.access) ||
         !isRecord(definition.inputSchema) || typeof definition.validate !== "function") {
       throw new Error("Invalid or duplicate ALEX tool registration.");
     }
@@ -83,9 +83,9 @@ export function createAutonomousToolRegistry(definitions: AutonomousToolDefiniti
         return { status: "invalid", reason: "Tool validator returned an invalid payload." };
       }
       const value = Object.freeze({ ...validation.value });
-      return tool.access === "read"
-        ? { status: "ready", tool, input: value }
-        : { status: "approval_required", tool, input: value };
+      return tool.access === "write_confirm"
+        ? { status: "approval_required", tool, input: value }
+        : { status: "ready", tool, input: value };
     },
 
     names(): string[] {

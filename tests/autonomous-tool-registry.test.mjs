@@ -21,6 +21,14 @@ const definitions = () => [
     validate: objectValidator,
   },
   {
+    name: "repo.create_draft_pull_request",
+    domain: "development",
+    description: "Create a task-scoped Draft PR.",
+    access: "isolated_write",
+    inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } }, required: ["query"] },
+    validate: objectValidator,
+  },
+  {
     name: "calendar.create",
     domain: "calendar",
     description: "Create a calendar event after owner confirmation.",
@@ -44,10 +52,10 @@ test("registry rejects duplicate names and malformed registrations", () => {
   assert.throws(() => createAutonomousToolRegistry([{ ...definitions()[0], access: "automatic_write" }]));
 });
 
-test("model manifest contains read and confirmable tools but not blocked tools", () => {
+test("model manifest contains read, isolated and confirmable tools but not blocked tools", () => {
   const registry = createAutonomousToolRegistry(definitions());
-  assert.deepEqual(registry.modelTools().map(tool => tool.name), ["research.search", "calendar.create"]);
-  assert.deepEqual(registry.names(), ["calendar.create", "research.search", "system.shutdown"]);
+  assert.deepEqual(registry.modelTools().map(tool => tool.name), ["research.search", "repo.create_draft_pull_request", "calendar.create"]);
+  assert.deepEqual(registry.names(), ["calendar.create", "repo.create_draft_pull_request", "research.search", "system.shutdown"]);
 });
 
 test("read tools become executable only after strict server validation", () => {
@@ -56,6 +64,12 @@ test("read tools become executable only after strict server validation", () => {
   assert.deepEqual(registry.decide("research.search", { query: "  weather  " }).input, { query: "weather" });
   assert.equal(registry.decide("research.search", { query: "   " }).status, "invalid");
   assert.equal(registry.decide("research.search", { query: "x", extra: true }).status, "invalid");
+});
+
+test("task-scoped isolated writes are executable while protected mutations still require approval", () => {
+  const registry = createAutonomousToolRegistry(definitions());
+  assert.equal(registry.decide("repo.create_draft_pull_request", { query: "fix tests" }).status, "ready");
+  assert.equal(registry.decide("calendar.create", { query: "meeting" }).status, "approval_required");
 });
 
 test("mutating tools always require explicit approval", () => {
