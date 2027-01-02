@@ -9,6 +9,83 @@ import { createActionProposal } from "./action-proposals.ts";
 export function createAlexChatProposalTools(todoistOwner: string, calendarOwner?: string): AlexChatTool[] {
   const tools: AlexChatTool[] = [];
 
+  if (calendarOwner) {
+    tools.push({
+      name: "calendar.prepare_update",
+      description: "Prepara uma proposta para alterar um evento Google Calendar identificado por ID obtido numa leitura recente. Exige o ID exato e pelo menos um campo alterado. Nunca executa a alteração; exige confirmação explícita.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          eventId: { type: "string", minLength: 1, maxLength: 512 },
+          calendarId: { type: "string", minLength: 1, maxLength: 512 },
+          summary: { type: "string", minLength: 1, maxLength: 200 },
+          start: { type: "string", minLength: 20, maxLength: 40 },
+          end: { type: "string", minLength: 20, maxLength: 40 }
+        },
+        required: ["eventId"]
+      },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, reason: "Dados do evento inválidos." };
+        const value = input as Record<string, unknown>;
+        const allowed = ["eventId", "calendarId", "summary", "start", "end"];
+        const eventId = typeof value.eventId === "string" ? value.eventId.trim() : "";
+        const calendarId = value.calendarId === undefined ? "primary" : typeof value.calendarId === "string" ? value.calendarId.trim() : "";
+        const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+        const start = typeof value.start === "string" ? value.start : "";
+        const end = typeof value.end === "string" ? value.end : "";
+        if (Object.keys(value).some(key => !allowed.includes(key)) || !eventId || eventId.length > 512 ||
+            !calendarId || calendarId.length > 512 || (value.summary !== undefined && (!summary || summary.length > 200)) ||
+            (value.start !== undefined && (!start || !Number.isFinite(Date.parse(start)))) ||
+            (value.end !== undefined && (!end || !Number.isFinite(Date.parse(end)))) ||
+            (!summary && !start && !end) || (start && end && Date.parse(end) <= Date.parse(start))) {
+          return { ok: false, reason: "Indica o ID exato e pelo menos uma alteração válida para o evento." };
+        }
+        return { ok: true, value: { eventId, calendarId, ...(summary ? { summary } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) } };
+      },
+      async execute(input) {
+        const payload = { eventId: String(input.eventId), calendarId: String(input.calendarId || "primary"), ...(typeof input.summary === "string" ? { summary: input.summary } : {}), ...(typeof input.start === "string" ? { start: input.start } : {}), ...(typeof input.end === "string" ? { end: input.end } : {}) };
+        const token = issueActionConfirmation("calendar.update", payload, calendarOwner);
+        const proposal = await createActionProposal({
+          owner: calendarOwner, action: "calendar.update", payload, token,
+          summary: "Confirmas a alteração deste evento no Google Calendar?\\n\\n" + (payload.summary || payload.eventId) +
+            (payload.start ? "\\nInício: " + payload.start : "") + (payload.end ? "\\nFim: " + payload.end : "")
+        });
+        return { approvalRequired: true, action: "calendar.update", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. O evento ainda não foi alterado; aguarda a confirmação explícita do utilizador." };
+      }
+    });
+    tools.push({
+      name: "calendar.prepare_delete",
+      description: "Prepara uma proposta para eliminar um evento Google Calendar. Exige ID exato obtido numa leitura recente e título para o utilizador reconhecer o evento. Nunca elimina sem confirmação explícita.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: { eventId: { type: "string", minLength: 1, maxLength: 512 }, calendarId: { type: "string", minLength: 1, maxLength: 512 }, summary: { type: "string", minLength: 1, maxLength: 200 } },
+        required: ["eventId", "summary"]
+      },
+      validate(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, reason: "Dados do evento inválidos." };
+        const value = input as Record<string, unknown>;
+        const eventId = typeof value.eventId === "string" ? value.eventId.trim() : "";
+        const calendarId = value.calendarId === undefined ? "primary" : typeof value.calendarId === "string" ? value.calendarId.trim() : "";
+        const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+        if (Object.keys(value).some(key => !["eventId", "calendarId", "summary"].includes(key)) ||
+            !eventId || eventId.length > 512 || !calendarId || calendarId.length > 512 || !summary || summary.length > 200) {
+          return { ok: false, reason: "Indica ID, calendário e título exatos do evento a eliminar." };
+        }
+        return { ok: true, value: { eventId, calendarId, summary } };
+      },
+      async execute(input) {
+        const payload = { eventId: String(input.eventId), calendarId: String(input.calendarId || "primary") };
+        const token = issueActionConfirmation("calendar.delete", payload, calendarOwner);
+        const proposal = await createActionProposal({
+          owner: calendarOwner, action: "calendar.delete", payload, token,
+          summary: "Confirmas a eliminação deste evento do Google Calendar?\\n\\n" + String(input.summary)
+        });
+        return { approvalRequired: true, action: "calendar.delete", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. O evento ainda não foi eliminado; aguarda a confirmação explícita do utilizador." };
+      }
+    });
+  }
+
+
   if (todoistOwner) {
     tools.push({
       name: "todoist.prepare_create",
