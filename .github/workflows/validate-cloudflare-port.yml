@@ -18,6 +18,7 @@ on:
   pull_request:
     branches:
       - cloudflare/metricool-port
+      - feat/daily-autonomous-development-cycle
       - cloudflare/business-manager
       - cloudflare/central-read-dispatch
       - feature/alex-cloudflare-github-app-runner
