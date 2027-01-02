@@ -5,7 +5,6 @@ export type BrowserBinding = undefined;
 const MAX_TEXT_LENGTH = 24_000;
 const MAX_HTML_BYTES = 1_500_000;
 const FETCH_TIMEOUT_MS = 12_000;
-const NAVIGATION_TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
 
 type PageLink = { text: string; url: string };
@@ -133,22 +132,20 @@ async function readWithFetch(initialUrl: URL) {
       mode: "read_only" as const,
       provider: "direct-fetch" as const,
     },
-    needsBrowser,
   };
 }
 
 /**
  * Provider-independent, read-only public page reader.
  * Direct fetch is the default and consumes no Browser Run minutes.
- * Chromium is an optional fallback for JavaScript-rendered pages only.
+ * JavaScript-rendered pages are not supported by this direct-fetch provider.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
 export async function readPublicPage(_browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string): Promise<PageReadResult> {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
-  const fetched = await readWithFetch(initialUrl);
-  const result = fetched.result;
+  const result = (await readWithFetch(initialUrl)).result;
   if (!followText) return result;
   return followPublicLink(undefined, result, followText);
 }
@@ -156,7 +153,7 @@ export async function readPublicPage(_browserBinding: BrowserBinding | undefined
 
 /** Follows exactly one visible public link by exact label; read-only, no form submissions. */
 async function followPublicLink(
-  browserBinding: BrowserBinding | undefined,
+  _browserBinding: BrowserBinding | undefined,
   current: PageReadResult,
   requestedLabel: string,
 ) {
