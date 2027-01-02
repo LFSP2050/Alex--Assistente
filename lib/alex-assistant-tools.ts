@@ -134,15 +134,16 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
         taskId: { type: "string", minLength: 1, maxLength: 128 },
         content: { type: "string", minLength: 1, maxLength: 500 },
         priority: { type: "integer", minimum: 1, maximum: 4 }
-      }, required: ["taskId", "content", "priority"] },
+      }, required: ["taskId"] },
       validate(input) {
-        if (!record(input) || Object.keys(input).sort().join(",") !== "content,priority,taskId" ||
+        if (!record(input) || Object.keys(input).some(key => !["taskId", "content", "priority"].includes(key)) ||
             typeof input.taskId !== "string" || !input.taskId.trim() || input.taskId.length > 128 ||
-            typeof input.content !== "string" || !input.content.trim() || input.content.length > 500 ||
-            !Number.isInteger(input.priority) || Number(input.priority) < 1 || Number(input.priority) > 4) {
-          return { ok: false, reason: "Indica ID, título e prioridade válidos para a tarefa Todoist." };
+            (input.content !== undefined && (typeof input.content !== "string" || !input.content.trim() || input.content.length > 500)) ||
+            (input.priority !== undefined && (!Number.isInteger(input.priority) || Number(input.priority) < 1 || Number(input.priority) > 4)) ||
+            (input.content === undefined && input.priority === undefined)) {
+          return { ok: false, reason: "Indica o ID e pelo menos uma alteração válida para a tarefa Todoist." };
         }
-        return { ok: true, value: { taskId: input.taskId.trim(), content: input.content.trim(), priority: Number(input.priority) } };
+        return { ok: true, value: { taskId: input.taskId.trim(), ...(typeof input.content === "string" ? { content: input.content.trim() } : {}), ...(input.priority !== undefined ? { priority: Number(input.priority) } : {}) } };
       }
     },
     {
@@ -242,6 +243,8 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       });
       const { data } = await googleCalendarRequest(session, "/calendars/primary/events?" + query.toString(), { signal: context.signal });
       return { events: (Array.isArray(data?.items) ? data.items : []).slice(0, 50).map((event: any) => ({
+        id: typeof event.id === "string" ? event.id : null,
+        calendarId: "primary",
         title: String(event.summary || "Sem título"),
         start: event.start?.dateTime || event.start?.date || null,
         end: event.end?.dateTime || event.end?.date || null,
@@ -303,10 +306,14 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       const google = await googleOwner(context);
       const session = await getPersistentTodoistSession();
       if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
+      const payload = {
+        ...(typeof input.content === "string" ? { content: input.content } : {}),
+        ...(Number.isInteger(input.priority) ? { priority: Number(input.priority) } : {})
+      };
       const { data } = await todoistRequest(session, "/tasks/" + encodeURIComponent(String(input.taskId)), {
-        method: "POST", body: JSON.stringify({ content: String(input.content), priority: Number(input.priority) }), signal: context.signal
+        method: "POST", body: JSON.stringify(payload), signal: context.signal
       });
-      return { updated: true, id: String(input.taskId), content: String(data?.content || input.content), priority: Number(input.priority) };
+      return { updated: true, id: String(input.taskId), content: String(data?.content || input.content || ""), priority: Number.isInteger(data?.priority) ? Number(data.priority) : Number(input.priority) || null };
     },
     "calendar.update": async (input, context) => {
       const session = await googleOwner(context);
