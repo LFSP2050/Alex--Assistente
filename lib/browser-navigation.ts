@@ -165,7 +165,9 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
 
   if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
 
-  const { launch } = await import("@cloudflare/playwright");
+  // Keep the Cloudflare-only provider out of the Next.js Node build graph.
+  const playwrightModule = "@cloudflare/playwright";
+  const { launch } = await import(/* webpackIgnore: true */ playwrightModule);
   const browser = await launch(browserBinding, {
     guardrails: { allowedDomains: [initialUrl.hostname, `*.${initialUrl.hostname}`] },
   });
