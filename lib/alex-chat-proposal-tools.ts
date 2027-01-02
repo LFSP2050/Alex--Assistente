@@ -95,6 +95,7 @@ export function createAlexChatProposalTools(todoistOwner: string, calendarOwner?
   }
 
 
+  if (todoistOwner) {
     tools.push({
       name: "todoist.prepare_complete",
       description: "Prepara uma proposta para concluir uma tarefa Todoist. Usa apenas quando o utilizador pedir claramente para concluir uma tarefa identificada por ID e título. Nunca executa a conclusão; exige confirmação explícita.",
@@ -152,6 +153,7 @@ export function createAlexChatProposalTools(todoistOwner: string, calendarOwner?
         return { approvalRequired: true, action: "todoist.update", proposalId: proposal.id, expiresAt: proposal.expiresAt, summary: "Proposta preparada. A tarefa ainda não foi alterada; aguarda a confirmação explícita do utilizador." };
       }
     });
+  }
 
   return tools;
 }
