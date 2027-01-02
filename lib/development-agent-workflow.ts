@@ -102,7 +102,7 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       name: tool.name,
       domain: "development",
       description: tool.description,
-      access: tool.access,
+      access: tool.access === "protected" ? "write_confirm" : tool.access,
       inputSchema: tool.inputSchema,
       validate: tool.validate,
     }));
