@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../lib/alex-assistant-tools.ts", import.met
 test("general durable assistant registers the intended read and protected tools", () => {
   for (const name of [
     "research.search", "calendar.read", "todoist.read", "metricool.read",
-    "business.read", "learning.read", "agents.list", "calendar.create", "todoist.create", "todoist.complete"
+    "business.read", "learning.read", "agents.list", "calendar.create", "todoist.create", "todoist.complete", "todoist.update", "calendar.update", "calendar.delete"
   ]) assert.match(source, new RegExp('name: "' + name.replace(".", "\\.") + '"'));
   assert.match(source, /name: "calendar\.create",[\s\S]{0,300}access: "write_confirm"/);
   assert.match(source, /name: "todoist\.create",[\s\S]{0,300}access: "write_confirm"/);
