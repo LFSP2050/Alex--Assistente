@@ -372,3 +372,43 @@ test("development tasks can exceed the former eight-step ceiling without losing 
   assert.ok(checkpoints.includes("development-model-9"));
   assert.ok(checkpoints.includes("development-tool-9-read9"));
 });
+
+test("resumes a failed durable task with a fresh step budget without replaying completed external tools", async () => {
+  const store = memoryStore();
+  const id = "resume_task_1234567890";
+  let toolExecutions = 0;
+  let modelExecutions = 0;
+  const checkpoints = [];
+  const initial = {
+    schemaVersion: 1, taskId: id, ownerId: "owner", workflowMode: "assistant",
+    status: "failed", step: 1,
+    messages: [
+      { role: "user", content: "Executa uma tarefa de teste." },
+      { role: "assistant", content: "Vou criar a tarefa.", toolCalls: [{ id: "create1", name: "todoist.create", input: { content: "Teste" } }] },
+      { role: "tool", toolCallId: "create1", name: "todoist.create", content: JSON.stringify({ created: true }) }
+    ],
+    result: "Limite de passos atingido; a tarefa precisa de ser retomada ou dividida.",
+    updatedAt: new Date().toISOString()
+  };
+  assert.equal(await store.create(initial), true);
+  const state = await runDevelopmentAgent({
+    ownerId: "owner", taskId: id, prompt: "Continua e apresenta o resultado.",
+    store, maxSteps: 1,
+    tools: [{
+      name: "todoist.create", access: "protected", description: "Cria uma tarefa com aprovação.",
+      inputSchema: { type: "object" }, validate: input => ({ ok: true, value: input }),
+      execute: async () => { toolExecutions++; return { created: true }; }
+    }],
+    model: async ({ messages }) => {
+      modelExecutions++;
+      assert.ok(messages.some(message => message.role === "tool" && message.toolCallId === "create1"));
+      return { content: "A tarefa de teste já tinha sido criada. Execução retomada e concluída." };
+    },
+    durableStep: { async do(name, callback) { checkpoints.push(name); return callback(); } }
+  });
+  assert.equal(state.status, "completed");
+  assert.equal(state.step, 2);
+  assert.equal(modelExecutions, 1);
+  assert.equal(toolExecutions, 0);
+  assert.deepEqual(checkpoints, ["development-model-2"], "resume must use the next monotonic checkpoint and must not replay the completed tool");
+});
