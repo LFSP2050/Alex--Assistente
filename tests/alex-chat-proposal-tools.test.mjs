@@ -123,3 +123,48 @@ test("chat route and JARVIS surface proposals through explicit confirmation UI",
   assert.match(page, /pendingCalendar:/);
   assert.match(page, /confirmCalendarEvent\(index\)/);
 });
+
+
+test("chat Todoist completion proposal is owner-bound and requires exact task identity", async () => {
+  configureD1PrivateStore(memoryD1());
+  const tools = createAlexChatProposalTools("owner@example.test");
+  const tool = tools.find(item => item.name === "todoist.prepare_complete");
+  assert.ok(tool);
+  assert.equal(tool.validate({ taskId: "task-42", content: "Comprar leite" }).ok, true);
+  assert.equal(tool.validate({ taskId: "", content: "Comprar leite" }).ok, false);
+  assert.equal(tool.validate({ taskId: "task-42", content: "Comprar leite", extra: true }).ok, false);
+  const result = await tool.execute({ taskId: "task-42", content: "Comprar leite" }, { signal: AbortSignal.timeout(1000) });
+  assert.equal(result.action, "todoist.complete");
+  const pending = await listPendingActionProposals("owner@example.test");
+  assert.equal(pending[0].action, "todoist.complete");
+  assert.deepEqual(pending[0].payload, { taskId: "task-42", content: "Comprar leite" });
+});
+
+test("chat Todoist update proposal validates ID, title and priority and remains pending", async () => {
+  configureD1PrivateStore(memoryD1());
+  const tools = createAlexChatProposalTools("owner@example.test");
+  const tool = tools.find(item => item.name === "todoist.prepare_update");
+  assert.ok(tool);
+  assert.equal(tool.validate({ taskId: "task-42", content: "Comprar pão", priority: "p1" }).ok, true);
+  assert.equal(tool.validate({ taskId: "task-42", content: "Comprar pão", priority: "p9" }).ok, false);
+  assert.equal(tool.validate({ taskId: "task-42", content: "Comprar pão" }).ok, false);
+  const result = await tool.execute({ taskId: "task-42", content: "Comprar pão", priority: "p1" }, { signal: AbortSignal.timeout(1000) });
+  assert.equal(result.action, "todoist.update");
+  const pending = await listPendingActionProposals("owner@example.test");
+  assert.equal(pending[0].action, "todoist.update");
+  assert.deepEqual(pending[0].payload, { taskId: "task-42", content: "Comprar pão", priority: "p1" });
+});
+
+test("Todoist chat proposals use the existing explicit confirmation and execution routes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../app/api/chat/route.ts", import.meta.url), "utf8");
+  const execute = await readFile(new URL("../app/api/actions/execute/route.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
+  assert.match(route, /todoist\\.prepare_complete/);
+  assert.match(route, /todoist\\.prepare_update/);
+  assert.match(execute, /body\\.action === "todoist\\.complete"/);
+  assert.match(execute, /body\\.action === "todoist\\.update"/);
+  assert.match(page, /confirmTodoistTask\\(index\\)/);
+  assert.match(page, /Confirmar conclusão no Todoist/);
+  assert.match(page, /Confirmar alteração no Todoist/);
+});
