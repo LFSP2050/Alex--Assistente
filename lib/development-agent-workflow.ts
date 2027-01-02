@@ -94,14 +94,15 @@ export class AlexDevelopmentWorkflow extends WorkflowEntrypoint<Env, AlexDevelop
       config,
     }) : [];
     // The same server-owned registry now governs the durable executor.
-    // Isolated repository writes are elevated to explicit approval here;
-    // no workflow can bypass the shared policy adapter.
+    // Repository writes are confined to task-derived branches and Draft PRs;
+    // only these explicitly isolated writes may run autonomously. Protected
+    // account, publication and production operations remain approval-gated.
     const tools = mode === "assistant" ? createAlexAssistantTools({ ownerKey: payload.ownerKey, secret: this.env.AUTH_SECRET }) : (() => {
     const definitions: AutonomousToolDefinition[] = repoTools.map(tool => ({
       name: tool.name,
       domain: "development",
       description: tool.description,
-      access: tool.access === "read" ? "read" : "write_confirm",
+      access: tool.access,
       inputSchema: tool.inputSchema,
       validate: tool.validate,
     }));
