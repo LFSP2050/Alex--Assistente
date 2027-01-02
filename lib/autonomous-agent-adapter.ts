@@ -25,7 +25,7 @@ export function createAutonomousExecutionTools(
     }
     return {
       name: definition.name,
-      access: definition.access === "read" ? "read" : "protected",
+      access: definition.access === "write_confirm" ? "protected" : definition.access,
       description: definition.description,
       inputSchema: definition.inputSchema,
       validate(input: unknown) {
