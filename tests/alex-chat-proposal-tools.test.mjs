@@ -56,7 +56,7 @@ test("chat Todoist tool prepares an owner-bound proposal and never writes to Tod
 
   const valid = tools[0].validate({ content: "Comprar leite", dueString: "amanhã", priority: "p2" });
   assert.equal(valid.ok, true);
-  const result = await tools[0].execute(valid.value, { signal: AbortSignal.timeout(1000) });
+  const result = await createTool.execute(valid.value, { signal: AbortSignal.timeout(1000) });
 
   assert.equal(result.approvalRequired, true);
   assert.equal(result.action, "todoist.create");
@@ -80,8 +80,9 @@ test("chat Calendar tool prepares a Google-owner proposal without creating an ev
   configureD1PrivateStore(memoryD1());
   const tools = createAlexChatProposalTools("", "google-owner-123");
   assert.equal(tools.length, 3);
-  assert.equal(tools[0].name, "calendar.prepare_create");
-  const valid = tools[0].validate({
+  const createTool = tools.find(item => item.name === "calendar.prepare_create");
+  assert.ok(createTool);
+  const valid = createTool.validate({
     summary: "Consulta",
     start: "2027-01-03T10:00:00+00:00",
     end: "2027-01-03T10:30:00+00:00"
