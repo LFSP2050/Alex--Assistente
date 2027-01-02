@@ -3,6 +3,7 @@ name: ALEX isolated development runner
 on:
   push:
     branches:
+      - feat/daily-autonomous-development-cycle
       - alex/reconciled-development-agent
       - alex/evolution/**
   pull_request:
