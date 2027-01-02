@@ -108,13 +108,15 @@ test("chat Calendar proposal rejects missing, malformed and reversed dates", asy
   assert.equal(tool.validate({ summary: "Consulta", start: "2027-01-03T10:00:00+00:00", end: "2027-01-03T11:00:00+00:00", unexpected: true }).ok, false);
   assert.deepEqual(createAlexChatProposalTools("", ""), []);
 });
-\ntest("chat route and JARVIS surface proposals through explicit confirmation UI", async () => {
+
+test("chat route and JARVIS surface proposals through explicit confirmation UI", async () => {
   const { readFile } = await import("node:fs/promises");
   const route = await readFile(new URL("../app/api/chat/route.ts", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
   assert.match(route, /createAlexChatProposalTools/);
   assert.match(route, /pendingActions:/);
-  assert.match(route, /pendingProposalIdsBefore/);\n  assert.match(route, /calendarOwner/);
+  assert.match(route, /pendingProposalIdsBefore/);
+  assert.match(route, /calendarOwner/);
   assert.match(page, /data\.pendingActions/);
   assert.match(page, /pendingTodoist:/);
   assert.match(page, /confirmTodoistTask\(index\)/);
