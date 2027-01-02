@@ -1,6 +1,6 @@
 # ALEX durable development agent — implementation plan
 
-Status: design checkpoint; not deployed and not connected to the live JARVIS route.
+Status: implemented on the isolated PR branch and CI-validated; not yet merged or deployed to the Cloudflare staging Worker. Live owner-authenticated end-to-end verification, including continuation after browser disconnect and recovery after Workflow failure, remains pending.
 
 ## Why this change is needed
 

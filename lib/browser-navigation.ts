@@ -1,12 +1,10 @@
-import type { launch } from "@cloudflare/playwright";
 import { isPublicHttpUrl } from "./public-url.ts";
 
-export type BrowserBinding = Parameters<typeof launch>[0];
+export type BrowserBinding = undefined;
 
 const MAX_TEXT_LENGTH = 24_000;
 const MAX_HTML_BYTES = 1_500_000;
 const FETCH_TIMEOUT_MS = 12_000;
-const NAVIGATION_TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
 
 type PageLink = { text: string; url: string };
@@ -18,7 +16,7 @@ type PageReadResult = {
   truncated: boolean;
   links: PageLink[];
   mode: "read_only";
-  provider: "direct-fetch" | "cloudflare-browser-run";
+  provider: "direct-fetch";
   steps?: Array<{ title: string; url: string; status: number | null; provider: string }>;
   followedLink?: string;
 };
@@ -121,8 +119,6 @@ async function readWithFetch(initialUrl: URL) {
   const title = decodeHtml(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").trim().slice(0, 300);
   const text = plainText(html);
   const links = extractLinks(html, url);
-  // A small text payload with an application shell usually needs JavaScript rendering.
-  const needsBrowser = text.length < 500 && /<script\b/i.test(html);
   return {
     result: {
       title,
@@ -134,83 +130,28 @@ async function readWithFetch(initialUrl: URL) {
       mode: "read_only" as const,
       provider: "direct-fetch" as const,
     },
-    needsBrowser,
   };
 }
 
 /**
  * Provider-independent, read-only public page reader.
  * Direct fetch is the default and consumes no Browser Run minutes.
- * Chromium is an optional fallback for JavaScript-rendered pages only.
+ * JavaScript-rendered pages are not supported by this direct-fetch provider.
  * No form submission, clicking, downloads, uploads or authenticated profiles.
  */
-export async function readPublicPage(browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string): Promise<PageReadResult> {
+export async function readPublicPage(_browserBinding: BrowserBinding | undefined, rawUrl: string, followText?: string): Promise<PageReadResult> {
   const initialUrl = isPublicHttpUrl(rawUrl);
   if (!initialUrl) throw new Error("URL inválido ou endereço não público. Só são permitidos sites HTTP/HTTPS públicos.");
 
-  let fetchedResult: PageReadResult | null = null;
-  let needsBrowser = false;
-  try {
-    const fetched = await readWithFetch(initialUrl);
-    fetchedResult = fetched.result;
-    needsBrowser = fetched.needsBrowser;
-  } catch (error) {
-    if (!browserBinding) throw error;
-  }
-
-  if (fetchedResult && (!needsBrowser || !browserBinding)) {
-    if (!followText) return fetchedResult;
-    return followPublicLink(browserBinding, fetchedResult, followText);
-  }
-
-  if (!browserBinding) throw new Error("A leitura direta não conseguiu obter a página e não existe um motor de browser alternativo configurado.");
-
-  const { launch } = await import("@cloudflare/playwright");
-  const browser = await launch(browserBinding, {
-    guardrails: { allowedDomains: [initialUrl.hostname, `*.${initialUrl.hostname}`] },
-  });
-  try {
-    const page = await browser.newPage();
-    page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-    await page.route("**/*", async (route) => {
-      const target = isPublicHttpUrl(route.request().url());
-      if (!target) return route.abort("blockedbyclient");
-      return route.continue();
-    });
-
-    const response = await page.goto(initialUrl.toString(), { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
-    const title = await page.title().catch(() => "");
-    const finalUrl = page.url();
-    if (!isPublicHttpUrl(finalUrl)) throw new Error("A navegação foi bloqueada porque o site redirecionou para um endereço não público.");
-    const content = await page.locator("body").innerText({ timeout: 5_000 }).catch(() => "");
-    const rawLinks = await page.locator("a[href]").evaluateAll((anchors: HTMLAnchorElement[]) =>
-      anchors.slice(0, 40).map((anchor) => ({
-        text: (anchor.innerText || anchor.getAttribute("aria-label") || "").trim().slice(0, 160),
-        url: anchor.href,
-      }))
-    );
-    const links = rawLinks.filter((link) => link.text && Boolean(isPublicHttpUrl(link.url))).slice(0, 40);
-    const result = {
-      title: title.slice(0, 300),
-      url: finalUrl,
-      status: response?.status() ?? null,
-      text: content.slice(0, MAX_TEXT_LENGTH),
-      truncated: content.length > MAX_TEXT_LENGTH,
-      links,
-      mode: "read_only" as const,
-      provider: "cloudflare-browser-run" as const,
-    };
-    if (!followText) return result;
-    return followPublicLink(browserBinding, result, followText);
-  } finally {
-    await browser.close().catch(() => undefined);
-  }
+  const result = (await readWithFetch(initialUrl)).result;
+  if (!followText) return result;
+  return followPublicLink(undefined, result, followText);
 }
 
 
 /** Follows exactly one visible public link by exact label; read-only, no form submissions. */
 async function followPublicLink(
-  browserBinding: BrowserBinding | undefined,
+  _browserBinding: BrowserBinding | undefined,
   current: PageReadResult,
   requestedLabel: string,
 ) {
@@ -223,7 +164,7 @@ async function followPublicLink(
   }
   const target = isPublicHttpUrl(matches[0].url);
   if (!target) throw new Error("A ligação foi bloqueada porque o destino não é público.");
-  const next = await readPublicPage(browserBinding, target.toString());
+  const next = await readPublicPage(undefined, target.toString());
   return {
     ...next,
     steps: [

@@ -2,11 +2,12 @@ import type { AutonomousToolDefinition } from "./autonomous-tool-registry.ts";
 import type { DevelopmentTool } from "./development-agent.ts";
 import { createAutonomousExecutionTools } from "./autonomous-agent-adapter.ts";
 import { searchPublicWeb } from "./free-web-search.ts";
+import { readPublicPage } from "./browser-navigation.ts";
 import { ALEX_AGENTS } from "./agents.ts";
 import { deriveDevelopmentOwnerKey } from "./development-task-store.ts";
 import { getPersistentGoogleSession, googleCalendarRequest } from "./google-auth.ts";
 import { getPersistentTodoistSession, todoistRequest } from "./todoist-auth.ts";
-import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession } from "./metricool-mcp.ts";
+import { callMetricoolToolByAliases, extractMetricoolToolContent, getMetricoolMcpSession, listMetricoolTools } from "./metricool-mcp.ts";
 import { normalizeMetricoolProfiles, normalizeMetricoolNetworks, selectMetricoolProfile } from "./metricool.ts";
 import { readBusinessState } from "./business-manager.ts";
 import { listLearningMemories } from "./learning-memory.ts";
@@ -36,6 +37,23 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       validate(input) {
         if (!record(input) || Object.keys(input).length !== 1 || typeof input.query !== "string" || input.query.trim().length < 3 || input.query.length > 500) return { ok: false, reason: "Indica uma pesquisa entre 3 e 500 caracteres." };
         return { ok: true, value: { query: input.query.trim() } };
+      }
+    },
+    {
+      name: "browser.read", domain: "research",
+      description: "Lê uma página HTTP/HTTPS pública e extrai o texto e ligações. Opcionalmente segue uma única ligação pelo texto exato. Só leitura; sem sessão autenticada, cliques em botões, formulários, uploads ou downloads.",
+      access: "read",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        url: { type: "string", minLength: 8, maxLength: 2048 },
+        followText: { type: "string", minLength: 1, maxLength: 120 }
+      }, required: ["url"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["url", "followText"].includes(key)) ||
+            typeof input.url !== "string" || input.url.length < 8 || input.url.length > 2048 ||
+            (input.followText !== undefined && (typeof input.followText !== "string" || !input.followText.trim() || input.followText.length > 120))) {
+          return { ok: false, reason: "Indica um URL público HTTP/HTTPS e, opcionalmente, o texto exato de uma ligação." };
+        }
+        return { ok: true, value: { url: input.url.trim(), ...(typeof input.followText === "string" ? { followText: input.followText.trim() } : {}) } };
       }
     },
     {
@@ -127,8 +145,78 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       }
     },
     {
+      name: "todoist.update", domain: "tasks",
+      description: "Prepara a alteração do título e prioridade de uma tarefa Todoist identificada pelo ID. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        taskId: { type: "string", minLength: 1, maxLength: 128 },
+        content: { type: "string", minLength: 1, maxLength: 500 },
+        priority: { type: "integer", minimum: 1, maximum: 4 }
+      }, required: ["taskId"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["taskId", "content", "priority"].includes(key)) ||
+            typeof input.taskId !== "string" || !input.taskId.trim() || input.taskId.length > 128 ||
+            (input.content !== undefined && (typeof input.content !== "string" || !input.content.trim() || input.content.length > 500)) ||
+            (input.priority !== undefined && (!Number.isInteger(input.priority) || Number(input.priority) < 1 || Number(input.priority) > 4)) ||
+            (input.content === undefined && input.priority === undefined)) {
+          return { ok: false, reason: "Indica o ID e pelo menos uma alteração válida para a tarefa Todoist." };
+        }
+        return { ok: true, value: { taskId: input.taskId.trim(), ...(typeof input.content === "string" ? { content: input.content.trim() } : {}), ...(input.priority !== undefined ? { priority: Number(input.priority) } : {}) } };
+      }
+    },
+    {
+      name: "calendar.update", domain: "calendar",
+      description: "Prepara a alteração do título e/ou horário de um evento Google Calendar identificado pelo ID. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        eventId: { type: "string", minLength: 1, maxLength: 256 },
+        summary: { type: "string", minLength: 1, maxLength: 200 },
+        start: { type: "string", minLength: 10, maxLength: 40 },
+        end: { type: "string", minLength: 10, maxLength: 40 }
+      }, required: ["eventId"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).some(key => !["eventId", "summary", "start", "end"].includes(key)) ||
+            typeof input.eventId !== "string" || !input.eventId.trim() || input.eventId.length > 256 ||
+            (input.summary !== undefined && (typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 200)) ||
+            (input.start !== undefined && (typeof input.start !== "string" || !Number.isFinite(Date.parse(input.start)))) ||
+            (input.end !== undefined && (typeof input.end !== "string" || !Number.isFinite(Date.parse(input.end)))) ||
+            (input.start !== undefined && input.end !== undefined && Date.parse(String(input.end)) <= Date.parse(String(input.start))) ||
+            (input.summary === undefined && input.start === undefined && input.end === undefined)) {
+          return { ok: false, reason: "Indica o ID do evento e pelo menos uma alteração válida." };
+        }
+        return { ok: true, value: { eventId: input.eventId.trim(), ...(typeof input.summary === "string" ? { summary: input.summary.trim() } : {}), ...(typeof input.start === "string" ? { start: input.start } : {}), ...(typeof input.end === "string" ? { end: input.end } : {}) } };
+      }
+    },
+    {
+      name: "calendar.delete", domain: "calendar",
+      description: "Prepara a eliminação de um evento Google Calendar identificado pelo ID e título. Só executa depois de aprovação explícita.",
+      access: "write_confirm",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        eventId: { type: "string", minLength: 1, maxLength: 256 },
+        summary: { type: "string", minLength: 1, maxLength: 200 }
+      }, required: ["eventId", "summary"] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).sort().join(",") !== "eventId,summary" ||
+            typeof input.eventId !== "string" || !input.eventId.trim() || input.eventId.length > 256 ||
+            typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 200) {
+          return { ok: false, reason: "Indica o ID e o título exatos do evento a eliminar." };
+        }
+        return { ok: true, value: { eventId: input.eventId.trim(), summary: input.summary.trim() } };
+      }
+    },
+    {
       name: "metricool.read", domain: "social",
       description: "Consulta as marcas e redes ligadas ao Metricool. Não publica nem altera conteúdos.",
+      access: "read",
+      inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
+      validate(input) {
+        if (!record(input) || Object.keys(input).length) return { ok: false, reason: "Esta ferramenta não recebe argumentos." };
+        return { ok: true, value: {} };
+      }
+    },
+    {
+      name: "metricool.capabilities.read", domain: "social",
+      description: "Inspeciona as ferramentas e os esquemas que a ligação Metricool disponibiliza nesta conta. Apenas descoberta; não executa publicações nem alterações.",
       access: "read",
       inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
       validate(input) {
@@ -173,6 +261,10 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       const result = await searchPublicWeb(String(input.query), context.signal);
       return { provider: result.provider, metered: false, results: result.results.slice(0, 8) };
     },
+    "browser.read": async (input) => {
+      const result = await readPublicPage(undefined, String(input.url), typeof input.followText === "string" ? input.followText : undefined);
+      return { ...result, mode: "read_only", authenticated: false };
+    },
     "calendar.read": async (input, context) => {
       const session = await googleOwner(context);
       const days = Number(input.windowDays);
@@ -183,6 +275,8 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       });
       const { data } = await googleCalendarRequest(session, "/calendars/primary/events?" + query.toString(), { signal: context.signal });
       return { events: (Array.isArray(data?.items) ? data.items : []).slice(0, 50).map((event: any) => ({
+        id: typeof event.id === "string" ? event.id : null,
+        calendarId: "primary",
         title: String(event.summary || "Sem título"),
         start: event.start?.dateTime || event.start?.date || null,
         end: event.end?.dateTime || event.end?.date || null,
@@ -240,6 +334,37 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       });
       return { completed: true, taskId, content: String(input.content), providerStatus: task.data ?? "closed" };
     },
+    "todoist.update": async (input, context) => {
+      const google = await googleOwner(context);
+      const session = await getPersistentTodoistSession();
+      if (!session || session.owner_email.trim().toLowerCase() !== google.email.trim().toLowerCase()) throw new Error("O Todoist não está ligado à mesma conta proprietária do ALEX.");
+      const payload = {
+        ...(typeof input.content === "string" ? { content: input.content } : {}),
+        ...(Number.isInteger(input.priority) ? { priority: Number(input.priority) } : {})
+      };
+      const { data } = await todoistRequest(session, "/tasks/" + encodeURIComponent(String(input.taskId)), {
+        method: "POST", body: JSON.stringify(payload), signal: context.signal
+      });
+      return { updated: true, id: String(input.taskId), content: String(data?.content || input.content || ""), priority: Number.isInteger(data?.priority) ? Number(data.priority) : Number(input.priority) || null };
+    },
+    "calendar.update": async (input, context) => {
+      const session = await googleOwner(context);
+      const patch: Record<string, unknown> = {};
+      if (typeof input.summary === "string") patch.summary = input.summary;
+      if (typeof input.start === "string") patch.start = { dateTime: input.start };
+      if (typeof input.end === "string") patch.end = { dateTime: input.end };
+      const { data } = await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(String(input.eventId)), {
+        method: "PATCH", body: JSON.stringify(patch), signal: context.signal
+      });
+      return { updated: true, id: String(input.eventId), summary: String(data?.summary || input.summary || "") };
+    },
+    "calendar.delete": async (input, context) => {
+      const session = await googleOwner(context);
+      await googleCalendarRequest(session, "/calendars/primary/events/" + encodeURIComponent(String(input.eventId)), {
+        method: "DELETE", signal: context.signal
+      });
+      return { deleted: true, id: String(input.eventId), summary: String(input.summary) };
+    },
     "metricool.read": async (_input, context) => {
       const google = await googleOwner(context);
       if (!await getMetricoolMcpSession(google.sub)) throw new Error("O Metricool não está ligado à conta proprietária.");
@@ -247,6 +372,13 @@ export function createAlexAssistantTools(args: { ownerKey: string; secret: strin
       const brands = normalizeMetricoolProfiles(extractMetricoolToolContent(result));
       const selected = selectMetricoolProfile(brands);
       return { connected: true, brand: selected ? { name: String(selected.label ?? selected.name ?? "Marca Metricool"), networks: normalizeMetricoolNetworks(selected) } : null };
+    },
+    "metricool.capabilities.read": async (_input, context) => {
+      const google = await googleOwner(context);
+      const session = await getMetricoolMcpSession(google.sub);
+      if (!session) throw new Error("O Metricool não está ligado à conta proprietária.");
+      const tools = await listMetricoolTools(google.sub);
+      return { connected: true, toolCount: tools.length, tools };
     },
     "business.read": async (_input, context) => {
       const google = await googleOwner(context);

@@ -36,7 +36,8 @@ test("exact Calendar and Todoist lookup is forced through assistant chat, not de
   const page = readFileSync(new URL("../app/jarvis/page.tsx", import.meta.url), "utf8");
   assert.match(page, /const isConnectedDataRequest = connectedDataIntent\.calendar \|\| connectedDataIntent\.todoist \|\| connectedDataIntent\.metricool/);
   assert.match(page, /!isConnectedDataRequest && isJarvisDevelopmentIntent/);
-  assert.match(page, /fetch\("\/api\/chat"/);
+  assert.match(page, /const mode = "assistant";/);
+  assert.match(page, /fetch\("\/api\/development-agent\/workflow"/);
 });
 
 test("connected data request takes priority even when prior conversation context is development", () => {

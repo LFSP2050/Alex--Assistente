@@ -440,6 +440,25 @@ async function openMcpSession(session: MetricoolMcpSession) {
   if (!initialized.ok) throw new Error("Metricool recusou a inicialização da sessão MCP (" + initialized.status + ").");
   return { sessionId: init.sessionId, protocolVersion: negotiated };
 }
+export async function listMetricoolTools(owner: string) {
+  const session = await getValidSession(owner);
+  const connection = await openMcpSession(session);
+  const listed = await rpc(MCP_URL, session.accessToken, "tools/list", {}, 2, connection.sessionId, connection.protocolVersion);
+  if (listed.body.error) throw new Error(listed.body.error.message || "Não foi possível listar ferramentas Metricool.");
+  const tools = Array.isArray(listed.body.result?.tools) ? listed.body.result!.tools as Array<Record<string, unknown>> : [];
+  return tools.slice(0, 40).flatMap(tool => {
+    if (typeof tool.name !== "string" || !/^[a-zA-Z0-9_.-]{1,100}$/.test(tool.name)) return [];
+    const schema = tool.inputSchema && typeof tool.inputSchema === "object" && !Array.isArray(tool.inputSchema)
+      ? tool.inputSchema as Record<string, unknown>
+      : {};
+    return [{
+      name: tool.name,
+      description: typeof tool.description === "string" ? tool.description.slice(0, 500) : "",
+      inputSchema: schema,
+    }];
+  });
+}
+
 export async function callMetricoolTool(owner: string, toolName: string, args: Record<string, unknown> = {}) {
   const session = await getValidSession(owner);
   const connection = await openMcpSession(session);

@@ -620,43 +620,48 @@ export default function JarvisPage() {
           throw new Error(data.error || "A execução de desenvolvimento não foi iniciada.");
         }
       } else {
-        // Conversa normal e consultas às contas ligadas passam pelo chat de assistente.
-        // /api/chat executa as leituras autenticadas do Calendar, Todoist e Metricool.
-        const response = await fetch("/api/chat", {
+        // Toda a conversa geral passa pelo mesmo motor durável e recuperável.
+        // As ações Calendar/Todoist/Metricool explícitas continuam a usar os
+        // preparadores acima; o agente assistant trata pesquisa, contexto e leituras.
+        const mode = "assistant";
+        const lastTaskMode = localStorage.getItem("alex-last-task-mode");
+        const previousTaskId = lastTaskMode === mode ? localStorage.getItem("alex-last-task-id") || undefined : undefined;
+        const conversationPrompt = next.slice(-12).map(message =>
+          (message.role === "user" ? "Utilizador" : "ALEX") + ": " + message.content.slice(0, 3000)
+        ).join("\\n\\n");
+        const response = await fetch("/api/development-agent/workflow", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: next.map(message => ({ role: message.role, content: message.content }))
+            prompt: conversationPrompt,
+            mode,
+            ...(previousTaskId ? { previousTaskId } : {})
           }),
           cache: "no-store"
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "O ALEX não conseguiu responder.");
-        const reply = typeof data.reply === "string" && data.reply.trim()
-          ? data.reply
-          : "Não foi possível obter uma resposta do motor de conversa.";
-        const agent = typeof data.agent === "string" ? "ALEX · " + data.agent : "ALEX · Assistente";
-        const proposalMessages: Message[] = Array.isArray(data.pendingActions)
-          ? data.pendingActions.flatMap((item: any) => {
-              if (item?.action !== "todoist.create" || typeof item.id !== "string" ||
-                  typeof item.token !== "string" || typeof item.summary !== "string" ||
-                  !item.payload || typeof item.payload.content !== "string") return [];
-              return [{
-                role: "assistant" as const,
-                agent: "Todoist · Confirmação",
-                content: item.summary + "\\n\\nA tarefa ainda não foi criada. Confirma abaixo para executar.",
-                pendingTodoist: {
-                  proposalId: item.id,
-                  token: item.token,
-                  action: "todoist.create" as const,
-                  payload: item.payload,
-                  status: "pending" as const
-                }
-              }];
-            })
-          : [];
-        setMessages([...next, { role: "assistant", agent, content: reply }, ...proposalMessages]);
-        speak(reply);
+        const data: DevResult = await response.json();
+        if (!data.taskId) throw new Error(data.error || "Não foi possível iniciar o agente autónomo.");
+        restoredDevTask.current = false;
+        setDevTaskId(data.taskId);
+        setDevStatus(data.status || "starting");
+        lastDevUpdate.current = "";
+        localStorage.setItem("alex-development-task-id", data.taskId);
+        if (response.ok) {
+          setMessages([...next, {
+            role: "assistant",
+            agent: "ALEX · Execução",
+            content: "Pedido aceite pelo agente autónomo durável. O ALEX está a executar os passos necessários e a guardar o progresso. Operações protegidas aguardam aprovação explícita."
+          }]);
+        } else if (data.reconciliationRequired) {
+          setMessages([...next, {
+            role: "assistant",
+            agent: "ALEX · Execução",
+            content: "A tarefa foi reservada, mas a confirmação do arranque está pendente. Vou verificar o estado sem iniciar uma segunda execução."
+          }]);
+          setError(data.error || "Confirmação do arranque pendente.");
+        } else {
+          throw new Error(data.error || "O agente autónomo não foi iniciado.");
+        }
       }
       }
     }catch(cause){setError(cause instanceof Error?cause.message:"Erro de ligação.");}
