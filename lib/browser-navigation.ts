@@ -174,7 +174,11 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
   try {
     const page = await browser.newPage();
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-    await page.route("**/*", async (route) => {
+    await page.route("**/*", async (route: {
+      request(): { url(): string };
+      abort(errorCode?: string): Promise<void>;
+      continue(): Promise<void>;
+    }) => {
       const target = isPublicHttpUrl(route.request().url());
       if (!target) return route.abort("blockedbyclient");
       return route.continue();
