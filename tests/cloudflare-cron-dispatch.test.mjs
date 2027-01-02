@@ -70,6 +70,8 @@ test("daily Workflow recovery is bounded to one new instance after a persisted f
   assert.match(worker, /previousStatus\.status === "errored"/);
   assert.match(worker, /workflowId = taskId \+ "-recovery-1"/);
   assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.get\(workflowId\)/);
+  assert.match(worker, /isWorkflowInstanceNotFound\(recoveryLookupError\)/);
+  assert.match(worker, /recovery_workflow_status_unavailable/);
   assert.match(worker, /ALEX_DEVELOPMENT_WORKFLOW\.create\(\{[\s\S]*?id: workflowId/);
   assert.match(worker, /prior_workflow_status_unavailable/);
   assert.doesNotMatch(worker, /\.restart\(/);
