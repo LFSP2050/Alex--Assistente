@@ -266,10 +266,10 @@ export default {
       : controller.cron === "*/30 * * * *"
         ? async () => {
             await runScheduledReschedule();
-            // The existing 30-minute trigger is reused; the deterministic UTC-day
-            // key limits autonomous model work to one attempt per owner per day.
+            // Both existing half-hour ticks in the 03:00 UTC hour can retry/reconcile
+            // the same deterministic task after a transient Workflow start failure.
             const now = new Date();
-            if (now.getUTCHours() === 3 && now.getUTCMinutes() < 30) {
+            if (now.getUTCHours() === 3) {
               await startDailyAutonomousDevelopment(env);
             }
             if (process.env.ALEX_GITHUB_APP_ID && process.env.ALEX_GITHUB_APP_INSTALLATION_ID && process.env.ALEX_GITHUB_APP_PRIVATE_KEY) {
