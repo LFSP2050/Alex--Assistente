@@ -195,7 +195,7 @@ export async function readPublicPage(browserBinding: BrowserBinding | undefined,
         url: anchor.href,
       }))
     );
-    const links = rawLinks.filter((link) => link.text && Boolean(isPublicHttpUrl(link.url))).slice(0, 40);
+    const links = rawLinks.filter((link: PageLink) => link.text && Boolean(isPublicHttpUrl(link.url))).slice(0, 40);
     const result = {
       title: title.slice(0, 300),
       url: finalUrl,
