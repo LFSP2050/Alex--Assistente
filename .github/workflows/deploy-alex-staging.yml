@@ -79,7 +79,7 @@ jobs:
             CREATED=$(curl --silent --show-error --fail -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$API" --data '{"name":"alex-assistente-staging","jurisdiction":"eu"}')
             DB_ID=$(printf '%s' "$CREATED" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.success||!j.result?.uuid||j.result.jurisdiction!=="eu")process.exit(2);process.stdout.write(j.result.uuid)})')
           fi
-          DB_ID="$DB_ID" node -e 'const fs=require("fs");const p="wrangler.jsonc";const c=JSON.parse(fs.readFileSync(p,"utf8"));c.name="alex-assistente-staging";if(c.workflows?.[0])c.workflows[0].name="alex-development-agent-staging";const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");if(!db)throw Error("ALEX_DB binding missing");db.database_name="alex-assistente-staging";db.database_id=process.env.DB_ID;fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n")'
+          DB_ID="$DB_ID" node -e 'const fs=require("fs");const p="wrangler.jsonc";const c=JSON.parse(fs.readFileSync(p,"utf8"));c.name="alex-assistente-staging";if(c.workflows?.[0])c.workflows[0].name="alex-development-agent-staging";if(c.triggers)c.triggers.crons=[];const db=c.d1_databases.find(x=>x.binding==="ALEX_DB");if(!db)throw Error("ALEX_DB binding missing");db.database_name="alex-assistente-staging";db.database_id=process.env.DB_ID;fs.writeFileSync(p,JSON.stringify(c,null,2)+"\n")'
           echo "Dedicated EU staging D1 ready; identifier hidden."
       - name: Build and test staging artifact
         run: |
