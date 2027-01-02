@@ -70,8 +70,8 @@ test("durable assistant can inspect the exact Metricool MCP tool catalog without
 });
 
 
-test("assistant prompt does not advertise an interactive browser tool that is not registered", () => {
+test("assistant prompt documents public browser reading and its read-only limits", () => {
   const workflow = readFileSync(new URL("../lib/development-agent-workflow.ts", import.meta.url), "utf8");
-  assert.match(workflow, /browser\.read lê páginas HTTP\\/HTTPS públicas/);
+  assert.match(workflow, /browser\.read lê páginas HTTP.HTTPS públicas/);
   assert.match(workflow, /sem sessão autenticada, cliques em botões, formulários, uploads ou downloads/);
 });
