@@ -1,12 +1,14 @@
+import { READ_ONLY_CAPABILITIES, type CapabilityId, type CapabilityManifest } from "./jarvis-runtime.ts";
+
 export type OrchestratorIntent = "conversation" | "research" | "calendar" | "tasks" | "metricool" | "business" | "learning" | "agents" | "status" | "help" | "home" | "browser";
-export type OrchestratorCapability = "model.chat" | "research.search" | "calendar.read" | "todoist.read" | "metricool.read" | "business.read" | "learning.read" | "agents.list" | "system.status" | "help.show" | "home.read" | "browser.read";
+export type OrchestratorCapability = CapabilityId;
 
 export type ExecutionPlan = {
   intent: OrchestratorIntent;
   capability: OrchestratorCapability;
-  agent: "Gemini" | "ALEX Web Search" | "Google Calendar" | "Todoist" | "Metricool" | "ALEX Business Manager" | "ALEX Core" | "Home Assistant" | "Cloudflare Browser Run";
-  authentication: "account_required" | "google_required" | "none";
-  metered: boolean;
+  agent: CapabilityManifest["agent"];
+  authentication: CapabilityManifest["authentication"];
+  metered: CapabilityManifest["metered"];
   policy: "read_only";
 };
 
@@ -33,24 +35,32 @@ export function classifyIntent(text: string): OrchestratorIntent {
   return "conversation";
 }
 
-const PLANS: Record<OrchestratorIntent, Omit<ExecutionPlan, "intent">> = {
-  conversation: { capability: "model.chat", agent: "Gemini", authentication: "account_required", metered: true, policy: "read_only" },
-  research: { capability: "research.search", agent: "ALEX Web Search", authentication: "account_required", metered: false, policy: "read_only" },
-  calendar: { capability: "calendar.read", agent: "Google Calendar", authentication: "google_required", metered: false, policy: "read_only" },
-  tasks: { capability: "todoist.read", agent: "Todoist", authentication: "account_required", metered: false, policy: "read_only" },
-  metricool: { capability: "metricool.read", agent: "Metricool", authentication: "google_required", metered: false, policy: "read_only" },
-  business: { capability: "business.read", agent: "ALEX Business Manager", authentication: "account_required", metered: false, policy: "read_only" },
-  learning: { capability: "learning.read", agent: "ALEX Core", authentication: "account_required", metered: false, policy: "read_only" },
-  agents: { capability: "agents.list", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
-  status: { capability: "system.status", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
-  help: { capability: "help.show", agent: "ALEX Core", authentication: "none", metered: false, policy: "read_only" },
-  home: { capability: "home.read", agent: "Home Assistant", authentication: "google_required", metered: false, policy: "read_only" },
-  browser: { capability: "browser.read", agent: "Cloudflare Browser Run", authentication: "google_required", metered: false, policy: "read_only" },
+const PLANS: Record<OrchestratorIntent, CapabilityId> = {
+  conversation: "model.chat",
+  research: "research.search",
+  calendar: "calendar.read",
+  tasks: "todoist.read",
+  metricool: "metricool.read",
+  business: "business.read",
+  learning: "learning.read",
+  agents: "agents.list",
+  status: "system.status",
+  help: "help.show",
+  home: "home.read",
+  browser: "browser.read",
 };
 
 export function createExecutionPlan(text: string): ExecutionPlan {
   const intent = classifyIntent(text);
-  return { intent, ...PLANS[intent] };
+  const manifest = READ_ONLY_CAPABILITIES[PLANS[intent]];
+  return {
+    intent,
+    capability: manifest.id,
+    agent: manifest.agent,
+    authentication: manifest.authentication,
+    metered: manifest.metered,
+    policy: "read_only",
+  };
 }
 
 export type TodoistTaskDraft = {
